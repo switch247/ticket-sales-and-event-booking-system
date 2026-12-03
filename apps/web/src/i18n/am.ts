@@ -47,6 +47,8 @@ export default {
         "የዝግጅት አዘጋጅ መለያዎች ዝግጅቶችን ከማተምዎ በፊት በአስተዳዳሪ ይገመገማሉ።",
       createAccount: "መለያ ፍጠር",
       haveAccount: "መለያ አለዎት?",
+      welcomeBack: "ደህና መጡ!",
+      accountCreated: "መለያዎ በተሳካ ሁኔታ ተፈጥሯል!",
     },
     dashboard: {
       eyebrow: "መለያዎ",

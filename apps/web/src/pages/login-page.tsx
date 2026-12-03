@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { useEffect, useState, type FormEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { Loader2, Ticket } from "lucide-react"
+import { toast } from "sonner"
 
 import { useAuth } from "@/app/auth-context"
 import { Button } from "@/components/ui/button"
@@ -14,7 +15,6 @@ import {
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { ApiError } from "@/lib/api"
 
 export function LoginPage() {
   const { t } = useTranslation()
@@ -22,7 +22,6 @@ export function LoginPage() {
   const navigate = useNavigate()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
@@ -33,15 +32,13 @@ export function LoginPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setError(null)
     setSubmitting(true)
     try {
       await login({ email, password })
+      toast.success(t("auth.welcomeBack"))
       void navigate({ to: "/dashboard" })
     } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : "Unable to sign in right now.",
-      )
+      toast.error(err instanceof Error ? err.message : "Unable to sign in right now.")
     } finally {
       setSubmitting(false)
     }
@@ -83,12 +80,6 @@ export function LoginPage() {
                 required
               />
             </div>
-
-            {error ? (
-              <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                {error}
-              </p>
-            ) : null}
 
             <Button type="submit" className="w-full" disabled={submitting}>
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}

@@ -76,6 +76,31 @@ promote an existing non-admin account.
 events. It never creates an administrator. Use `-clean` to truncate domain tables
 first and `-force` to allow seeding when `APP_ENV=production`.
 
+#### Seeded demo accounts
+
+Every demo account uses the password `Password123!`:
+
+| Email | Role | Notes |
+|-------|------|-------|
+| `organizer@ticketflow.local` | organizer | Approved organizer profile (Abebe Bekele) |
+| `attendee@ticketflow.local` | attendee | Demo attendee (Sara Tesfaye) |
+| `attendee2@ticketflow.local` | attendee | Second demo attendee |
+| `pos@ticketflow.local` | pos | Point-of-sale staff account |
+| `scanner@ticketflow.local` | scanner | Ticket scanning staff account |
+
+The administrator is **not** seeded. Create one with `cmd/admin`:
+
+```bash
+go run ./cmd/admin \
+  -email admin@ticketflow.local \
+  -password 'Admin123!ChangeMe' \
+  -name 'Platform Admin'
+```
+
+Public registration is limited to attendees and organizers. Organizers register with a
+`pending` approval profile and cannot publish events until an administrator approves
+them.
+
 ## Environment
 
 Configuration is read from environment variables (see root `.env.example`).
@@ -87,3 +112,35 @@ Production startup rejects weak JWT secrets and default database passwords.
 - Platform fees use basis points and are snapshotted per booking.
 - The ledger is append-only; `organizer_balances` is a transactionally maintained
   snapshot. Payout account fields are schema-driven (`platform_settings.payout_account_schema`).
+
+## Authentication & organizer approval (Phase 3)
+
+### Auth endpoints (`POST /api/v1/auth/*`)
+
+| Endpoint | Description | Auth |
+|----------|-------------|------|
+| `POST /signup` | Register attendee or organizer (organizer → pending profile) | None |
+| `POST /login` | Email/password login, issues JWT access token | None |
+| `POST /logout` | Revoke current refresh session | Bearer token |
+| `POST /refresh` | Rotate refresh token, issue new access token | None |
+| `GET /me` | Return authenticated user profile | Bearer token |
+| `PUT /me` | Update name and phone | Bearer token |
+| `PUT /password` | Change password (current + new) | Bearer token |
+| `DELETE /me` | Anonymize and soft-delete account | Bearer token |
+
+### Organizer endpoints
+
+| Endpoint | Description | Auth |
+|----------|-------------|------|
+| `GET /api/v1/organizers/me` | Return the authenticated organizer's business profile | Bearer token (organizer) |
+
+### Admin organizer endpoints
+
+| Endpoint | Description | Auth |
+|----------|-------------|------|
+| `GET /api/v1/admin/organizers?status=pending` | List organizer profiles (approval queue) | Bearer token (admin) |
+| `POST /api/v1/admin/organizers/{id}/approve` | Approve a pending organizer | Bearer token (admin) |
+| `POST /api/v1/admin/organizers/{id}/reject` | Reject a pending organizer (reason required) | Bearer token (admin) |
+
+Roles: `admin`, `organizer`, `attendee`, `pos`, `scanner`. Public signup only allows
+`attendee` or `organizer`. Organizers need administrator approval before publishing events.

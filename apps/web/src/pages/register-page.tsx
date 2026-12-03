@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { useState, type FormEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { Loader2, Ticket } from "lucide-react"
+import { toast } from "sonner"
 
 import { useAuth } from "@/app/auth-context"
 import { Button } from "@/components/ui/button"
@@ -14,7 +15,6 @@ import {
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { ApiError } from "@/lib/api"
 
 type PublicRole = "attendee" | "organizer"
 
@@ -27,12 +27,10 @@ export function RegisterPage() {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [businessName, setBusinessName] = useState("")
-  const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setError(null)
     setSubmitting(true)
     try {
       await register({
@@ -42,13 +40,10 @@ export function RegisterPage() {
         role,
         business_name: role === "organizer" ? businessName : undefined,
       })
+      toast.success(t("auth.accountCreated"))
       void navigate({ to: "/dashboard" })
     } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "Unable to create your account right now.",
-      )
+      toast.error(err instanceof Error ? err.message : "Unable to create your account right now.")
     } finally {
       setSubmitting(false)
     }
@@ -137,12 +132,6 @@ export function RegisterPage() {
             {role === "organizer" ? (
               <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
                 {t("auth.organizerPendingNote")}
-              </p>
-            ) : null}
-
-            {error ? (
-              <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                {error}
               </p>
             ) : null}
 

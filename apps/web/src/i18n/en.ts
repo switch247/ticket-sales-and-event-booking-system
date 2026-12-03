@@ -47,6 +47,8 @@ export default {
         "Organizer accounts are reviewed by an administrator before events can be published.",
       createAccount: "Create account",
       haveAccount: "Already have an account?",
+      welcomeBack: "Welcome back!",
+      accountCreated: "Account created successfully.",
     },
     dashboard: {
       eyebrow: "Your account",

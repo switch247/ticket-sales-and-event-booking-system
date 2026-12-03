@@ -35,6 +35,20 @@ light/dark controls.
 
 ## Current scope
 
-This is the Phase 2 boilerplate only: public shell, event placeholder page, and
-login UI. Auth wiring, API-generated types, guards, and role dashboards are later
-phases.
+Phase 3 implemented: auth provider with token bootstrap, role-based guards,
+login/register pages, dashboard, and the admin organizer approval queue.
+Phase 4+ (events catalog, bookings, tickets) are upcoming.
+
+### Routes
+
+| Path | Access | Description |
+|------|--------|-------------|
+| `/` | Public | Home page |
+| `/events` | Public | Event catalog placeholder |
+| `/login` | Public | Sign in |
+| `/register` | Public | Create attendee/organizer account |
+| `/dashboard` | Authenticated | User account + organizer profile status |
+| `/admin/organizers` | Admin only | Organizer approval queue (approve/reject) |
+
+Admin-only routes are guarded by `RequireAuth role="admin"`. Authenticated routes use
+`RequireAuth` (any role).
