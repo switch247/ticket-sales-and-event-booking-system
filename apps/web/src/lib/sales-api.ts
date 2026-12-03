@@ -4,7 +4,22 @@ export type BookingChannel = "online" | "pos"
 export type BookingStatus = "pending" | "paid" | "cancelled" | "expired" | "refunded"
 export type TicketStatus = "valid" | "used" | "cancelled" | "refunded"
 export type PaymentMethod = "online" | "cash"
-export type SalesChannel = "online" | "pos"
+export type PaymentStatus = "pending" | "succeeded" | "failed" | "refunded"
+export type PaymentProvider =
+  | "simulated"
+  | "telebirr"
+  | "cbebirr"
+  | "chapa"
+  | "amole"
+  | "mpesa"
+  | "card"
+  | "cash"
+export type SimulatedPaymentOutcome =
+  | "succeed"
+  | "declined"
+  | "insufficient_funds"
+  | "timeout"
+  | "network_error"
 
 export type BookingItem = {
   ticket_type_id: string
@@ -22,6 +37,18 @@ export type Ticket = {
   used_at?: string
 }
 
+export type PaymentAttempt = {
+  id: string
+  method: PaymentMethod
+  status: PaymentStatus
+  amount_minor: number
+  currency: string
+  provider: string
+  failure_reason?: string
+  paid_at?: string
+  created_at: string
+}
+
 export type Booking = {
   id: string
   reference: string
@@ -37,8 +64,9 @@ export type Booking = {
   expires_at?: string
   paid_at?: string
   created_at: string
-  items: BookingItem[]
-  tickets: Ticket[]
+  items?: BookingItem[]
+  tickets?: Ticket[]
+  payments?: PaymentAttempt[]
 }
 
 export type BookingListResponse = {
@@ -60,13 +88,16 @@ export type CreateBookingRequest = {
 export type PayBookingRequest = {
   method: PaymentMethod
   idempotency_key?: string
-  provider?: string
+  provider?: PaymentProvider
+  payer_phone?: string
+  simulate_outcome?: SimulatedPaymentOutcome
 }
 
 export type CreatePOSSaleRequest = {
   event_id: string
   ticket_type_id: string
   quantity: number
+  idempotency_key?: string
   customer_name?: string
   customer_phone?: string
 }
@@ -85,8 +116,20 @@ export type CheckInResponse = {
   checked_in_at: string
 }
 
+export type AttendanceRecord = {
+  check_in_id: string
+  ticket_id: string
+  ticket_number: string
+  event_id: string
+  booking_ref: string
+  customer_name?: string
+  customer_phone?: string
+  scanner_id: string
+  method: "qr" | "manual"
+  checked_in_at: string
+}
+
 export const salesApi = {
-  // Bookings
   createBooking(input: CreateBookingRequest) {
     return apiFetch<Booking>("/bookings", {
       method: "POST",
@@ -98,8 +141,19 @@ export const salesApi = {
     return apiFetch<Booking>(`/bookings/${id}`)
   },
 
-  listBookings() {
-    return apiFetchWithMeta<Booking[]>(`/bookings`)
+  async listBookings(page = 1, limit = 20): Promise<BookingListResponse> {
+    const res = await apiFetch<BookingListResponse | Booking[]>(
+      `/bookings?page=${page}&limit=${limit}`,
+    )
+    if (Array.isArray(res)) {
+      return { items: res, total: res.length, page, limit }
+    }
+    return {
+      items: res?.items ?? [],
+      total: res?.total ?? 0,
+      page: res?.page ?? page,
+      limit: res?.limit ?? limit,
+    }
   },
 
   payBooking(id: string, input: PayBookingRequest) {
@@ -109,7 +163,6 @@ export const salesApi = {
     })
   },
 
-  // POS sales
   createPOSSale(input: CreatePOSSaleRequest) {
     return apiFetch<Booking>("/bookings/pos", {
       method: "POST",
@@ -117,22 +170,32 @@ export const salesApi = {
     })
   },
 
-  // Tickets
-  listTickets() {
-    return apiFetchWithMeta<Ticket[]>(`/bookings/tickets`)
+  listPOSSales(eventId?: string, page = 1, limit = 20) {
+    const qs = new URLSearchParams({ page: String(page), limit: String(limit) })
+    if (eventId) qs.set("event_id", eventId)
+    return apiFetchWithMeta<Booking[]>(`/bookings/pos?${qs.toString()}`)
   },
 
-  // Scanner
+  listTickets(page = 1, limit = 50) {
+    return apiFetchWithMeta<Ticket[]>(`/bookings/tickets?page=${page}&limit=${limit}`)
+  },
+
   validateTicket(qrToken: string) {
     return apiFetch<ValidateTicketResponse>(
-      `/tickets/${encodeURIComponent(qrToken)}/validate`,
+      `/tickets/${encodeURIComponent(qrToken.trim())}/validate`,
     )
   },
 
   checkInTicket(qrToken: string) {
     return apiFetch<CheckInResponse>(
-      `/tickets/${encodeURIComponent(qrToken)}/checkin`,
+      `/tickets/${encodeURIComponent(qrToken.trim())}/checkin`,
       { method: "POST" },
+    )
+  },
+
+  listEventAttendance(eventId: string, page = 1, limit = 50) {
+    return apiFetchWithMeta<AttendanceRecord[]>(
+      `/events/${eventId}/attendance?page=${page}&limit=${limit}`,
     )
   },
 }
