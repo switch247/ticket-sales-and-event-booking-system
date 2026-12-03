@@ -38,6 +38,11 @@ func (o *OrganizerProfile) CanPublish() bool {
 	return o.ApprovalStatus == OrganizerApproved
 }
 
+// IsApproved reports whether the organizer profile is approved.
+func (o *OrganizerProfile) IsApproved() bool {
+	return o.ApprovalStatus == OrganizerApproved
+}
+
 // IsValid reports whether the approval status is known.
 func (s OrganizerApprovalStatus) IsValid() bool {
 	switch s {

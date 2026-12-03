@@ -8,6 +8,18 @@ import (
 	"github.com/google/uuid"
 )
 
+// PayoutAccountType distinguishes bank accounts from mobile wallets.
+type PayoutAccountType string
+
+const (
+	PayoutAccountTypeBank   PayoutAccountType = "bank"
+	PayoutAccountTypeWallet PayoutAccountType = "wallet"
+)
+
+func (t PayoutAccountType) IsValid() bool {
+	return t == PayoutAccountTypeBank || t == PayoutAccountTypeWallet
+}
+
 // PayoutAccountStatus controls whether an account can receive payouts.
 type PayoutAccountStatus string
 
@@ -21,6 +33,7 @@ const (
 type PayoutAccount struct {
 	ID                     uuid.UUID
 	OrganizerID            uuid.UUID
+	AccountType            PayoutAccountType
 	Label                  string
 	AccountName            string
 	AccountNumberEncrypted string
@@ -78,9 +91,12 @@ var ErrPayoutNotPending = errors.New("payout request is no longer pending")
 // PayoutRepository is the persistence contract for payout accounts and requests.
 type PayoutRepository interface {
 	CreateAccount(ctx context.Context, account *PayoutAccount) error
+	FindAccountByID(ctx context.Context, id uuid.UUID) (*PayoutAccount, error)
 	ListAccounts(ctx context.Context, organizerID uuid.UUID) ([]*PayoutAccount, error)
+	DeactivateAccount(ctx context.Context, organizerID, accountID uuid.UUID) error
 	CreateRequest(ctx context.Context, request *PayoutRequest) error
 	FindRequestByID(ctx context.Context, id uuid.UUID) (*PayoutRequest, error)
+	FindRequestByIdempotencyKey(ctx context.Context, key string) (*PayoutRequest, error)
 	ListRequestsByOrganizer(ctx context.Context, organizerID uuid.UUID, page, limit int) ([]*PayoutRequest, int64, error)
-	ListAllRequests(ctx context.Context, page, limit int) ([]*PayoutRequest, int64, error)
+	ListAllRequests(ctx context.Context, status string, page, limit int) ([]*PayoutRequest, int64, error)
 }

@@ -102,9 +102,11 @@ func (h *BookingHandler) PayBooking(c *gin.Context) {
 	}
 
 	booking, err := h.bookingUC.PayBooking(c.Request.Context(), bookingID, claims.UserID, claims.Role, application.PayBookingInput{
-		Method:         domain.PaymentMethod(req.Method),
-		IdempotencyKey: req.IdempotencyKey,
-		Provider:       pointerOrEmpty(req.Provider),
+		Method:          domain.PaymentMethod(req.Method),
+		IdempotencyKey:  req.IdempotencyKey,
+		Provider:        pointerOrEmpty(req.Provider),
+		PayerPhone:      pointerOrEmpty(req.PayerPhone),
+		SimulateOutcome: domain.SimulatedPaymentOutcome(pointerOrEmpty(req.SimulateOutcome)),
 	})
 	if err != nil {
 		response.HandleError(c, err)
@@ -121,8 +123,11 @@ func (h *BookingHandler) PayBooking(c *gin.Context) {
 		response.HandleError(c, err)
 		return
 	}
+	payments, _ := h.bookingUC.ListPaymentsByBooking(c.Request.Context(), booking.ID)
 
-	response.OK(c, dto.ToBookingResponse(booking, items, tickets))
+	resp := dto.ToBookingResponse(booking, items, tickets)
+	resp.Payments = dto.ToPaymentResponses(payments)
+	response.OK(c, resp)
 }
 
 // GetBooking returns a booking by ID (owner only).
@@ -155,8 +160,11 @@ func (h *BookingHandler) GetBooking(c *gin.Context) {
 		response.HandleError(c, err)
 		return
 	}
+	payments, _ := h.bookingUC.ListPaymentsByBooking(c.Request.Context(), booking.ID)
 
-	response.OK(c, dto.ToBookingResponse(booking, items, tickets))
+	resp := dto.ToBookingResponse(booking, items, tickets)
+	resp.Payments = dto.ToPaymentResponses(payments)
+	response.OK(c, resp)
 }
 
 // ListBookings returns the authenticated user's bookings.
@@ -241,12 +249,13 @@ func (h *BookingHandler) CreatePOSSale(c *gin.Context) {
 		return
 	}
 
-	booking, err := h.bookingUC.CreatePOSSale(c.Request.Context(), claims.UserID, application.CreatePOSSaleInput{
-		EventID:       eventID,
-		TicketTypeID:  ticketTypeID,
-		Quantity:      req.Quantity,
-		CustomerName:  req.CustomerName,
-		CustomerPhone: req.CustomerPhone,
+	booking, err := h.bookingUC.CreatePOSSale(c.Request.Context(), claims.UserID, claims.Role, application.CreatePOSSaleInput{
+		EventID:        eventID,
+		TicketTypeID:   ticketTypeID,
+		Quantity:       req.Quantity,
+		IdempotencyKey: req.IdempotencyKey,
+		CustomerName:   req.CustomerName,
+		CustomerPhone:  req.CustomerPhone,
 	})
 	if err != nil {
 		response.HandleError(c, err)

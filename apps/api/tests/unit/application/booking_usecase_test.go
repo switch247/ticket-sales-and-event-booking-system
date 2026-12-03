@@ -101,12 +101,12 @@ func TestBookingDomainLogic(t *testing.T) {
 	t.Run("Event IsSellable", func(t *testing.T) {
 		now := time.Now().UTC()
 		event := &domain.Event{
-			ID:        uuid.New(),
-			Title:     "Test Event",
-			Status:    domain.EventPublished,
-			StartAt:   now.Add(-1 * time.Hour),
-			EndAt:     now.Add(24 * time.Hour),
-			Timezone:  "Africa/Addis_Ababa",
+			ID:       uuid.New(),
+			Title:    "Test Event",
+			Status:   domain.EventPublished,
+			StartAt:  now.Add(-1 * time.Hour),
+			EndAt:    now.Add(24 * time.Hour),
+			Timezone: "Africa/Addis_Ababa",
 		}
 
 		assert.True(t, event.IsSellable(now))

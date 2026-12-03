@@ -33,6 +33,7 @@ import (
 	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/v1/handler"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/db"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/jwt"
+	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/payment"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/ratelimit"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/storage"
@@ -90,6 +91,16 @@ func main() {
 
 	bookingRepo := postgres.NewBookingRepository(dbConn.DB)
 	ticketRepo := postgres.NewTicketRepository(dbConn.DB)
+	settingsRepo := postgres.NewPlatformSettingsRepository(dbConn.DB)
+	payoutRepo := postgres.NewPayoutRepository(dbConn.DB)
+	ledgerRepo := postgres.NewLedgerRepository(dbConn.DB)
+
+	paymentGW := payment.NewGateway(cfg.Payment)
+
+	encSecret := cfg.Security.EncryptionKey
+	if encSecret == "" {
+		encSecret = cfg.JWT.Secret
+	}
 
 	bookingUC := application.NewBookingUseCase(
 		bookingRepo,
@@ -98,6 +109,19 @@ func main() {
 		ticketTypeRepo,
 		eventAssignmentRepo,
 		dbConn.DB,
+		application.WithPaymentGateway(paymentGW),
+		application.WithPlatformSettingsRepo(settingsRepo),
+	)
+	financeUC := application.NewFinanceUseCase(
+		settingsRepo,
+		payoutRepo,
+		ledgerRepo,
+		organizerRepo,
+		userRepo,
+		eventRepo,
+		eventAssignmentRepo,
+		dbConn.DB,
+		encSecret,
 	)
 
 	authUC := application.NewAuthUseCase(
@@ -133,6 +157,7 @@ func main() {
 		Staff:      handler.NewStaffHandler(staffUC),
 		Booking:    handler.NewBookingHandler(bookingUC),
 		Ticket:     handler.NewTicketHandler(bookingUC),
+		Finance:    handler.NewFinanceHandler(financeUC),
 	}
 
 	tieredLimiters := ratelimit.NewTieredLimiters()

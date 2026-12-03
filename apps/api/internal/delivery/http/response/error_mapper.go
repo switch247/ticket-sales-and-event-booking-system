@@ -34,6 +34,8 @@ func HandleError(c *gin.Context, err error) {
 			status = http.StatusUnauthorized
 		case errors.Is(appErr, domain.ErrRateLimited):
 			status = http.StatusTooManyRequests
+		case errors.Is(appErr, domain.ErrPaymentFailed):
+			status = http.StatusPaymentRequired
 		default:
 			logger.Error().Err(err).Str("path", c.Request.URL.Path).Msg("unhandled app error mapped to 500")
 			InternalError(c)

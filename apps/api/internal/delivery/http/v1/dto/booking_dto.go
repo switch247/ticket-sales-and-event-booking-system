@@ -19,9 +19,24 @@ type CreateBookingRequest struct {
 
 // PayBookingRequest is the payload for recording a payment on a booking.
 type PayBookingRequest struct {
-	Method         string  `json:"method" binding:"required,oneof=online cash"`
-	IdempotencyKey *string `json:"idempotency_key" binding:"omitempty,max=120"`
-	Provider       *string `json:"provider" binding:"omitempty,max=40"`
+	Method          string  `json:"method" binding:"required,oneof=online cash"`
+	IdempotencyKey  *string `json:"idempotency_key" binding:"omitempty,max=120"`
+	Provider        *string `json:"provider" binding:"omitempty,max=40"`
+	PayerPhone      *string `json:"payer_phone" binding:"omitempty,max=30"`
+	SimulateOutcome *string `json:"simulate_outcome" binding:"omitempty,oneof=succeed declined insufficient_funds timeout network_error"`
+}
+
+// PaymentResponse represents a recorded payment attempt.
+type PaymentResponse struct {
+	ID            uuid.UUID            `json:"id"`
+	Method        domain.PaymentMethod `json:"method"`
+	Status        domain.PaymentStatus `json:"status"`
+	AmountMinor   int64                `json:"amount_minor"`
+	Currency      string               `json:"currency"`
+	Provider      string               `json:"provider"`
+	FailureReason *string              `json:"failure_reason,omitempty"`
+	PaidAt        *time.Time           `json:"paid_at,omitempty"`
+	CreatedAt     time.Time            `json:"created_at"`
 }
 
 // BookingItemResponse represents a priced ticket-type line on a booking.
@@ -47,8 +62,10 @@ type BookingResponse struct {
 	CustomerPhone    *string               `json:"customer_phone,omitempty"`
 	ExpiresAt        *time.Time            `json:"expires_at,omitempty"`
 	PaidAt           *time.Time            `json:"paid_at,omitempty"`
+	CreatedAt        time.Time             `json:"created_at"`
 	Items            []BookingItemResponse `json:"items"`
 	Tickets          []TicketResponse      `json:"tickets,omitempty"`
+	Payments         []PaymentResponse     `json:"payments,omitempty"`
 }
 
 // TicketResponse represents an electronic ticket with its QR token.
@@ -97,11 +114,12 @@ type CheckInResponse struct {
 
 // CreatePOSSaleRequest is the payload for a POS cash sale.
 type CreatePOSSaleRequest struct {
-	EventID       string  `json:"event_id" binding:"required,uuid"`
-	TicketTypeID  string  `json:"ticket_type_id" binding:"required,uuid"`
-	Quantity      int     `json:"quantity" binding:"required,gt=0"`
-	CustomerName  *string `json:"customer_name" binding:"omitempty,min=2,max=150"`
-	CustomerPhone *string `json:"customer_phone" binding:"omitempty,max=30"`
+	EventID        string  `json:"event_id" binding:"required,uuid"`
+	TicketTypeID   string  `json:"ticket_type_id" binding:"required,uuid"`
+	Quantity       int     `json:"quantity" binding:"required,gt=0"`
+	IdempotencyKey *string `json:"idempotency_key" binding:"omitempty,max=120"`
+	CustomerName   *string `json:"customer_name" binding:"omitempty,min=2,max=150"`
+	CustomerPhone  *string `json:"customer_phone" binding:"omitempty,max=30"`
 }
 
 // ToBookingResponse maps a domain booking and its items/tickets to the API response.
@@ -120,6 +138,7 @@ func ToBookingResponse(b *domain.Booking, items []*domain.BookingItem, tickets [
 		CustomerPhone:    b.CustomerPhone,
 		ExpiresAt:        b.ExpiresAt,
 		PaidAt:           b.PaidAt,
+		CreatedAt:        b.CreatedAt,
 	}
 
 	if items != nil {
@@ -157,4 +176,26 @@ func ToTicketResponse(t *domain.Ticket) TicketResponse {
 		IssuedAt:     t.IssuedAt,
 		UsedAt:       t.UsedAt,
 	}
+}
+
+// ToPaymentResponses maps domain payments to API payment attempts.
+func ToPaymentResponses(payments []*domain.Payment) []PaymentResponse {
+	if len(payments) == 0 {
+		return nil
+	}
+	out := make([]PaymentResponse, 0, len(payments))
+	for _, p := range payments {
+		out = append(out, PaymentResponse{
+			ID:            p.ID,
+			Method:        p.Method,
+			Status:        p.Status,
+			AmountMinor:   p.AmountMinor,
+			Currency:      p.Currency,
+			Provider:      p.Provider,
+			FailureReason: p.FailureReason,
+			PaidAt:        p.PaidAt,
+			CreatedAt:     p.CreatedAt,
+		})
+	}
+	return out
 }

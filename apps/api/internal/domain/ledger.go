@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"context"
 	"time"
 
 	"github.com/google/uuid"
@@ -49,6 +50,21 @@ type LedgerEntry struct {
 	CreatedAt     time.Time
 }
 
+// LedgerEntryDetail enriches a ledger entry with parent transaction metadata.
+type LedgerEntryDetail struct {
+	ID              uuid.UUID
+	TransactionID   uuid.UUID
+	TransactionKind LedgerTransactionKind
+	SourceType      string
+	SourceID        uuid.UUID
+	Description     string
+	AccountType     LedgerAccount
+	OrganizerID     *uuid.UUID
+	AmountMinor     int64
+	Currency        string
+	CreatedAt       time.Time
+}
+
 // OrganizerBalance is a transactionally-maintained snapshot of an organizer's ledger.
 type OrganizerBalance struct {
 	OrganizerID          uuid.UUID
@@ -64,4 +80,113 @@ type OrganizerBalance struct {
 // Available returns funds not already reserved by pending payout requests.
 func (b *OrganizerBalance) Available() int64 {
 	return b.BalanceMinor - b.ReservedMinor
+}
+
+// ReconciliationReport verifies double-entry ledger invariants against snapshots.
+type ReconciliationReport struct {
+	AllTransactionsBalanced       bool
+	ImbalancedTransactionCount    int64
+	OrganizerLedgerPayableMinor   int64
+	OrganizerSnapshotBalanceMinor int64
+	TotalPlatformRevenueMinor     int64
+	IsReconciled                  bool
+}
+
+// EventSalesSummary aggregates sales and attendance metrics for a single event.
+type EventSalesSummary struct {
+	EventID          uuid.UUID
+	Title            string
+	Status           EventStatus
+	StartAt          time.Time
+	TicketsTotal     int64
+	TicketsSold      int64
+	TicketsCheckedIn int64
+	OnlineSalesCount int64
+	POSSalesCount    int64
+	GrossMinor       int64
+	FeesMinor        int64
+	NetMinor         int64
+}
+
+// OrganizerDashboard aggregates financial, sales, and attendance KPIs for an organizer.
+type OrganizerDashboard struct {
+	OrganizerID          uuid.UUID
+	Currency             string
+	BalanceMinor         int64
+	ReservedMinor        int64
+	AvailableMinor       int64
+	LifetimeGrossMinor   int64
+	LifetimeFeesMinor    int64
+	LifetimePayoutsMinor int64
+	EventsTotal          int64
+	EventsPublished      int64
+	TicketsSold          int64
+	TicketsCheckedIn     int64
+	OnlineBookingsCount  int64
+	POSBookingsCount     int64
+	PendingPayoutsCount  int64
+	PendingPayoutsMinor  int64
+	Events               []EventSalesSummary
+}
+
+// AdminDashboard aggregates platform-wide KPIs for administrators.
+type AdminDashboard struct {
+	Currency                  string
+	TotalUsers                int64
+	TotalOrganizers           int64
+	PendingOrganizers         int64
+	ApprovedOrganizers        int64
+	TotalEvents               int64
+	PublishedEvents           int64
+	TotalPaidBookings         int64
+	OnlineBookingsCount       int64
+	POSBookingsCount          int64
+	TicketsIssued             int64
+	TicketsCheckedIn          int64
+	GrossSalesMinor           int64
+	PlatformRevenueMinor      int64
+	OrganizerPayableMinor     int64
+	PendingPayoutsCount       int64
+	PendingPayoutsMinor       int64
+	ApprovedPayoutsTotalMinor int64
+	LedgerReconciled          bool
+}
+
+// AttendanceRecord represents a checked-in ticket for gate/organizer attendance lists.
+type AttendanceRecord struct {
+	CheckInID     uuid.UUID
+	TicketID      uuid.UUID
+	TicketNumber  string
+	EventID       uuid.UUID
+	BookingRef    string
+	CustomerName  *string
+	CustomerPhone *string
+	ScannerID     uuid.UUID
+	Method        CheckInMethod
+	CheckedInAt   time.Time
+}
+
+// AdminSaleFilter filters platform-wide sales listings.
+type AdminSaleFilter struct {
+	Channel string
+	Status  string
+	EventID *uuid.UUID
+	Page    int
+	Limit   int
+}
+
+// LedgerRepository provides read/reporting access to balances, ledger entries, and dashboards.
+type LedgerRepository interface {
+	GetOrganizerBalance(ctx context.Context, organizerID uuid.UUID) (*OrganizerBalance, error)
+	ListEntriesByOrganizer(ctx context.Context, organizerID uuid.UUID, page, limit int) ([]*LedgerEntryDetail, int64, error)
+	ListAllEntries(ctx context.Context, page, limit int) ([]*LedgerEntryDetail, int64, error)
+	ReconcileOrganizer(ctx context.Context, organizerID uuid.UUID) (*ReconciliationReport, error)
+	ReconcilePlatform(ctx context.Context) (*ReconciliationReport, error)
+	GetOrganizerDashboard(ctx context.Context, organizerID uuid.UUID) (*OrganizerDashboard, error)
+	GetAdminDashboard(ctx context.Context) (*AdminDashboard, error)
+	ListAllSales(ctx context.Context, filter AdminSaleFilter) ([]*Booking, int64, error)
+	ListPOSSales(ctx context.Context, posUserID *uuid.UUID, eventID *uuid.UUID, page, limit int) ([]*Booking, int64, error)
+	ListAllEvents(ctx context.Context, status string, page, limit int) ([]*Event, int64, error)
+	ListAllUsers(ctx context.Context, role string, page, limit int) ([]*User, int64, error)
+	ListEventAttendance(ctx context.Context, eventID uuid.UUID, page, limit int) ([]*AttendanceRecord, int64, error)
 }

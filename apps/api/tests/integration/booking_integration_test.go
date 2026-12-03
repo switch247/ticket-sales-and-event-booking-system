@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/brothers-it/ticket-platform/api/internal/application"
-	"github.com/brothers-it/ticket-platform/api/internal/domain"
 	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/v1/dto"
+	"github.com/brothers-it/ticket-platform/api/internal/domain"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres"
 	"github.com/brothers-it/ticket-platform/api/tests/testutil"
 	"github.com/google/uuid"
@@ -102,6 +102,19 @@ func seedScannerUser(t *testing.T, db *gorm.DB, organizerID uuid.UUID) uuid.UUID
 	return userID
 }
 
+func seedPOSUser(t *testing.T, db *gorm.DB, organizerID uuid.UUID) uuid.UUID {
+	t.Helper()
+	ctx := context.Background()
+	userID := uuid.New()
+	if err := db.WithContext(ctx).Exec(`
+		INSERT INTO users (id, email, name, password_hash, role, status, organizer_id, must_change_password, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+	`, userID, "pos@test.local", "Test POS", "hash", string(domain.RolePOS), string(domain.UserStatusActive), &organizerID, true, time.Now().UTC(), time.Now().UTC()).Error; err != nil {
+		t.Fatalf("failed to create POS user: %v", err)
+	}
+	return userID
+}
+
 func TestIntegration_OversellPrevention(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	testutil.CleanTables(t, db)
@@ -125,18 +138,18 @@ func TestIntegration_OversellPrevention(t *testing.T) {
 
 	// First booking for the last ticket should succeed
 	b1, err := bookingUC.CreateBooking(ctx, &attendeeID, application.CreateBookingInput{
-		EventID:     eventID,
+		EventID:      eventID,
 		TicketTypeID: ticketTypeID,
-		Quantity:    1,
+		Quantity:     1,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, domain.BookingPending, b1.Status)
 
 	// Second booking for the same last ticket should fail (oversell prevented)
 	_, err = bookingUC.CreateBooking(ctx, &attendeeID, application.CreateBookingInput{
-		EventID:     eventID,
+		EventID:      eventID,
 		TicketTypeID: ticketTypeID,
-		Quantity:    1,
+		Quantity:     1,
 	})
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "not enough tickets remaining")
@@ -211,9 +224,9 @@ func TestIntegration_UnauthorizedBookingAccess(t *testing.T) {
 
 	// Attendee 1 creates a booking
 	booking, err := bookingUC.CreateBooking(ctx, &attendee1, application.CreateBookingInput{
-		EventID:     eventID,
+		EventID:      eventID,
 		TicketTypeID: ticketTypeID,
-		Quantity:    1,
+		Quantity:     1,
 	})
 	require.NoError(t, err)
 
@@ -387,8 +400,12 @@ func TestIntegration_POSSale(t *testing.T) {
 	testutil.CleanTables(t, db)
 	ctx := context.Background()
 
-	_, organizerProfileID, eventID, ticketTypeID := seedOrganizerAndEvent(t, db)
-	posUserID := seedScannerUser(t, db, organizerProfileID) // reuse scanner user as POS-like staff
+	organizerUserID, organizerProfileID, eventID, ticketTypeID := seedOrganizerAndEvent(t, db)
+	posUserID := uuid.New()
+	require.NoError(t, db.WithContext(ctx).Exec(`
+		INSERT INTO users (id, email, name, password_hash, role, status, organizer_id, must_change_password, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+	`, posUserID, "pos@test.local", "Test POS", "hash", string(domain.RolePOS), string(domain.UserStatusActive), &organizerProfileID, true, time.Now().UTC(), time.Now().UTC()).Error)
 
 	bookingRepo := postgres.NewBookingRepository(db)
 	ticketRepo := postgres.NewTicketRepository(db)
@@ -396,13 +413,22 @@ func TestIntegration_POSSale(t *testing.T) {
 	ttRepo := postgres.NewTicketTypeRepository(db)
 	assignmentRepo := postgres.NewEventAssignmentRepository(db)
 
+	require.NoError(t, assignmentRepo.Create(ctx, &domain.EventAssignment{
+		ID:             uuid.New(),
+		EventID:        eventID,
+		UserID:         posUserID,
+		AssignmentRole: domain.RolePOS,
+		AssignedBy:     organizerUserID,
+		CreatedAt:      time.Now().UTC(),
+	}))
+
 	bookingUC := application.NewBookingUseCase(bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, db)
 
 	// POS sale (cash, immediate tickets)
-	booking, err := bookingUC.CreatePOSSale(ctx, posUserID, application.CreatePOSSaleInput{
-		EventID:     eventID,
+	booking, err := bookingUC.CreatePOSSale(ctx, posUserID, domain.RolePOS, application.CreatePOSSaleInput{
+		EventID:      eventID,
 		TicketTypeID: ticketTypeID,
-		Quantity:    2,
+		Quantity:     2,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, domain.ChannelPOS, booking.Channel)

@@ -18,6 +18,8 @@ type Config struct {
 	JWT       JWTConfig
 	RateLimit RateLimitConfig
 	Platform  PlatformConfig
+	Payment   PaymentConfig
+	Security  SecurityConfig
 	SMTP      SMTPConfig
 	Storage   StorageConfig
 }
@@ -95,6 +97,20 @@ type PlatformConfig struct {
 	Currency string
 }
 
+// PaymentConfig selects and tunes the payment gateway adapter.
+type PaymentConfig struct {
+	Mode         string // "simulator" (default) or "http"
+	GatewayURL   string
+	APIKey       string
+	SimLatencyMS int
+	Timeout      time.Duration
+}
+
+// SecurityConfig holds data-at-rest encryption settings (e.g. payout account numbers).
+type SecurityConfig struct {
+	EncryptionKey string
+}
+
 // SMTPConfig holds mailer settings.
 type SMTPConfig struct {
 	Host      string
@@ -158,6 +174,16 @@ func Load() (*Config, error) {
 		Platform: PlatformConfig{
 			FeeBPS:   getEnvAsInt("PLATFORM_FEE_BPS", 500),
 			Currency: getEnv("PLATFORM_CURRENCY", "ETB"),
+		},
+		Payment: PaymentConfig{
+			Mode:         getEnv("PAYMENT_PROVIDER_MODE", "simulator"),
+			GatewayURL:   getEnv("PAYMENT_GATEWAY_URL", ""),
+			APIKey:       getEnv("PAYMENT_GATEWAY_API_KEY", ""),
+			SimLatencyMS: getEnvAsInt("PAYMENT_SIM_LATENCY_MS", 0),
+			Timeout:      getEnvAsDuration("PAYMENT_GATEWAY_TIMEOUT", 15*time.Second),
+		},
+		Security: SecurityConfig{
+			EncryptionKey: getEnv("ENCRYPTION_KEY", ""),
 		},
 		SMTP: SMTPConfig{
 			Host:      getEnv("SMTP_HOST", "localhost"),

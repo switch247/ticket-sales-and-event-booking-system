@@ -9,14 +9,15 @@ import (
 // Sentinel errors for standard domain failure conditions.
 // These are intended for comparison using errors.Is().
 var (
-	ErrNotFound     = errors.New("resource not found")
-	ErrForbidden    = errors.New("access forbidden")
-	ErrUnauthorized = errors.New("unauthorized access")
-	ErrConflict     = errors.New("resource already exists")
-	ErrValidation   = errors.New("validation failed")
-	ErrRateLimited  = errors.New("rate limit exceeded")
-	ErrExpired      = errors.New("token or resource has expired")
-	ErrInternal     = errors.New("internal system error")
+	ErrNotFound      = errors.New("resource not found")
+	ErrForbidden     = errors.New("access forbidden")
+	ErrUnauthorized  = errors.New("unauthorized access")
+	ErrConflict      = errors.New("resource already exists")
+	ErrValidation    = errors.New("validation failed")
+	ErrRateLimited   = errors.New("rate limit exceeded")
+	ErrExpired       = errors.New("token or resource has expired")
+	ErrPaymentFailed = errors.New("payment failed")
+	ErrInternal      = errors.New("internal system error")
 )
 
 // AppError represents a structured, domain-aware error carrying
@@ -97,4 +98,17 @@ func NewExpired(tokenType string) *AppError {
 
 func NewBadRequest(reason string) *AppError {
 	return &AppError{Code: "BAD_REQUEST", Message: reason, Err: ErrValidation}
+}
+
+func NewPaymentFailed(failureCode, reason string) *AppError {
+	details := map[string]string{}
+	if failureCode != "" {
+		details["failure_code"] = failureCode
+	}
+	return &AppError{
+		Code:    "PAYMENT_FAILED",
+		Message: reason,
+		Details: details,
+		Err:     ErrPaymentFailed,
+	}
 }

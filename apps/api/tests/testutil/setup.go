@@ -58,17 +58,20 @@ func SetupTestDB(t *testing.T) *gorm.DB {
 func CleanTables(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	tables := []string{
-		"view_history",
-		"reviews",
-		"organizer_profiles",
-		"events",
-		"ticket_types",
-		"event_assignments",
-		"bookings",
-		"booking_items",
-		"payments",
-		"tickets",
 		"check_ins",
+		"ledger_entries",
+		"ledger_transactions",
+		"organizer_balances",
+		"payout_requests",
+		"payout_accounts",
+		"tickets",
+		"payments",
+		"booking_items",
+		"bookings",
+		"event_assignments",
+		"ticket_types",
+		"events",
+		"organizer_profiles",
 		"password_reset_tokens",
 		"sessions",
 		"users",
@@ -81,6 +84,12 @@ func CleanTables(t *testing.T, db *gorm.DB) {
 			t.Logf("warning: failed to truncate %s: %v", tbl, err)
 		}
 	}
+	// Reset singleton platform_settings defaults (keep payout_account_schema seeded by migration 000008).
+	_ = db.WithContext(ctx).Exec(`
+		UPDATE platform_settings
+		SET default_currency = 'ETB', platform_fee_bps = 500, payout_fee_bps = 0, timezone = 'Africa/Addis_Ababa'
+		WHERE id = 1
+	`).Error
 }
 
 func getEnv(key, fallback string) string {

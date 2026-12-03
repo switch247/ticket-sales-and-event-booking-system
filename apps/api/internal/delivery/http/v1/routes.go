@@ -19,6 +19,7 @@ type Handlers struct {
 	Staff      *handler.StaffHandler
 	Booking    *handler.BookingHandler
 	Ticket     *handler.TicketHandler
+	Finance    *handler.FinanceHandler
 }
 
 // RegisterRoutes mounts all v1 REST API routes on the provided router group using a default limiter.
@@ -140,5 +141,43 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		// Scanner validation (scanner role enforced inside handler)
 		ticketGroup.GET("/:qrToken/validate", handlers.Ticket.ValidateTicket)
 		ticketGroup.POST("/:qrToken/checkin", handlers.Ticket.CheckInTicket)
+	}
+
+	if handlers.Finance != nil {
+		// Config-driven payout account schema (authenticated organizers/admins)
+		rg.GET("/payout-schema", authMW, handlers.Finance.GetPayoutSchema)
+
+		// POS sales history
+		rg.GET("/bookings/pos", authMW, middleware.RequireRole(domain.RoleAdmin, domain.RoleOrganizer, domain.RolePOS), handlers.Finance.ListPOSSales)
+
+		// Event attendance list (scanners/POS assigned, event organizer, or admin)
+		rg.GET("/events/:id/attendance", authMW, middleware.RequireRole(domain.RoleAdmin, domain.RoleOrganizer, domain.RoleScanner, domain.RolePOS), handlers.Finance.ListEventAttendance)
+
+		// Organizer finance, payouts, ledger & dashboard
+		orgFinance := rg.Group("/organizer", authMW, middleware.RequireRole(domain.RoleOrganizer))
+		orgFinance.GET("/dashboard", handlers.Finance.GetOrganizerDashboard)
+		orgFinance.GET("/balance", handlers.Finance.GetOrganizerBalance)
+		orgFinance.GET("/ledger", handlers.Finance.ListOrganizerLedger)
+		orgFinance.POST("/payout-accounts", handlers.Finance.CreatePayoutAccount)
+		orgFinance.GET("/payout-accounts", handlers.Finance.ListPayoutAccounts)
+		orgFinance.DELETE("/payout-accounts/:id", handlers.Finance.DeactivatePayoutAccount)
+		orgFinance.POST("/payouts", handlers.Finance.CreatePayoutRequest)
+		orgFinance.GET("/payouts", handlers.Finance.ListOrganizerPayoutRequests)
+		orgFinance.POST("/payouts/:id/cancel", handlers.Finance.CancelPayoutRequest)
+
+		// Admin finance, payouts, settings, ledger, dashboards & management
+		adminFinance := rg.Group("/admin", authMW, middleware.RequireRole(domain.RoleAdmin))
+		adminFinance.GET("/dashboard", handlers.Finance.GetAdminDashboard)
+		adminFinance.GET("/settings", handlers.Finance.GetSettings)
+		adminFinance.PUT("/settings", handlers.Finance.UpdateSettings)
+		adminFinance.GET("/payouts", handlers.Finance.ListAllPayoutRequests)
+		adminFinance.POST("/payouts/:id/approve", handlers.Finance.ApprovePayoutRequest)
+		adminFinance.POST("/payouts/:id/reject", handlers.Finance.RejectPayoutRequest)
+		adminFinance.GET("/ledger", handlers.Finance.ListAllLedger)
+		adminFinance.GET("/ledger/reconcile", handlers.Finance.ReconcilePlatform)
+		adminFinance.GET("/sales", handlers.Finance.ListAdminSales)
+		adminFinance.GET("/events", handlers.Finance.ListAdminEvents)
+		adminFinance.GET("/users", handlers.Finance.ListAdminUsers)
+		adminFinance.PUT("/users/:id", handlers.Finance.UpdateAdminUser)
 	}
 }

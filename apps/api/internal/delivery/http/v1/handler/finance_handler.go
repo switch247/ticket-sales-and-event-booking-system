@@ -1,0 +1,502 @@
+package handler
+
+import (
+	"strconv"
+
+	"github.com/brothers-it/ticket-platform/api/internal/application"
+	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/middleware"
+	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/response"
+	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/v1/dto"
+	"github.com/brothers-it/ticket-platform/api/internal/domain"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+)
+
+// FinanceHandler serves P9 finance, payouts, settings, dashboards, and admin management routes.
+type FinanceHandler struct {
+	financeUC application.FinanceUseCase
+}
+
+func NewFinanceHandler(financeUC application.FinanceUseCase) *FinanceHandler {
+	return &FinanceHandler{financeUC: financeUC}
+}
+
+func parsePageLimit(c *gin.Context) (int, int) {
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+	return page, limit
+}
+
+// --- Settings & Payout Schema ---
+
+func (h *FinanceHandler) GetPayoutSchema(c *gin.Context) {
+	settings, err := h.financeUC.GetSettings(c.Request.Context())
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, gin.H{
+		"default_currency":      settings.DefaultCurrency,
+		"platform_fee_bps":      settings.PlatformFeeBPS,
+		"payout_fee_bps":        settings.PayoutFeeBPS,
+		"payout_account_schema": settings.PayoutAccountSchema,
+	})
+}
+
+func (h *FinanceHandler) GetSettings(c *gin.Context) {
+	settings, err := h.financeUC.GetSettings(c.Request.Context())
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToPlatformSettingsResponse(settings))
+}
+
+func (h *FinanceHandler) UpdateSettings(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	var req dto.UpdatePlatformSettingsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid request payload", err.Error())
+		return
+	}
+	settings, err := h.financeUC.UpdateSettings(c.Request.Context(), claims.UserID, application.UpdatePlatformSettingsInput{
+		DefaultCurrency:     req.DefaultCurrency,
+		PlatformFeeBPS:      req.PlatformFeeBPS,
+		PayoutFeeBPS:        req.PayoutFeeBPS,
+		Timezone:            req.Timezone,
+		SupportEmail:        req.SupportEmail,
+		PayoutAccountSchema: req.PayoutAccountSchema,
+	})
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToPlatformSettingsResponse(settings))
+}
+
+// --- Organizer Payout Accounts ---
+
+func (h *FinanceHandler) CreatePayoutAccount(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	var req dto.CreatePayoutAccountRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid request payload", err.Error())
+		return
+	}
+	acc, err := h.financeUC.CreatePayoutAccount(c.Request.Context(), claims.UserID, application.CreatePayoutAccountInput{
+		AccountType:   domain.PayoutAccountType(req.AccountType),
+		Label:         req.Label,
+		AccountName:   req.AccountName,
+		AccountNumber: req.AccountNumber,
+		Institution:   req.InstitutionCode,
+		Details:       req.Details,
+		IsDefault:     req.IsDefault,
+	})
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.Created(c, dto.ToPayoutAccountResponse(acc))
+}
+
+func (h *FinanceHandler) ListPayoutAccounts(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	accounts, err := h.financeUC.ListPayoutAccounts(c.Request.Context(), claims.UserID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	resp := make([]dto.PayoutAccountResponse, 0, len(accounts))
+	for _, a := range accounts {
+		resp = append(resp, dto.ToPayoutAccountResponse(a))
+	}
+	response.OK(c, resp)
+}
+
+func (h *FinanceHandler) DeactivatePayoutAccount(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	accountID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid payout account id", "must be a UUID")
+		return
+	}
+	if err := h.financeUC.DeactivatePayoutAccount(c.Request.Context(), claims.UserID, accountID); err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"deactivated": true})
+}
+
+// --- Organizer Balance, Ledger, Payouts & Dashboard ---
+
+func (h *FinanceHandler) GetOrganizerBalance(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	bal, err := h.financeUC.GetOrganizerBalance(c.Request.Context(), claims.UserID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToOrganizerBalanceResponse(bal))
+}
+
+func (h *FinanceHandler) ListOrganizerLedger(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	page, limit := parsePageLimit(c)
+	entries, total, err := h.financeUC.ListOrganizerLedger(c.Request.Context(), claims.UserID, page, limit)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	resp := make([]dto.LedgerEntryResponse, 0, len(entries))
+	for _, e := range entries {
+		resp = append(resp, dto.ToLedgerEntryResponse(e))
+	}
+	response.OKWithMeta(c, resp, response.Meta{Total: total, Page: page, Limit: limit})
+}
+
+func (h *FinanceHandler) CreatePayoutRequest(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	var req dto.CreatePayoutRequestPayload
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid request payload", err.Error())
+		return
+	}
+	accID, err := uuid.Parse(req.PayoutAccountID)
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid payout_account_id", "must be a UUID")
+		return
+	}
+	created, err := h.financeUC.CreatePayoutRequest(c.Request.Context(), claims.UserID, application.CreatePayoutRequestInput{
+		PayoutAccountID: accID,
+		AmountMinor:     req.AmountMinor,
+		IdempotencyKey:  req.IdempotencyKey,
+	})
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.Created(c, dto.ToPayoutRequestResponse(created))
+}
+
+func (h *FinanceHandler) ListOrganizerPayoutRequests(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	page, limit := parsePageLimit(c)
+	reqs, total, err := h.financeUC.ListOrganizerPayoutRequests(c.Request.Context(), claims.UserID, page, limit)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	resp := make([]dto.PayoutRequestResponse, 0, len(reqs))
+	for _, r := range reqs {
+		resp = append(resp, dto.ToPayoutRequestResponse(r))
+	}
+	response.OKWithMeta(c, resp, response.Meta{Total: total, Page: page, Limit: limit})
+}
+
+func (h *FinanceHandler) CancelPayoutRequest(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	reqID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid payout request id", "must be a UUID")
+		return
+	}
+	cancelled, err := h.financeUC.CancelPayoutRequest(c.Request.Context(), claims.UserID, reqID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToPayoutRequestResponse(cancelled))
+}
+
+func (h *FinanceHandler) GetOrganizerDashboard(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	dash, err := h.financeUC.GetOrganizerDashboard(c.Request.Context(), claims.UserID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToOrganizerDashboardResponse(dash))
+}
+
+// --- Admin Finance, Payouts, Dashboards & Management ---
+
+func (h *FinanceHandler) ListAllPayoutRequests(c *gin.Context) {
+	page, limit := parsePageLimit(c)
+	status := c.Query("status")
+	reqs, total, err := h.financeUC.ListAllPayoutRequests(c.Request.Context(), status, page, limit)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	resp := make([]dto.PayoutRequestResponse, 0, len(reqs))
+	for _, r := range reqs {
+		resp = append(resp, dto.ToPayoutRequestResponse(r))
+	}
+	response.OKWithMeta(c, resp, response.Meta{Total: total, Page: page, Limit: limit})
+}
+
+func (h *FinanceHandler) ApprovePayoutRequest(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	reqID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid payout request id", "must be a UUID")
+		return
+	}
+	var req dto.ReviewPayoutRequest
+	_ = c.ShouldBindJSON(&req)
+
+	approved, err := h.financeUC.ApprovePayoutRequest(c.Request.Context(), claims.UserID, reqID, req.AdminNotes)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToPayoutRequestResponse(approved))
+}
+
+func (h *FinanceHandler) RejectPayoutRequest(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	reqID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid payout request id", "must be a UUID")
+		return
+	}
+	var req dto.ReviewPayoutRequest
+	_ = c.ShouldBindJSON(&req)
+
+	rejected, err := h.financeUC.RejectPayoutRequest(c.Request.Context(), claims.UserID, reqID, req.AdminNotes)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToPayoutRequestResponse(rejected))
+}
+
+func (h *FinanceHandler) ListAllLedger(c *gin.Context) {
+	page, limit := parsePageLimit(c)
+	entries, total, err := h.financeUC.ListAllLedger(c.Request.Context(), page, limit)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	resp := make([]dto.LedgerEntryResponse, 0, len(entries))
+	for _, e := range entries {
+		resp = append(resp, dto.ToLedgerEntryResponse(e))
+	}
+	response.OKWithMeta(c, resp, response.Meta{Total: total, Page: page, Limit: limit})
+}
+
+func (h *FinanceHandler) ReconcilePlatform(c *gin.Context) {
+	report, err := h.financeUC.ReconcilePlatform(c.Request.Context())
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToReconciliationResponse(report))
+}
+
+func (h *FinanceHandler) GetAdminDashboard(c *gin.Context) {
+	dash, err := h.financeUC.GetAdminDashboard(c.Request.Context())
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToAdminDashboardResponse(dash))
+}
+
+func (h *FinanceHandler) ListAdminSales(c *gin.Context) {
+	page, limit := parsePageLimit(c)
+	var eventID *uuid.UUID
+	if raw := c.Query("event_id"); raw != "" {
+		parsed, err := uuid.Parse(raw)
+		if err != nil {
+			response.BadRequest(c, "VALIDATION_FAILED", "invalid event_id", "must be a UUID")
+			return
+		}
+		eventID = &parsed
+	}
+	sales, total, err := h.financeUC.ListAdminSales(c.Request.Context(), domain.AdminSaleFilter{
+		Channel: c.Query("channel"),
+		Status:  c.Query("status"),
+		EventID: eventID,
+		Page:    page,
+		Limit:   limit,
+	})
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	resp := make([]dto.BookingResponse, 0, len(sales))
+	for _, b := range sales {
+		resp = append(resp, dto.ToBookingResponse(b, nil, nil))
+	}
+	response.OKWithMeta(c, resp, response.Meta{Total: total, Page: page, Limit: limit})
+}
+
+func (h *FinanceHandler) ListAdminEvents(c *gin.Context) {
+	page, limit := parsePageLimit(c)
+	events, total, err := h.financeUC.ListAdminEvents(c.Request.Context(), c.Query("status"), page, limit)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	resp := make([]dto.EventResponse, 0, len(events))
+	for _, ev := range events {
+		resp = append(resp, dto.ToEventResponse(ev))
+	}
+	response.OKWithMeta(c, resp, response.Meta{Total: total, Page: page, Limit: limit})
+}
+
+func (h *FinanceHandler) ListAdminUsers(c *gin.Context) {
+	page, limit := parsePageLimit(c)
+	users, total, err := h.financeUC.ListAdminUsers(c.Request.Context(), c.Query("role"), page, limit)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	resp := make([]dto.AdminUserResponse, 0, len(users))
+	for _, u := range users {
+		resp = append(resp, dto.ToAdminUserResponse(u))
+	}
+	response.OKWithMeta(c, resp, response.Meta{Total: total, Page: page, Limit: limit})
+}
+
+func (h *FinanceHandler) UpdateAdminUser(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	targetID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid user id", "must be a UUID")
+		return
+	}
+	var req dto.UpdateAdminUserRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid request payload", err.Error())
+		return
+	}
+	var in application.UpdateAdminUserInput
+	if req.Role != nil {
+		r := domain.Role(*req.Role)
+		in.Role = &r
+	}
+	if req.Status != nil {
+		s := domain.UserStatus(*req.Status)
+		in.Status = &s
+	}
+	updated, err := h.financeUC.UpdateAdminUser(c.Request.Context(), claims.UserID, targetID, in)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToAdminUserResponse(updated))
+}
+
+// --- POS Sales History & Event Attendance ---
+
+func (h *FinanceHandler) ListPOSSales(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	page, limit := parsePageLimit(c)
+	var eventID *uuid.UUID
+	if raw := c.Query("event_id"); raw != "" {
+		parsed, err := uuid.Parse(raw)
+		if err != nil {
+			response.BadRequest(c, "VALIDATION_FAILED", "invalid event_id", "must be a UUID")
+			return
+		}
+		eventID = &parsed
+	}
+	sales, total, err := h.financeUC.ListPOSSales(c.Request.Context(), claims.UserID, claims.Role, eventID, page, limit)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	resp := make([]dto.BookingResponse, 0, len(sales))
+	for _, b := range sales {
+		resp = append(resp, dto.ToBookingResponse(b, nil, nil))
+	}
+	response.OKWithMeta(c, resp, response.Meta{Total: total, Page: page, Limit: limit})
+}
+
+func (h *FinanceHandler) ListEventAttendance(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	eventID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid event id", "must be a UUID")
+		return
+	}
+	page, limit := parsePageLimit(c)
+	records, total, err := h.financeUC.ListEventAttendance(c.Request.Context(), claims.UserID, claims.Role, eventID, page, limit)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	resp := make([]dto.AttendanceRecordResponse, 0, len(records))
+	for _, r := range records {
+		resp = append(resp, dto.ToAttendanceRecordResponse(r))
+	}
+	response.OKWithMeta(c, resp, response.Meta{Total: total, Page: page, Limit: limit})
+}

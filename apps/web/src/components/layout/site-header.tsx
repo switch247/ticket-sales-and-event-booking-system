@@ -6,6 +6,8 @@ import {
   Menu,
   ShieldCheck,
   Ticket,
+  CreditCard,
+  Smartphone,
 } from "lucide-react"
 
 import { useAuth } from "@/app/auth-context"
@@ -45,12 +47,38 @@ export function SiteHeader() {
             <Link to="/events">{t("nav.events")}</Link>
           </Button>
           {authenticated ? (
-            <Button asChild variant="ghost">
-              <Link to="/dashboard">
-                <LayoutDashboard className="h-4 w-4" />
-                {t("nav.dashboard")}
-              </Link>
-            </Button>
+            <>
+              <Button asChild variant="ghost">
+                <Link to="/dashboard">
+                  <LayoutDashboard className="h-4 w-4" />
+                  {t("nav.dashboard")}
+                </Link>
+              </Button>
+              {user.role === "attendee" ? (
+                <Button asChild variant="ghost">
+                  <Link to="/bookings">
+                    <Ticket className="h-4 w-4" />
+                    {t("nav.myBookings")}
+                  </Link>
+                </Button>
+              ) : null}
+              {(user.role === "pos" || user.role === "scanner" || user.role === "organizer" || user.role === "admin") ? (
+                <Button asChild variant="ghost">
+                  <Link to="/pos">
+                    <CreditCard className="h-4 w-4" />
+                    {t("nav.posSales")}
+                  </Link>
+                </Button>
+              ) : null}
+              {(user.role === "scanner" || user.role === "pos") ? (
+                <Button asChild variant="ghost">
+                  <Link to="/scan">
+                    <Smartphone className="h-4 w-4" />
+                    {t("nav.scan")}
+                  </Link>
+                </Button>
+              ) : null}
+            </>
           ) : null}
         </nav>
 

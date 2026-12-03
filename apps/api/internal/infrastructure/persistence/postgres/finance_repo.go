@@ -1,0 +1,1122 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/brothers-it/ticket-platform/api/internal/domain"
+	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres/model"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+// --- Platform Settings Repository ---
+
+type platformSettingsRepo struct {
+	db *gorm.DB
+}
+
+func NewPlatformSettingsRepository(db *gorm.DB) domain.PlatformSettingsRepository {
+	return &platformSettingsRepo{db: db}
+}
+
+func (r *platformSettingsRepo) Get(ctx context.Context) (*domain.PlatformSettings, error) {
+	var m model.PlatformSettingsModel
+	err := r.db.WithContext(ctx).Where("id = ?", 1).First(&m).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			// Ensure singleton row exists
+			if execErr := r.db.WithContext(ctx).Exec(`INSERT INTO platform_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING`).Error; execErr != nil {
+				return nil, fmt.Errorf("failed to initialize platform settings: %w", execErr)
+			}
+			if retryErr := r.db.WithContext(ctx).Where("id = ?", 1).First(&m).Error; retryErr != nil {
+				return nil, fmt.Errorf("failed to load platform settings: %w", retryErr)
+			}
+		} else {
+			return nil, fmt.Errorf("failed to get platform settings: %w", err)
+		}
+	}
+	return m.ToDomain(), nil
+}
+
+func (r *platformSettingsRepo) Update(ctx context.Context, s *domain.PlatformSettings) error {
+	now := time.Now().UTC()
+	updates := map[string]any{
+		"default_currency":      s.DefaultCurrency,
+		"platform_fee_bps":      s.PlatformFeeBPS,
+		"payout_fee_bps":        s.PayoutFeeBPS,
+		"timezone":              s.Timezone,
+		"support_email":         s.SupportEmail,
+		"payout_account_schema": model.JSONMap(s.PayoutAccountSchema),
+		"updated_by":            s.UpdatedBy,
+		"updated_at":            now,
+	}
+	res := r.db.WithContext(ctx).Model(&model.PlatformSettingsModel{}).Where("id = ?", 1).Updates(updates)
+	if res.Error != nil {
+		return fmt.Errorf("failed to update platform settings: %w", res.Error)
+	}
+	s.UpdatedAt = now
+	return nil
+}
+
+// --- Payment Repository ---
+
+type paymentRepo struct {
+	db *gorm.DB
+}
+
+func NewPaymentRepository(db *gorm.DB) domain.PaymentRepository {
+	return &paymentRepo{db: db}
+}
+
+func (r *paymentRepo) ListByBooking(ctx context.Context, bookingID uuid.UUID) ([]*domain.Payment, error) {
+	var rows []model.PaymentModel
+	if err := r.db.WithContext(ctx).
+		Where("booking_id = ?", bookingID).
+		Order("created_at DESC").
+		Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("failed to list payments: %w", err)
+	}
+	out := make([]*domain.Payment, 0, len(rows))
+	for i := range rows {
+		out = append(out, rows[i].ToDomain())
+	}
+	return out, nil
+}
+
+func (r *paymentRepo) FindByIdempotencyKey(ctx context.Context, key string) (*domain.Payment, error) {
+	var m model.PaymentModel
+	err := r.db.WithContext(ctx).Where("idempotency_key = ?", key).First(&m).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.NewNotFound("payment", key)
+		}
+		return nil, fmt.Errorf("failed to find payment by idempotency key: %w", err)
+	}
+	return m.ToDomain(), nil
+}
+
+// --- Payout Repository ---
+
+type payoutRepo struct {
+	db *gorm.DB
+}
+
+func NewPayoutRepository(db *gorm.DB) domain.PayoutRepository {
+	return &payoutRepo{db: db}
+}
+
+func (r *payoutRepo) CreateAccount(ctx context.Context, account *domain.PayoutAccount) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if account.IsDefault {
+			if err := tx.Model(&model.PayoutAccountModel{}).
+				Where("organizer_id = ? AND is_default = TRUE AND status = ?", account.OrganizerID, string(domain.PayoutAccountActive)).
+				Update("is_default", false).Error; err != nil {
+				return fmt.Errorf("failed to clear previous default payout account: %w", err)
+			}
+		}
+		m := model.FromDomainPayoutAccount(account)
+		if err := tx.Create(m).Error; err != nil {
+			return fmt.Errorf("failed to create payout account: %w", err)
+		}
+		*account = *m.ToDomain()
+		return nil
+	})
+}
+
+func (r *payoutRepo) FindAccountByID(ctx context.Context, id uuid.UUID) (*domain.PayoutAccount, error) {
+	var m model.PayoutAccountModel
+	err := r.db.WithContext(ctx).Where("id = ?", id).First(&m).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.NewNotFound("payout_account", id)
+		}
+		return nil, fmt.Errorf("failed to find payout account: %w", err)
+	}
+	return m.ToDomain(), nil
+}
+
+func (r *payoutRepo) ListAccounts(ctx context.Context, organizerID uuid.UUID) ([]*domain.PayoutAccount, error) {
+	var rows []model.PayoutAccountModel
+	if err := r.db.WithContext(ctx).
+		Where("organizer_id = ? AND status = ?", organizerID, string(domain.PayoutAccountActive)).
+		Order("is_default DESC, created_at DESC").
+		Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("failed to list payout accounts: %w", err)
+	}
+	out := make([]*domain.PayoutAccount, 0, len(rows))
+	for i := range rows {
+		out = append(out, rows[i].ToDomain())
+	}
+	return out, nil
+}
+
+func (r *payoutRepo) DeactivateAccount(ctx context.Context, organizerID, accountID uuid.UUID) error {
+	res := r.db.WithContext(ctx).
+		Model(&model.PayoutAccountModel{}).
+		Where("id = ? AND organizer_id = ? AND status = ?", accountID, organizerID, string(domain.PayoutAccountActive)).
+		Updates(map[string]any{
+			"status":     string(domain.PayoutAccountInactive),
+			"is_default": false,
+			"updated_at": time.Now().UTC(),
+		})
+	if res.Error != nil {
+		return fmt.Errorf("failed to deactivate payout account: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return domain.NewNotFound("payout_account", accountID)
+	}
+	return nil
+}
+
+func (r *payoutRepo) CreateRequest(ctx context.Context, req *domain.PayoutRequest) error {
+	m := model.PayoutRequestModel{
+		ID:              req.ID,
+		OrganizerID:     req.OrganizerID,
+		PayoutAccountID: req.PayoutAccountID,
+		AmountMinor:     req.AmountMinor,
+		Currency:        req.Currency,
+		Status:          string(req.Status),
+		AdminNotes:      req.AdminNotes,
+		RequestedAt:     req.RequestedAt,
+		ReviewedBy:      req.ReviewedBy,
+		ReviewedAt:      req.ReviewedAt,
+		IdempotencyKey:  req.IdempotencyKey,
+		CreatedAt:       req.CreatedAt,
+		UpdatedAt:       req.UpdatedAt,
+	}
+	if err := r.db.WithContext(ctx).Create(&m).Error; err != nil {
+		return fmt.Errorf("failed to create payout request: %w", err)
+	}
+	*req = *m.ToDomain()
+	return nil
+}
+
+func (r *payoutRepo) FindRequestByID(ctx context.Context, id uuid.UUID) (*domain.PayoutRequest, error) {
+	var m model.PayoutRequestModel
+	err := r.db.WithContext(ctx).Where("id = ?", id).First(&m).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.NewNotFound("payout_request", id)
+		}
+		return nil, fmt.Errorf("failed to find payout request: %w", err)
+	}
+	return m.ToDomain(), nil
+}
+
+func (r *payoutRepo) FindRequestByIdempotencyKey(ctx context.Context, key string) (*domain.PayoutRequest, error) {
+	var m model.PayoutRequestModel
+	err := r.db.WithContext(ctx).Where("idempotency_key = ?", key).First(&m).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.NewNotFound("payout_request", key)
+		}
+		return nil, fmt.Errorf("failed to find payout request by idempotency key: %w", err)
+	}
+	return m.ToDomain(), nil
+}
+
+func (r *payoutRepo) ListRequestsByOrganizer(ctx context.Context, organizerID uuid.UUID, page, limit int) ([]*domain.PayoutRequest, int64, error) {
+	page, limit = normalizePagination(page, limit)
+	query := r.db.WithContext(ctx).Model(&model.PayoutRequestModel{}).Where("organizer_id = ?", organizerID)
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("failed to count organizer payout requests: %w", err)
+	}
+
+	var rows []model.PayoutRequestModel
+	if err := query.Order("requested_at DESC").Offset((page - 1) * limit).Limit(limit).Find(&rows).Error; err != nil {
+		return nil, 0, fmt.Errorf("failed to list organizer payout requests: %w", err)
+	}
+
+	out := make([]*domain.PayoutRequest, 0, len(rows))
+	for i := range rows {
+		out = append(out, rows[i].ToDomain())
+	}
+	return out, total, nil
+}
+
+func (r *payoutRepo) ListAllRequests(ctx context.Context, status string, page, limit int) ([]*domain.PayoutRequest, int64, error) {
+	page, limit = normalizePagination(page, limit)
+	query := r.db.WithContext(ctx).Model(&model.PayoutRequestModel{})
+	if status != "" {
+		query = query.Where("status = ?", status)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("failed to count payout requests: %w", err)
+	}
+
+	var rows []model.PayoutRequestModel
+	if err := query.Order("requested_at DESC").Offset((page - 1) * limit).Limit(limit).Find(&rows).Error; err != nil {
+		return nil, 0, fmt.Errorf("failed to list payout requests: %w", err)
+	}
+
+	out := make([]*domain.PayoutRequest, 0, len(rows))
+	for i := range rows {
+		out = append(out, rows[i].ToDomain())
+	}
+	return out, total, nil
+}
+
+// --- Transactional Ledger Posting Helpers ---
+
+// EnsureOrganizerBalanceTx ensures an organizer_balances row exists and locks it FOR UPDATE.
+func EnsureOrganizerBalanceTx(tx *gorm.DB, ctx context.Context, organizerID uuid.UUID, currency string) (*model.OrganizerBalanceModel, error) {
+	if currency == "" {
+		currency = "ETB"
+	}
+	if err := tx.WithContext(ctx).Exec(`
+		INSERT INTO organizer_balances (organizer_id, currency)
+		VALUES (?, ?)
+		ON CONFLICT (organizer_id) DO NOTHING
+	`, organizerID, currency).Error; err != nil {
+		return nil, fmt.Errorf("ensure organizer balance row: %w", err)
+	}
+
+	var bal model.OrganizerBalanceModel
+	if err := tx.WithContext(ctx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("organizer_id = ?", organizerID).
+		First(&bal).Error; err != nil {
+		return nil, fmt.Errorf("lock organizer balance row: %w", err)
+	}
+	return &bal, nil
+}
+
+// PostSaleLedgerTx atomically writes a balanced double-entry sale transaction and updates
+// the organizer's balance snapshot. It is idempotent per (kind='sale', source_type='booking', source_id).
+func PostSaleLedgerTx(
+	tx *gorm.DB,
+	ctx context.Context,
+	booking *domain.Booking,
+	organizerID uuid.UUID,
+) error {
+	bal, err := EnsureOrganizerBalanceTx(tx, ctx, organizerID, booking.Currency)
+	if err != nil {
+		return err
+	}
+
+	gross := booking.TotalMinor
+	fee := booking.PlatformFeeMinor
+	if fee < 0 {
+		fee = 0
+	}
+	if fee > gross {
+		fee = gross
+	}
+	net := gross - fee
+
+	if gross == 0 {
+		// Free ticket booking: no financial entries needed (ledger_entries enforces amount_minor <> 0).
+		return nil
+	}
+
+	clearingAccount := domain.AccountOnlineClearing
+	if booking.Channel == domain.ChannelPOS {
+		clearingAccount = domain.AccountCashClearing
+	}
+
+	now := time.Now().UTC()
+	txModel := model.LedgerTransactionModel{
+		ID:          uuid.New(),
+		Kind:        string(domain.LedgerSale),
+		SourceType:  "booking",
+		SourceID:    booking.ID,
+		Description: fmt.Sprintf("Ticket sale %s (%s)", booking.Reference, booking.Channel),
+		CreatedAt:   now,
+	}
+	if err := tx.WithContext(ctx).Create(&txModel).Error; err != nil {
+		return fmt.Errorf("create sale ledger transaction: %w", err)
+	}
+
+	entries := make([]model.LedgerEntryModel, 0, 3)
+	// Debit clearing account (-gross)
+	entries = append(entries, model.LedgerEntryModel{
+		ID:            uuid.New(),
+		TransactionID: txModel.ID,
+		AccountType:   string(clearingAccount),
+		OrganizerID:   nil,
+		AmountMinor:   -gross,
+		Currency:      booking.Currency,
+		CreatedAt:     now,
+	})
+	// Credit organizer payable (+net)
+	if net > 0 {
+		orgID := organizerID
+		entries = append(entries, model.LedgerEntryModel{
+			ID:            uuid.New(),
+			TransactionID: txModel.ID,
+			AccountType:   string(domain.AccountOrganizerPayable),
+			OrganizerID:   &orgID,
+			AmountMinor:   net,
+			Currency:      booking.Currency,
+			CreatedAt:     now,
+		})
+	}
+	// Credit platform revenue (+fee)
+	if fee > 0 {
+		entries = append(entries, model.LedgerEntryModel{
+			ID:            uuid.New(),
+			TransactionID: txModel.ID,
+			AccountType:   string(domain.AccountPlatformRevenue),
+			OrganizerID:   nil,
+			AmountMinor:   fee,
+			Currency:      booking.Currency,
+			CreatedAt:     now,
+		})
+	}
+
+	// Verify double-entry invariant before writing
+	var sum int64
+	for _, e := range entries {
+		sum += e.AmountMinor
+	}
+	if sum != 0 {
+		return fmt.Errorf("unbalanced sale ledger transaction: sum=%d", sum)
+	}
+
+	if err := tx.WithContext(ctx).Create(&entries).Error; err != nil {
+		return fmt.Errorf("create sale ledger entries: %w", err)
+	}
+
+	if err := tx.WithContext(ctx).Model(&model.OrganizerBalanceModel{}).
+		Where("organizer_id = ?", bal.OrganizerID).
+		Updates(map[string]any{
+			"balance_minor":        gorm.Expr("balance_minor + ?", net),
+			"lifetime_gross_minor": gorm.Expr("lifetime_gross_minor + ?", gross),
+			"lifetime_fees_minor":  gorm.Expr("lifetime_fees_minor + ?", fee),
+			"updated_at":           now,
+		}).Error; err != nil {
+		return fmt.Errorf("update organizer balance on sale: %w", err)
+	}
+	return nil
+}
+
+// PostPayoutLedgerTx atomically records a balanced double-entry payout transaction on admin approval.
+func PostPayoutLedgerTx(
+	tx *gorm.DB,
+	ctx context.Context,
+	req *domain.PayoutRequest,
+	payoutFeeMinor int64,
+) error {
+	if payoutFeeMinor < 0 {
+		payoutFeeMinor = 0
+	}
+	if payoutFeeMinor > req.AmountMinor {
+		payoutFeeMinor = req.AmountMinor
+	}
+	disbursed := req.AmountMinor - payoutFeeMinor
+
+	now := time.Now().UTC()
+	txModel := model.LedgerTransactionModel{
+		ID:          uuid.New(),
+		Kind:        string(domain.LedgerPayout),
+		SourceType:  "payout_request",
+		SourceID:    req.ID,
+		Description: fmt.Sprintf("Approved organizer payout %s", req.ID.String()[:8]),
+		CreatedAt:   now,
+	}
+	if err := tx.WithContext(ctx).Create(&txModel).Error; err != nil {
+		return fmt.Errorf("create payout ledger transaction: %w", err)
+	}
+
+	orgID := req.OrganizerID
+	entries := make([]model.LedgerEntryModel, 0, 3)
+	// Debit organizer payable (-amount)
+	entries = append(entries, model.LedgerEntryModel{
+		ID:            uuid.New(),
+		TransactionID: txModel.ID,
+		AccountType:   string(domain.AccountOrganizerPayable),
+		OrganizerID:   &orgID,
+		AmountMinor:   -req.AmountMinor,
+		Currency:      req.Currency,
+		CreatedAt:     now,
+	})
+	// Credit payout clearing (+disbursed)
+	if disbursed > 0 {
+		entries = append(entries, model.LedgerEntryModel{
+			ID:            uuid.New(),
+			TransactionID: txModel.ID,
+			AccountType:   string(domain.AccountPayoutClearing),
+			OrganizerID:   nil,
+			AmountMinor:   disbursed,
+			Currency:      req.Currency,
+			CreatedAt:     now,
+		})
+	}
+	// Credit platform revenue (+payoutFeeMinor) if configured
+	if payoutFeeMinor > 0 {
+		entries = append(entries, model.LedgerEntryModel{
+			ID:            uuid.New(),
+			TransactionID: txModel.ID,
+			AccountType:   string(domain.AccountPlatformRevenue),
+			OrganizerID:   nil,
+			AmountMinor:   payoutFeeMinor,
+			Currency:      req.Currency,
+			CreatedAt:     now,
+		})
+	}
+
+	var sum int64
+	for _, e := range entries {
+		sum += e.AmountMinor
+	}
+	if sum != 0 {
+		return fmt.Errorf("unbalanced payout ledger transaction: sum=%d", sum)
+	}
+
+	if err := tx.WithContext(ctx).Create(&entries).Error; err != nil {
+		return fmt.Errorf("create payout ledger entries: %w", err)
+	}
+	return nil
+}
+
+// --- Ledger & Reporting Repository ---
+
+type ledgerRepo struct {
+	db *gorm.DB
+}
+
+func NewLedgerRepository(db *gorm.DB) domain.LedgerRepository {
+	return &ledgerRepo{db: db}
+}
+
+func (r *ledgerRepo) GetOrganizerBalance(ctx context.Context, organizerID uuid.UUID) (*domain.OrganizerBalance, error) {
+	var m model.OrganizerBalanceModel
+	err := r.db.WithContext(ctx).Where("organizer_id = ?", organizerID).First(&m).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return &domain.OrganizerBalance{
+				OrganizerID: organizerID,
+				Currency:    "ETB",
+				UpdatedAt:   time.Now().UTC(),
+			}, nil
+		}
+		return nil, fmt.Errorf("failed to get organizer balance: %w", err)
+	}
+	return m.ToDomain(), nil
+}
+
+type ledgerEntryJoinRow struct {
+	ID              uuid.UUID
+	TransactionID   uuid.UUID
+	TransactionKind string
+	SourceType      string
+	SourceID        uuid.UUID
+	Description     string
+	AccountType     string
+	OrganizerID     *uuid.UUID
+	AmountMinor     int64
+	Currency        string
+	CreatedAt       time.Time
+}
+
+func (r *ledgerRepo) ListEntriesByOrganizer(ctx context.Context, organizerID uuid.UUID, page, limit int) ([]*domain.LedgerEntryDetail, int64, error) {
+	page, limit = normalizePagination(page, limit)
+
+	var total int64
+	if err := r.db.WithContext(ctx).
+		Model(&model.LedgerEntryModel{}).
+		Where("organizer_id = ?", organizerID).
+		Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("count organizer ledger entries: %w", err)
+	}
+
+	var rows []ledgerEntryJoinRow
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			e.id,
+			e.transaction_id,
+			t.kind AS transaction_kind,
+			t.source_type,
+			t.source_id,
+			t.description,
+			e.account_type,
+			e.organizer_id,
+			e.amount_minor,
+			e.currency,
+			e.created_at
+		FROM ledger_entries e
+		JOIN ledger_transactions t ON t.id = e.transaction_id
+		WHERE e.organizer_id = ?
+		ORDER BY e.created_at DESC
+		LIMIT ? OFFSET ?
+	`, organizerID, limit, (page-1)*limit).Scan(&rows).Error; err != nil {
+		return nil, 0, fmt.Errorf("list organizer ledger entries: %w", err)
+	}
+
+	return mapLedgerJoinRows(rows), total, nil
+}
+
+func (r *ledgerRepo) ListAllEntries(ctx context.Context, page, limit int) ([]*domain.LedgerEntryDetail, int64, error) {
+	page, limit = normalizePagination(page, limit)
+
+	var total int64
+	if err := r.db.WithContext(ctx).Model(&model.LedgerEntryModel{}).Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("count ledger entries: %w", err)
+	}
+
+	var rows []ledgerEntryJoinRow
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			e.id,
+			e.transaction_id,
+			t.kind AS transaction_kind,
+			t.source_type,
+			t.source_id,
+			t.description,
+			e.account_type,
+			e.organizer_id,
+			e.amount_minor,
+			e.currency,
+			e.created_at
+		FROM ledger_entries e
+		JOIN ledger_transactions t ON t.id = e.transaction_id
+		ORDER BY e.created_at DESC
+		LIMIT ? OFFSET ?
+	`, limit, (page-1)*limit).Scan(&rows).Error; err != nil {
+		return nil, 0, fmt.Errorf("list all ledger entries: %w", err)
+	}
+
+	return mapLedgerJoinRows(rows), total, nil
+}
+
+func mapLedgerJoinRows(rows []ledgerEntryJoinRow) []*domain.LedgerEntryDetail {
+	out := make([]*domain.LedgerEntryDetail, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, &domain.LedgerEntryDetail{
+			ID:              row.ID,
+			TransactionID:   row.TransactionID,
+			TransactionKind: domain.LedgerTransactionKind(row.TransactionKind),
+			SourceType:      row.SourceType,
+			SourceID:        row.SourceID,
+			Description:     row.Description,
+			AccountType:     domain.LedgerAccount(row.AccountType),
+			OrganizerID:     row.OrganizerID,
+			AmountMinor:     row.AmountMinor,
+			Currency:        row.Currency,
+			CreatedAt:       row.CreatedAt,
+		})
+	}
+	return out
+}
+
+func (r *ledgerRepo) ReconcileOrganizer(ctx context.Context, organizerID uuid.UUID) (*domain.ReconciliationReport, error) {
+	report := &domain.ReconciliationReport{}
+
+	// 1. Check all transactions sum to zero
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT COUNT(*) FROM (
+			SELECT transaction_id
+			FROM ledger_entries
+			GROUP BY transaction_id
+			HAVING SUM(amount_minor) <> 0
+		) imbalanced
+	`).Scan(&report.ImbalancedTransactionCount).Error; err != nil {
+		return nil, fmt.Errorf("check imbalanced ledger transactions: %w", err)
+	}
+	report.AllTransactionsBalanced = report.ImbalancedTransactionCount == 0
+
+	// 2. Sum organizer_payable in ledger_entries
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(SUM(amount_minor), 0)
+		FROM ledger_entries
+		WHERE account_type = ? AND organizer_id = ?
+	`, string(domain.AccountOrganizerPayable), organizerID).Scan(&report.OrganizerLedgerPayableMinor).Error; err != nil {
+		return nil, fmt.Errorf("sum organizer ledger payable: %w", err)
+	}
+
+	// 3. Snapshot balance from organizer_balances
+	bal, err := r.GetOrganizerBalance(ctx, organizerID)
+	if err != nil {
+		return nil, err
+	}
+	report.OrganizerSnapshotBalanceMinor = bal.BalanceMinor
+
+	// 4. Platform revenue total
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(SUM(amount_minor), 0)
+		FROM ledger_entries
+		WHERE account_type = ?
+	`, string(domain.AccountPlatformRevenue)).Scan(&report.TotalPlatformRevenueMinor).Error; err != nil {
+		return nil, fmt.Errorf("sum platform revenue: %w", err)
+	}
+
+	report.IsReconciled = report.AllTransactionsBalanced &&
+		report.OrganizerLedgerPayableMinor == report.OrganizerSnapshotBalanceMinor
+	return report, nil
+}
+
+func (r *ledgerRepo) ReconcilePlatform(ctx context.Context) (*domain.ReconciliationReport, error) {
+	report := &domain.ReconciliationReport{}
+
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT COUNT(*) FROM (
+			SELECT transaction_id
+			FROM ledger_entries
+			GROUP BY transaction_id
+			HAVING SUM(amount_minor) <> 0
+		) imbalanced
+	`).Scan(&report.ImbalancedTransactionCount).Error; err != nil {
+		return nil, fmt.Errorf("check imbalanced ledger transactions: %w", err)
+	}
+	report.AllTransactionsBalanced = report.ImbalancedTransactionCount == 0
+
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(SUM(amount_minor), 0)
+		FROM ledger_entries
+		WHERE account_type = ?
+	`, string(domain.AccountOrganizerPayable)).Scan(&report.OrganizerLedgerPayableMinor).Error; err != nil {
+		return nil, fmt.Errorf("sum platform organizer payable: %w", err)
+	}
+
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(SUM(balance_minor), 0)
+		FROM organizer_balances
+	`).Scan(&report.OrganizerSnapshotBalanceMinor).Error; err != nil {
+		return nil, fmt.Errorf("sum organizer balances snapshot: %w", err)
+	}
+
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT COALESCE(SUM(amount_minor), 0)
+		FROM ledger_entries
+		WHERE account_type = ?
+	`, string(domain.AccountPlatformRevenue)).Scan(&report.TotalPlatformRevenueMinor).Error; err != nil {
+		return nil, fmt.Errorf("sum platform revenue: %w", err)
+	}
+
+	report.IsReconciled = report.AllTransactionsBalanced &&
+		report.OrganizerLedgerPayableMinor == report.OrganizerSnapshotBalanceMinor
+	return report, nil
+}
+
+func (r *ledgerRepo) GetOrganizerDashboard(ctx context.Context, organizerID uuid.UUID) (*domain.OrganizerDashboard, error) {
+	bal, err := r.GetOrganizerBalance(ctx, organizerID)
+	if err != nil {
+		return nil, err
+	}
+
+	dash := &domain.OrganizerDashboard{
+		OrganizerID:          organizerID,
+		Currency:             bal.Currency,
+		BalanceMinor:         bal.BalanceMinor,
+		ReservedMinor:        bal.ReservedMinor,
+		AvailableMinor:       bal.Available(),
+		LifetimeGrossMinor:   bal.LifetimeGrossMinor,
+		LifetimeFeesMinor:    bal.LifetimeFeesMinor,
+		LifetimePayoutsMinor: bal.LifetimePayoutsMinor,
+		Events:               []domain.EventSalesSummary{},
+	}
+
+	type eventCounts struct {
+		Total     int64
+		Published int64
+	}
+	var ec eventCounts
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			COUNT(*) AS total,
+			COUNT(*) FILTER (WHERE status = 'published') AS published
+		FROM events
+		WHERE organizer_id = ?
+	`, organizerID).Scan(&ec).Error; err != nil {
+		return nil, fmt.Errorf("organizer dashboard events count: %w", err)
+	}
+	dash.EventsTotal = ec.Total
+	dash.EventsPublished = ec.Published
+
+	type bookingStats struct {
+		OnlineCount int64
+		POSCount    int64
+	}
+	var bs bookingStats
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			COUNT(*) FILTER (WHERE b.channel = 'online') AS online_count,
+			COUNT(*) FILTER (WHERE b.channel = 'pos') AS pos_count
+		FROM bookings b
+		JOIN events e ON e.id = b.event_id
+		WHERE e.organizer_id = ? AND b.status = 'paid'
+	`, organizerID).Scan(&bs).Error; err != nil {
+		return nil, fmt.Errorf("organizer dashboard booking stats: %w", err)
+	}
+	dash.OnlineBookingsCount = bs.OnlineCount
+	dash.POSBookingsCount = bs.POSCount
+
+	type ticketStats struct {
+		Sold      int64
+		CheckedIn int64
+	}
+	var ts ticketStats
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			COUNT(*) AS sold,
+			COUNT(*) FILTER (WHERE t.status = 'used') AS checked_in
+		FROM tickets t
+		JOIN events e ON e.id = t.event_id
+		WHERE e.organizer_id = ?
+	`, organizerID).Scan(&ts).Error; err != nil {
+		return nil, fmt.Errorf("organizer dashboard ticket stats: %w", err)
+	}
+	dash.TicketsSold = ts.Sold
+	dash.TicketsCheckedIn = ts.CheckedIn
+
+	type pendingPayouts struct {
+		Count       int64
+		AmountMinor int64
+	}
+	var pp pendingPayouts
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			COUNT(*) AS count,
+			COALESCE(SUM(amount_minor), 0) AS amount_minor
+		FROM payout_requests
+		WHERE organizer_id = ? AND status = 'pending'
+	`, organizerID).Scan(&pp).Error; err != nil {
+		return nil, fmt.Errorf("organizer dashboard pending payouts: %w", err)
+	}
+	dash.PendingPayoutsCount = pp.Count
+	dash.PendingPayoutsMinor = pp.AmountMinor
+
+	type eventRow struct {
+		EventID          uuid.UUID
+		Title            string
+		Status           string
+		StartAt          time.Time
+		TicketsTotal     int64
+		TicketsSold      int64
+		TicketsCheckedIn int64
+		OnlineSalesCount int64
+		POSSalesCount    int64
+		GrossMinor       int64
+		FeesMinor        int64
+	}
+	var evRows []eventRow
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			e.id AS event_id,
+			e.title,
+			e.status,
+			e.start_at,
+			COALESCE((SELECT SUM(tt.quantity_total) FROM ticket_types tt WHERE tt.event_id = e.id), 0) AS tickets_total,
+			COALESCE((SELECT COUNT(*) FROM tickets t WHERE t.event_id = e.id), 0) AS tickets_sold,
+			COALESCE((SELECT COUNT(*) FROM tickets t WHERE t.event_id = e.id AND t.status = 'used'), 0) AS tickets_checked_in,
+			COALESCE((SELECT COUNT(*) FROM bookings b WHERE b.event_id = e.id AND b.status = 'paid' AND b.channel = 'online'), 0) AS online_sales_count,
+			COALESCE((SELECT COUNT(*) FROM bookings b WHERE b.event_id = e.id AND b.status = 'paid' AND b.channel = 'pos'), 0) AS pos_sales_count,
+			COALESCE((SELECT SUM(b.total_minor) FROM bookings b WHERE b.event_id = e.id AND b.status = 'paid'), 0) AS gross_minor,
+			COALESCE((SELECT SUM(b.platform_fee_minor) FROM bookings b WHERE b.event_id = e.id AND b.status = 'paid'), 0) AS fees_minor
+		FROM events e
+		WHERE e.organizer_id = ?
+		ORDER BY e.start_at DESC
+	`, organizerID).Scan(&evRows).Error; err != nil {
+		return nil, fmt.Errorf("organizer dashboard event breakdown: %w", err)
+	}
+
+	for _, er := range evRows {
+		dash.Events = append(dash.Events, domain.EventSalesSummary{
+			EventID:          er.EventID,
+			Title:            er.Title,
+			Status:           domain.EventStatus(er.Status),
+			StartAt:          er.StartAt,
+			TicketsTotal:     er.TicketsTotal,
+			TicketsSold:      er.TicketsSold,
+			TicketsCheckedIn: er.TicketsCheckedIn,
+			OnlineSalesCount: er.OnlineSalesCount,
+			POSSalesCount:    er.POSSalesCount,
+			GrossMinor:       er.GrossMinor,
+			FeesMinor:        er.FeesMinor,
+			NetMinor:         er.GrossMinor - er.FeesMinor,
+		})
+	}
+
+	return dash, nil
+}
+
+func (r *ledgerRepo) GetAdminDashboard(ctx context.Context) (*domain.AdminDashboard, error) {
+	dash := &domain.AdminDashboard{Currency: "ETB"}
+
+	var currency string
+	_ = r.db.WithContext(ctx).Raw(`SELECT default_currency FROM platform_settings WHERE id = 1`).Scan(&currency).Error
+	if currency != "" {
+		dash.Currency = currency
+	}
+
+	_ = r.db.WithContext(ctx).Raw(`SELECT COUNT(*) FROM users WHERE deleted_at IS NULL`).Scan(&dash.TotalUsers).Error
+
+	type orgCounts struct {
+		Total    int64
+		Pending  int64
+		Approved int64
+	}
+	var oc orgCounts
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			COUNT(*) AS total,
+			COUNT(*) FILTER (WHERE approval_status = 'pending') AS pending,
+			COUNT(*) FILTER (WHERE approval_status = 'approved') AS approved
+		FROM organizer_profiles
+	`).Scan(&oc).Error; err != nil {
+		return nil, fmt.Errorf("admin dashboard organizer counts: %w", err)
+	}
+	dash.TotalOrganizers = oc.Total
+	dash.PendingOrganizers = oc.Pending
+	dash.ApprovedOrganizers = oc.Approved
+
+	type evCounts struct {
+		Total     int64
+		Published int64
+	}
+	var ec evCounts
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			COUNT(*) AS total,
+			COUNT(*) FILTER (WHERE status = 'published') AS published
+		FROM events
+	`).Scan(&ec).Error; err != nil {
+		return nil, fmt.Errorf("admin dashboard event counts: %w", err)
+	}
+	dash.TotalEvents = ec.Total
+	dash.PublishedEvents = ec.Published
+
+	type saleCounts struct {
+		TotalPaid  int64
+		Online     int64
+		POS        int64
+		GrossMinor int64
+	}
+	var sc saleCounts
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			COUNT(*) AS total_paid,
+			COUNT(*) FILTER (WHERE channel = 'online') AS online,
+			COUNT(*) FILTER (WHERE channel = 'pos') AS pos,
+			COALESCE(SUM(total_minor), 0) AS gross_minor
+		FROM bookings
+		WHERE status = 'paid'
+	`).Scan(&sc).Error; err != nil {
+		return nil, fmt.Errorf("admin dashboard sales counts: %w", err)
+	}
+	dash.TotalPaidBookings = sc.TotalPaid
+	dash.OnlineBookingsCount = sc.Online
+	dash.POSBookingsCount = sc.POS
+	dash.GrossSalesMinor = sc.GrossMinor
+
+	type tkCounts struct {
+		Issued    int64
+		CheckedIn int64
+	}
+	var tc tkCounts
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			COUNT(*) AS issued,
+			COUNT(*) FILTER (WHERE status = 'used') AS checked_in
+		FROM tickets
+	`).Scan(&tc).Error; err != nil {
+		return nil, fmt.Errorf("admin dashboard ticket counts: %w", err)
+	}
+	dash.TicketsIssued = tc.Issued
+	dash.TicketsCheckedIn = tc.CheckedIn
+
+	type payoutStats struct {
+		PendingCount  int64
+		PendingMinor  int64
+		ApprovedMinor int64
+	}
+	var ps payoutStats
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			COUNT(*) FILTER (WHERE status = 'pending') AS pending_count,
+			COALESCE(SUM(amount_minor) FILTER (WHERE status = 'pending'), 0) AS pending_minor,
+			COALESCE(SUM(amount_minor) FILTER (WHERE status = 'approved'), 0) AS approved_minor
+		FROM payout_requests
+	`).Scan(&ps).Error; err != nil {
+		return nil, fmt.Errorf("admin dashboard payout stats: %w", err)
+	}
+	dash.PendingPayoutsCount = ps.PendingCount
+	dash.PendingPayoutsMinor = ps.PendingMinor
+	dash.ApprovedPayoutsTotalMinor = ps.ApprovedMinor
+
+	recon, err := r.ReconcilePlatform(ctx)
+	if err != nil {
+		return nil, err
+	}
+	dash.PlatformRevenueMinor = recon.TotalPlatformRevenueMinor
+	dash.OrganizerPayableMinor = recon.OrganizerSnapshotBalanceMinor
+	dash.LedgerReconciled = recon.IsReconciled
+
+	return dash, nil
+}
+
+func (r *ledgerRepo) ListAllSales(ctx context.Context, filter domain.AdminSaleFilter) ([]*domain.Booking, int64, error) {
+	page, limit := normalizePagination(filter.Page, filter.Limit)
+	query := r.db.WithContext(ctx).Model(&model.BookingModel{})
+	if filter.Channel != "" {
+		query = query.Where("channel = ?", filter.Channel)
+	}
+	if filter.Status != "" {
+		query = query.Where("status = ?", filter.Status)
+	}
+	if filter.EventID != nil {
+		query = query.Where("event_id = ?", *filter.EventID)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("count all sales: %w", err)
+	}
+	var rows []model.BookingModel
+	if err := query.Order("created_at DESC").Offset((page - 1) * limit).Limit(limit).Find(&rows).Error; err != nil {
+		return nil, 0, fmt.Errorf("list all sales: %w", err)
+	}
+	out := make([]*domain.Booking, 0, len(rows))
+	for i := range rows {
+		out = append(out, rows[i].ToDomain())
+	}
+	return out, total, nil
+}
+
+func (r *ledgerRepo) ListPOSSales(ctx context.Context, posUserID *uuid.UUID, eventID *uuid.UUID, page, limit int) ([]*domain.Booking, int64, error) {
+	page, limit = normalizePagination(page, limit)
+	query := r.db.WithContext(ctx).Model(&model.BookingModel{}).Where("channel = ?", string(domain.ChannelPOS))
+	if posUserID != nil {
+		query = query.Where("pos_user_id = ?", *posUserID)
+	}
+	if eventID != nil {
+		query = query.Where("event_id = ?", *eventID)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("count POS sales: %w", err)
+	}
+	var rows []model.BookingModel
+	if err := query.Order("created_at DESC").Offset((page - 1) * limit).Limit(limit).Find(&rows).Error; err != nil {
+		return nil, 0, fmt.Errorf("list POS sales: %w", err)
+	}
+	out := make([]*domain.Booking, 0, len(rows))
+	for i := range rows {
+		out = append(out, rows[i].ToDomain())
+	}
+	return out, total, nil
+}
+
+func (r *ledgerRepo) ListAllEvents(ctx context.Context, status string, page, limit int) ([]*domain.Event, int64, error) {
+	page, limit = normalizePagination(page, limit)
+	query := r.db.WithContext(ctx).Model(&model.EventModel{})
+	if status != "" {
+		query = query.Where("status = ?", status)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("count all events: %w", err)
+	}
+	var rows []model.EventModel
+	if err := query.Order("created_at DESC").Offset((page - 1) * limit).Limit(limit).Find(&rows).Error; err != nil {
+		return nil, 0, fmt.Errorf("list all events: %w", err)
+	}
+	out := make([]*domain.Event, 0, len(rows))
+	for i := range rows {
+		out = append(out, rows[i].ToDomain())
+	}
+	return out, total, nil
+}
+
+func (r *ledgerRepo) ListAllUsers(ctx context.Context, role string, page, limit int) ([]*domain.User, int64, error) {
+	page, limit = normalizePagination(page, limit)
+	query := r.db.WithContext(ctx).Model(&model.UserModel{}).Where("deleted_at IS NULL")
+	if role != "" {
+		query = query.Where("role = ?", role)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("count all users: %w", err)
+	}
+	var rows []model.UserModel
+	if err := query.Order("created_at DESC").Offset((page - 1) * limit).Limit(limit).Find(&rows).Error; err != nil {
+		return nil, 0, fmt.Errorf("list all users: %w", err)
+	}
+	out := make([]*domain.User, 0, len(rows))
+	for i := range rows {
+		out = append(out, rows[i].ToDomain())
+	}
+	return out, total, nil
+}
+
+func (r *ledgerRepo) ListEventAttendance(ctx context.Context, eventID uuid.UUID, page, limit int) ([]*domain.AttendanceRecord, int64, error) {
+	page, limit = normalizePagination(page, limit)
+
+	var total int64
+	if err := r.db.WithContext(ctx).Model(&model.CheckInModel{}).Where("event_id = ?", eventID).Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("count event attendance: %w", err)
+	}
+
+	type attRow struct {
+		CheckInID     uuid.UUID
+		TicketID      uuid.UUID
+		TicketNumber  string
+		EventID       uuid.UUID
+		BookingRef    string
+		CustomerName  *string
+		CustomerPhone *string
+		ScannerID     uuid.UUID
+		Method        string
+		CheckedInAt   time.Time
+	}
+	var rows []attRow
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			ci.id AS check_in_id,
+			ci.ticket_id,
+			t.ticket_number,
+			ci.event_id,
+			b.reference AS booking_ref,
+			b.customer_name,
+			b.customer_phone,
+			ci.scanner_id,
+			ci.method,
+			ci.checked_in_at
+		FROM check_ins ci
+		JOIN tickets t ON t.id = ci.ticket_id
+		JOIN bookings b ON b.id = t.booking_id
+		WHERE ci.event_id = ?
+		ORDER BY ci.checked_in_at DESC
+		LIMIT ? OFFSET ?
+	`, eventID, limit, (page-1)*limit).Scan(&rows).Error; err != nil {
+		return nil, 0, fmt.Errorf("list event attendance: %w", err)
+	}
+
+	out := make([]*domain.AttendanceRecord, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, &domain.AttendanceRecord{
+			CheckInID:     row.CheckInID,
+			TicketID:      row.TicketID,
+			TicketNumber:  row.TicketNumber,
+			EventID:       row.EventID,
+			BookingRef:    row.BookingRef,
+			CustomerName:  row.CustomerName,
+			CustomerPhone: row.CustomerPhone,
+			ScannerID:     row.ScannerID,
+			Method:        domain.CheckInMethod(row.Method),
+			CheckedInAt:   row.CheckedInAt,
+		})
+	}
+	return out, total, nil
+}
+
+func normalizePagination(page, limit int) (int, int) {
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+	return page, limit
+}

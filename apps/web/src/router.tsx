@@ -7,6 +7,8 @@ import {
 import { RequireAuth } from "@/components/auth/require-auth"
 import { RootLayout } from "@/components/layout/root-layout"
 import { AdminOrganizersPage } from "@/pages/admin-organizers-page"
+import { BookingsPage } from "@/pages/bookings-page"
+import { BookingDetailPage } from "@/pages/booking-detail-page"
 import { DashboardPage } from "@/pages/dashboard-page"
 import { EventCreatePage } from "@/pages/event-create-page"
 import { EventDetailPage } from "@/pages/event-detail-page"
@@ -14,7 +16,9 @@ import { EventsPage } from "@/pages/events-page"
 import { HomePage } from "@/pages/home-page"
 import { LoginPage } from "@/pages/login-page"
 import { NotFoundPage } from "@/pages/not-found-page"
+import { POSPage } from "@/pages/pos-page"
 import { RegisterPage } from "@/pages/register-page"
+import { ScanPage } from "@/pages/scan-page"
 import { StaffPage } from "@/pages/staff-page"
 import { TicketTypesPage } from "@/pages/ticket-types-page"
 
@@ -103,6 +107,46 @@ const staffRoute = createRoute({
   ),
 })
 
+const bookingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/bookings",
+  component: () => (
+    <RequireAuth role="attendee">
+      <BookingsPage />
+    </RequireAuth>
+  ),
+})
+
+const bookingDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/bookings/$bookingId",
+  component: () => (
+    <RequireAuth role="attendee">
+      <BookingDetailPage />
+    </RequireAuth>
+  ),
+})
+
+const posRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/pos",
+  component: () => (
+    <RequireAuth role={["admin", "organizer", "pos"] as const}>
+      <POSPage />
+    </RequireAuth>
+  ),
+})
+
+const scanRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/scan",
+  component: () => (
+    <RequireAuth role={["scanner", "pos"] as const}>
+      <ScanPage />
+    </RequireAuth>
+  ),
+})
+
 const routeTree = rootRoute.addChildren([
   homeRoute,
   eventsRoute,
@@ -114,6 +158,10 @@ const routeTree = rootRoute.addChildren([
   dashboardRoute,
   adminOrganizersRoute,
   staffRoute,
+  bookingsRoute,
+  bookingDetailRoute,
+  posRoute,
+  scanRoute,
 ])
 
 export const router = createRouter({

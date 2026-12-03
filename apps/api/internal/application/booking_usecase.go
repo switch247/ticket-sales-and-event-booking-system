@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/brothers-it/ticket-platform/api/internal/domain"
+	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/payment"
+	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres/model"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -24,10 +26,11 @@ type BookingUseCase interface {
 	ListTickets(ctx context.Context, userID uuid.UUID, page, limit int) ([]*domain.Ticket, int64, error)
 	ListTicketsByBooking(ctx context.Context, bookingID uuid.UUID) ([]*domain.Ticket, error)
 	ListBookingItems(ctx context.Context, bookingID uuid.UUID) ([]*domain.BookingItem, error)
+	ListPaymentsByBooking(ctx context.Context, bookingID uuid.UUID) ([]*domain.Payment, error)
 	GetEvent(ctx context.Context, eventID uuid.UUID) (*domain.Event, error)
 	ValidateTicket(ctx context.Context, qrToken string) (*domain.Ticket, *domain.Booking, error)
 	CheckInTicket(ctx context.Context, qrToken string, scannerID uuid.UUID) (*domain.Ticket, error)
-	CreatePOSSale(ctx context.Context, posUserID uuid.UUID, in CreatePOSSaleInput) (*domain.Booking, error)
+	CreatePOSSale(ctx context.Context, posUserID uuid.UUID, actorRole domain.Role, in CreatePOSSaleInput) (*domain.Booking, error)
 }
 
 type CreateBookingInput struct {
@@ -40,17 +43,20 @@ type CreateBookingInput struct {
 }
 
 type PayBookingInput struct {
-	Method         domain.PaymentMethod
-	IdempotencyKey *string
-	Provider       string
+	Method          domain.PaymentMethod
+	IdempotencyKey  *string
+	Provider        string
+	PayerPhone      string
+	SimulateOutcome domain.SimulatedPaymentOutcome
 }
 
 type CreatePOSSaleInput struct {
-	EventID       uuid.UUID
-	TicketTypeID  uuid.UUID
-	Quantity      int
-	CustomerName  *string
-	CustomerPhone *string
+	EventID        uuid.UUID
+	TicketTypeID   uuid.UUID
+	Quantity       int
+	IdempotencyKey *string
+	CustomerName   *string
+	CustomerPhone  *string
 }
 
 type bookingUseCase struct {
@@ -59,10 +65,14 @@ type bookingUseCase struct {
 	eventRepo      domain.EventRepository
 	ttRepo         domain.TicketTypeRepository
 	assignmentRepo domain.EventAssignmentRepository
+	settingsRepo   domain.PlatformSettingsRepository
+	paymentRepo    domain.PaymentRepository
+	organizerRepo  domain.OrganizerRepository
+	paymentGateway domain.PaymentGateway
 	db             *gorm.DB
 }
 
-// NewBookingUseCase constructs the booking service.
+// NewBookingUseCase constructs the booking service with sensible defaults for settings and simulated gateway.
 func NewBookingUseCase(
 	bookingRepo domain.BookingRepository,
 	ticketRepo domain.TicketRepository,
@@ -70,18 +80,72 @@ func NewBookingUseCase(
 	ttRepo domain.TicketTypeRepository,
 	assignmentRepo domain.EventAssignmentRepository,
 	db *gorm.DB,
+	opts ...BookingUseCaseOption,
 ) BookingUseCase {
-	return &bookingUseCase{
+	uc := &bookingUseCase{
 		bookingRepo:    bookingRepo,
 		ticketRepo:     ticketRepo,
 		eventRepo:      eventRepo,
 		ttRepo:         ttRepo,
 		assignmentRepo: assignmentRepo,
+		settingsRepo:   postgres.NewPlatformSettingsRepository(db),
+		paymentRepo:    postgres.NewPaymentRepository(db),
+		organizerRepo:  postgres.NewOrganizerRepository(db),
+		paymentGateway: payment.NewSimulatedGateway(0),
 		db:             db,
+	}
+	for _, opt := range opts {
+		opt(uc)
+	}
+	return uc
+}
+
+// BookingUseCaseOption configures optional dependencies on BookingUseCase.
+type BookingUseCaseOption func(*bookingUseCase)
+
+func WithPaymentGateway(gw domain.PaymentGateway) BookingUseCaseOption {
+	return func(u *bookingUseCase) {
+		if gw != nil {
+			u.paymentGateway = gw
+		}
 	}
 }
 
+func WithPlatformSettingsRepo(repo domain.PlatformSettingsRepository) BookingUseCaseOption {
+	return func(u *bookingUseCase) {
+		if repo != nil {
+			u.settingsRepo = repo
+		}
+	}
+}
+
+func (u *bookingUseCase) currentFeeConfig(ctx context.Context) (int, string) {
+	if u.settingsRepo != nil {
+		if s, err := u.settingsRepo.Get(ctx); err == nil && s != nil {
+			currency := s.DefaultCurrency
+			if currency == "" {
+				currency = "ETB"
+			}
+			return s.PlatformFeeBPS, currency
+		}
+	}
+	return 500, "ETB"
+}
+
 func (u *bookingUseCase) CreateBooking(ctx context.Context, userID *uuid.UUID, in CreateBookingInput) (*domain.Booking, error) {
+	// Idempotent booking creation if key already exists for the same user
+	if in.IdempotencyKey != nil && strings.TrimSpace(*in.IdempotencyKey) != "" {
+		key := strings.TrimSpace(*in.IdempotencyKey)
+		in.IdempotencyKey = &key
+		var existing model.BookingModel
+		if err := u.db.WithContext(ctx).Where("idempotency_key = ?", key).First(&existing).Error; err == nil {
+			if userID != nil && existing.UserID != nil && *existing.UserID == *userID {
+				return existing.ToDomain(), nil
+			}
+			return nil, domain.NewConflict("booking", "idempotency key already used")
+		}
+	}
+
 	// Validate event exists and is sellable
 	event, err := u.eventRepo.FindByID(ctx, in.EventID)
 	if err != nil {
@@ -103,23 +167,34 @@ func (u *bookingUseCase) CreateBooking(ctx context.Context, userID *uuid.UUID, i
 		return nil, err
 	}
 
+	feeBPS, currency := u.currentFeeConfig(ctx)
+	if ticketType.Currency != "" {
+		currency = ticketType.Currency
+	}
+
 	now := time.Now().UTC()
 	expiresAt := now.Add(15 * time.Minute)
 
+	subtotal := ticketType.PriceMinor * int64(in.Quantity)
+	feeMinor := domain.CalculateFee(subtotal, feeBPS)
+
 	booking := &domain.Booking{
-		ID:             uuid.New(),
-		Reference:      generateReference(),
-		UserID:         userID,
-		EventID:        in.EventID,
-		Channel:        domain.ChannelOnline,
-		Status:         domain.BookingPending,
-		Currency:       "ETB",
-		IdempotencyKey: in.IdempotencyKey,
-		CustomerName:   in.CustomerName,
-		CustomerPhone:  in.CustomerPhone,
-		ExpiresAt:      &expiresAt,
-		CreatedAt:      now,
-		UpdatedAt:      now,
+		ID:               uuid.New(),
+		Reference:        generateReference(),
+		UserID:           userID,
+		EventID:          in.EventID,
+		Channel:          domain.ChannelOnline,
+		Status:           domain.BookingPending,
+		SubtotalMinor:    subtotal,
+		PlatformFeeMinor: feeMinor,
+		TotalMinor:       subtotal,
+		Currency:         currency,
+		IdempotencyKey:   in.IdempotencyKey,
+		CustomerName:     in.CustomerName,
+		CustomerPhone:    in.CustomerPhone,
+		ExpiresAt:        &expiresAt,
+		CreatedAt:        now,
+		UpdatedAt:        now,
 	}
 
 	items := []*domain.BookingItem{
@@ -129,14 +204,10 @@ func (u *bookingUseCase) CreateBooking(ctx context.Context, userID *uuid.UUID, i
 			TicketTypeID:   in.TicketTypeID,
 			Quantity:       in.Quantity,
 			UnitPriceMinor: ticketType.PriceMinor,
-			LineTotalMinor: ticketType.PriceMinor * int64(in.Quantity),
+			LineTotalMinor: subtotal,
 			CreatedAt:      now,
 		},
 	}
-
-	booking.SubtotalMinor = items[0].LineTotalMinor
-	booking.PlatformFeeMinor = 0
-	booking.TotalMinor = booking.SubtotalMinor
 
 	err = u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Lock the ticket type row to prevent oversell (SELECT ... FOR UPDATE)
@@ -152,7 +223,6 @@ func (u *bookingUseCase) CreateBooking(ctx context.Context, userID *uuid.UUID, i
 			return err
 		}
 
-		// Create booking and items within the same transaction (using tx directly)
 		bookingM := model.BookingModel{
 			ID:               booking.ID,
 			Reference:        booking.Reference,
@@ -226,6 +296,9 @@ func (u *bookingUseCase) PayBooking(ctx context.Context, bookingID uuid.UUID, ac
 		if booking.UserID == nil || *booking.UserID != actorID {
 			return nil, domain.NewForbidden("you do not own this booking")
 		}
+		if in.Method == domain.PaymentCash {
+			return nil, domain.NewForbidden("cash payments are only permitted through POS staff")
+		}
 	}
 
 	if booking.Status != domain.BookingPending {
@@ -233,108 +306,179 @@ func (u *bookingUseCase) PayBooking(ctx context.Context, bookingID uuid.UUID, ac
 	}
 
 	now := time.Now().UTC()
-
-	payment := &domain.Payment{
-		ID:             uuid.New(),
-		BookingID:      bookingID,
-		Method:         in.Method,
-		Status:         domain.PaymentSucceeded, // simulated payment always succeeds
-		AmountMinor:    booking.TotalMinor,
-		Currency:       booking.Currency,
-		Provider:       in.Provider,
-		IdempotencyKey: in.IdempotencyKey,
-		PaidAt:         &now,
-		CreatedAt:      now,
-		UpdatedAt:      now,
+	if booking.ExpiresAt != nil && now.After(*booking.ExpiresAt) {
+		return nil, domain.NewConflict("booking", "booking reservation has expired")
 	}
 
-	// Update booking to paid
-	booking.Status = domain.BookingPaid
-	booking.PaidAt = &now
-	booking.UpdatedAt = now
+	event, err := u.eventRepo.FindByID(ctx, booking.EventID)
+	if err != nil {
+		return nil, err
+	}
 
+	var idempotencyKey *string
+	var idempotencyStr string
+	if in.IdempotencyKey != nil && strings.TrimSpace(*in.IdempotencyKey) != "" {
+		k := strings.TrimSpace(*in.IdempotencyKey)
+		idempotencyKey = &k
+		idempotencyStr = k
+
+		// Prevent reusing a payment idempotency key across attempts
+		if existingPay, err := u.paymentRepo.FindByIdempotencyKey(ctx, k); err == nil && existingPay != nil {
+			if existingPay.BookingID != bookingID {
+				return nil, domain.NewConflict("payment", "idempotency key already used for another booking")
+			}
+			if existingPay.Status == domain.PaymentSucceeded {
+				return nil, domain.NewConflict("booking", "booking is not in a payable state")
+			}
+			// Previous attempt with the same key failed; return same failure reason without recharging.
+			reason := "previous payment attempt failed"
+			if existingPay.FailureReason != nil && *existingPay.FailureReason != "" {
+				reason = *existingPay.FailureReason
+			}
+			return nil, domain.NewPaymentFailed("DUPLICATE_FAILED_ATTEMPT", reason)
+		}
+	}
+
+	payerPhone := strings.TrimSpace(in.PayerPhone)
+	if payerPhone == "" && booking.CustomerPhone != nil {
+		payerPhone = *booking.CustomerPhone
+	}
+
+	// Execute charge through the PaymentGateway abstraction (in-process simulator or external HTTP mock).
+	chargeResult, err := u.paymentGateway.Charge(ctx, domain.ChargeRequest{
+		BookingID:        booking.ID,
+		BookingReference: booking.Reference,
+		AmountMinor:      booking.TotalMinor,
+		Currency:         booking.Currency,
+		Method:           in.Method,
+		Provider:         in.Provider,
+		IdempotencyKey:   idempotencyStr,
+		PayerPhone:       payerPhone,
+		SimulateOutcome:  in.SimulateOutcome,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	processedAt := chargeResult.ProcessedAt
+	if processedAt.IsZero() {
+		processedAt = time.Now().UTC()
+	}
+
+	// If the payment failed, record the immutable failed attempt and keep the booking pending for retry.
+	if chargeResult.Status != domain.PaymentSucceeded {
+		reason := chargeResult.FailureReason
+		if reason == "" {
+			reason = "payment was declined by the gateway"
+		}
+		failedPay := model.PaymentModel{
+			ID:             uuid.New(),
+			BookingID:      bookingID,
+			Method:         string(in.Method),
+			Status:         string(domain.PaymentFailed),
+			AmountMinor:    booking.TotalMinor,
+			Currency:       booking.Currency,
+			Provider:       chargeResult.Provider,
+			IdempotencyKey: idempotencyKey,
+			FailureReason:  &reason,
+			CreatedAt:      processedAt,
+			UpdatedAt:      processedAt,
+		}
+		if dbErr := u.db.WithContext(ctx).Create(&failedPay).Error; dbErr != nil {
+			return nil, dbErr
+		}
+		return nil, domain.NewPaymentFailed(chargeResult.FailureCode, reason)
+	}
+
+	var updatedBooking *domain.Booking
 	err = u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// Create payment record within the same transaction (using tx directly)
+		// Lock booking row FOR UPDATE so concurrent payments cannot race.
+		var bm model.BookingModel
+		if err := tx.WithContext(ctx).
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ?", bookingID).
+			First(&bm).Error; err != nil {
+			return err
+		}
+		if domain.BookingStatus(bm.Status) != domain.BookingPending {
+			return domain.NewConflict("booking", "booking is not in a payable state")
+		}
+
+		// Create succeeded payment record
 		payModel := model.PaymentModel{
-			ID:             payment.ID,
-			BookingID:      payment.BookingID,
-			Method:         string(payment.Method),
-			Status:         string(payment.Status),
-			AmountMinor:    payment.AmountMinor,
-			Currency:       payment.Currency,
-			Provider:       payment.Provider,
-			IdempotencyKey: payment.IdempotencyKey,
-			FailureReason:  payment.FailureReason,
-			PaidAt:         payment.PaidAt,
-			CreatedAt:      payment.CreatedAt,
-			UpdatedAt:      payment.UpdatedAt,
+			ID:             uuid.New(),
+			BookingID:      bookingID,
+			Method:         string(in.Method),
+			Status:         string(domain.PaymentSucceeded),
+			AmountMinor:    bm.TotalMinor,
+			Currency:       bm.Currency,
+			Provider:       chargeResult.Provider,
+			IdempotencyKey: idempotencyKey,
+			PaidAt:         &processedAt,
+			CreatedAt:      processedAt,
+			UpdatedAt:      processedAt,
 		}
 		if err := tx.WithContext(ctx).Create(&payModel).Error; err != nil {
 			return err
 		}
 
-		// Update booking status to paid (only if still pending)
-		if err := tx.WithContext(ctx).
-			Model(&domain.Booking{}).
-			Where("id = ? AND status = ?", bookingID, domain.BookingPending).
+		// Update booking status to paid
+		res := tx.WithContext(ctx).
+			Model(&model.BookingModel{}).
+			Where("id = ? AND status = ?", bookingID, string(domain.BookingPending)).
 			Updates(map[string]any{
-				"status":     domain.BookingPaid,
-				"paid_at":    now,
-				"updated_at": now,
-			}).Error; err != nil {
-			return err
+				"status":     string(domain.BookingPaid),
+				"paid_at":    processedAt,
+				"updated_at": processedAt,
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return domain.NewConflict("booking", "booking is not in a payable state")
 		}
 
-		// Fetch booking items to know ticket types and quantities
+		bm.Status = string(domain.BookingPaid)
+		bm.PaidAt = &processedAt
+		bm.UpdatedAt = processedAt
+		updatedBooking = bm.ToDomain()
+
+		// Fetch booking items to generate one ticket per unit of quantity
 		var itemModels []model.BookingItemModel
 		if err := tx.WithContext(ctx).Where("booking_id = ?", bookingID).Find(&itemModels).Error; err != nil {
 			return err
 		}
 
-		// Generate tickets: one per unit of quantity
-		var tickets []*domain.Ticket
+		var ticketModels []model.TicketModel
 		for _, im := range itemModels {
 			for i := 0; i < im.Quantity; i++ {
 				qrToken, err := generateQRToken()
 				if err != nil {
 					return err
 				}
-				tickets = append(tickets, &domain.Ticket{
+				ticketModels = append(ticketModels, model.TicketModel{
 					ID:           uuid.New(),
 					TicketNumber: generateTicketNumber(),
 					QRToken:      qrToken,
 					BookingID:    bookingID,
-					EventID:      booking.EventID,
+					EventID:      bm.EventID,
 					TicketTypeID: im.TicketTypeID,
-					Status:       domain.TicketValid,
-					IssuedAt:     now,
-					CreatedAt:    now,
-					UpdatedAt:    now,
+					Status:       string(domain.TicketValid),
+					IssuedAt:     processedAt,
+					CreatedAt:    processedAt,
+					UpdatedAt:    processedAt,
 				})
 			}
 		}
-
-		if len(tickets) > 0 {
-			ticketModels := make([]model.TicketModel, 0, len(tickets))
-			for _, tk := range tickets {
-				ticketModels = append(ticketModels, model.TicketModel{
-					ID:           tk.ID,
-					TicketNumber: tk.TicketNumber,
-					QRToken:      tk.QRToken,
-					BookingID:    tk.BookingID,
-					EventID:      tk.EventID,
-					TicketTypeID: tk.TicketTypeID,
-					Status:       string(tk.Status),
-					IssuedAt:     tk.IssuedAt,
-					UsedAt:       tk.UsedAt,
-					UsedBy:       tk.UsedBy,
-					CreatedAt:    tk.CreatedAt,
-					UpdatedAt:    tk.UpdatedAt,
-				})
-			}
+		if len(ticketModels) > 0 {
 			if err := tx.WithContext(ctx).Create(&ticketModels).Error; err != nil {
 				return err
 			}
+		}
+
+		// Post balanced double-entry sale transaction & update organizer balance snapshot atomically.
+		if err := postgres.PostSaleLedgerTx(tx, ctx, updatedBooking, event.OrganizerID); err != nil {
+			return err
 		}
 
 		return nil
@@ -343,7 +487,7 @@ func (u *bookingUseCase) PayBooking(ctx context.Context, bookingID uuid.UUID, ac
 		return nil, err
 	}
 
-	return booking, nil
+	return updatedBooking, nil
 }
 
 func (u *bookingUseCase) GetBooking(ctx context.Context, bookingID uuid.UUID, userID uuid.UUID) (*domain.Booking, error) {
@@ -373,6 +517,10 @@ func (u *bookingUseCase) ListBookingItems(ctx context.Context, bookingID uuid.UU
 	return u.bookingRepo.ListItemsByBooking(ctx, bookingID)
 }
 
+func (u *bookingUseCase) ListPaymentsByBooking(ctx context.Context, bookingID uuid.UUID) ([]*domain.Payment, error) {
+	return u.paymentRepo.ListByBooking(ctx, bookingID)
+}
+
 func (u *bookingUseCase) GetEvent(ctx context.Context, eventID uuid.UUID) (*domain.Event, error) {
 	return u.eventRepo.FindByID(ctx, eventID)
 }
@@ -399,10 +547,6 @@ func (u *bookingUseCase) CheckInTicket(ctx context.Context, qrToken string, scan
 		return nil, err
 	}
 
-	if ticket.Status != domain.TicketValid {
-		return nil, domain.NewConflict("ticket", "ticket is not valid for check-in")
-	}
-
 	// Verify scanner is assigned to this event
 	assigned, err := u.assignmentRepo.Exists(ctx, ticket.EventID, scannerID, domain.RoleScanner)
 	if err != nil {
@@ -413,16 +557,41 @@ func (u *bookingUseCase) CheckInTicket(ctx context.Context, qrToken string, scan
 	}
 
 	now := time.Now().UTC()
-	if err := u.ticketRepo.MarkUsed(ctx, ticket.ID, scannerID); err != nil {
-		return nil, err
-	}
+	var checkedIn *domain.Ticket
 
-	// Create check-in record within same transaction
+	// Atomic single-transaction check-in: guarantees two concurrent scanners never both succeed.
 	err = u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var tm model.TicketModel
+		if err := tx.WithContext(ctx).
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ?", ticket.ID).
+			First(&tm).Error; err != nil {
+			return err
+		}
+		if domain.TicketStatus(tm.Status) != domain.TicketValid {
+			return domain.NewConflict("ticket", "ticket is not valid for check-in")
+		}
+
+		res := tx.WithContext(ctx).
+			Model(&model.TicketModel{}).
+			Where("id = ? AND status = ?", tm.ID, string(domain.TicketValid)).
+			Updates(map[string]any{
+				"status":     string(domain.TicketUsed),
+				"used_at":    &now,
+				"used_by":    &scannerID,
+				"updated_at": now,
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return domain.NewConflict("ticket", "ticket is not valid for check-in")
+		}
+
 		checkIn := &model.CheckInModel{
 			ID:          uuid.New(),
-			TicketID:    ticket.ID,
-			EventID:     ticket.EventID,
+			TicketID:    tm.ID,
+			EventID:     tm.EventID,
 			ScannerID:   scannerID,
 			Method:      string(domain.CheckInQR),
 			CheckedInAt: now,
@@ -431,17 +600,19 @@ func (u *bookingUseCase) CheckInTicket(ctx context.Context, qrToken string, scan
 		if err := tx.WithContext(ctx).Create(&checkIn).Error; err != nil {
 			return err
 		}
+
+		tm.Status = string(domain.TicketUsed)
+		tm.UsedAt = &now
+		tm.UsedBy = &scannerID
+		tm.UpdatedAt = now
+		checkedIn = tm.ToDomain()
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	ticket.Status = domain.TicketUsed
-	ticket.UsedAt = &now
-	ticket.UsedBy = &scannerID
-	ticket.UpdatedAt = now
-	return ticket, nil
+	return checkedIn, nil
 }
 
 func (u *bookingUseCase) incrementSoldInTx(tx *gorm.DB, ctx context.Context, ticketTypeID uuid.UUID, quantity int) error {
@@ -458,7 +629,7 @@ func (u *bookingUseCase) incrementSoldInTx(tx *gorm.DB, ctx context.Context, tic
 	return nil
 }
 
-func (u *bookingUseCase) CreatePOSSale(ctx context.Context, posUserID uuid.UUID, in CreatePOSSaleInput) (*domain.Booking, error) {
+func (u *bookingUseCase) CreatePOSSale(ctx context.Context, posUserID uuid.UUID, actorRole domain.Role, in CreatePOSSaleInput) (*domain.Booking, error) {
 	// Validate event exists and is sellable
 	event, err := u.eventRepo.FindByID(ctx, in.EventID)
 	if err != nil {
@@ -466,6 +637,43 @@ func (u *bookingUseCase) CreatePOSSale(ctx context.Context, posUserID uuid.UUID,
 	}
 	if !event.IsSellable(time.Now().UTC()) {
 		return nil, domain.NewConflict("event", "event is not available for booking")
+	}
+
+	// Enforce POS assignment / organizer ownership
+	switch actorRole {
+	case domain.RolePOS:
+		assigned, err := u.assignmentRepo.Exists(ctx, in.EventID, posUserID, domain.RolePOS)
+		if err != nil {
+			return nil, err
+		}
+		if !assigned {
+			return nil, domain.NewForbidden("POS staff is not assigned to this event")
+		}
+	case domain.RoleOrganizer:
+		profile, err := u.organizerRepo.FindByUserID(ctx, posUserID)
+		if err != nil {
+			return nil, err
+		}
+		if event.OrganizerID != profile.ID {
+			return nil, domain.NewForbidden("you do not own this event")
+		}
+	case domain.RoleAdmin:
+		// allowed
+	default:
+		return nil, domain.NewForbidden("only assigned POS staff, event organizer, or admin can create POS sales")
+	}
+
+	// Idempotent POS sale check
+	if in.IdempotencyKey != nil && strings.TrimSpace(*in.IdempotencyKey) != "" {
+		k := strings.TrimSpace(*in.IdempotencyKey)
+		in.IdempotencyKey = &k
+		var existing model.BookingModel
+		if err := u.db.WithContext(ctx).Where("idempotency_key = ?", k).First(&existing).Error; err == nil {
+			if existing.POSUserID != nil && *existing.POSUserID == posUserID {
+				return existing.ToDomain(), nil
+			}
+			return nil, domain.NewConflict("booking", "idempotency key already used")
+		}
 	}
 
 	// Validate ticket type
@@ -480,22 +688,49 @@ func (u *bookingUseCase) CreatePOSSale(ctx context.Context, posUserID uuid.UUID,
 		return nil, err
 	}
 
+	feeBPS, currency := u.currentFeeConfig(ctx)
+	if ticketType.Currency != "" {
+		currency = ticketType.Currency
+	}
+
 	now := time.Now().UTC()
+	subtotal := ticketType.PriceMinor * int64(in.Quantity)
+	feeMinor := domain.CalculateFee(subtotal, feeBPS)
 
 	booking := &domain.Booking{
-		ID:            uuid.New(),
-		Reference:     generateReference(),
-		UserID:        nil, // walk-in customer
-		EventID:       in.EventID,
-		Channel:       domain.ChannelPOS,
-		Status:        domain.BookingPaid, // POS sales are immediately paid (cash)
-		POSUserID:     &posUserID,
-		Currency:      "ETB",
-		CustomerName:  in.CustomerName,
-		CustomerPhone: in.CustomerPhone,
-		PaidAt:        &now,
-		CreatedAt:     now,
-		UpdatedAt:     now,
+		ID:               uuid.New(),
+		Reference:        generateReference(),
+		UserID:           nil, // walk-in customer
+		EventID:          in.EventID,
+		Channel:          domain.ChannelPOS,
+		Status:           domain.BookingPaid, // POS cash sales settle immediately
+		SubtotalMinor:    subtotal,
+		PlatformFeeMinor: feeMinor,
+		TotalMinor:       subtotal,
+		Currency:         currency,
+		POSUserID:        &posUserID,
+		CustomerName:     in.CustomerName,
+		CustomerPhone:    in.CustomerPhone,
+		IdempotencyKey:   in.IdempotencyKey,
+		PaidAt:           &now,
+		CreatedAt:        now,
+		UpdatedAt:        now,
+	}
+
+	// Record cash settlement through payment gateway for consistent provider audit trail
+	chargeResult, err := u.paymentGateway.Charge(ctx, domain.ChargeRequest{
+		BookingID:        booking.ID,
+		BookingReference: booking.Reference,
+		AmountMinor:      booking.TotalMinor,
+		Currency:         booking.Currency,
+		Method:           domain.PaymentCash,
+		Provider:         "cash",
+	})
+	if err != nil {
+		return nil, err
+	}
+	if chargeResult.Status != domain.PaymentSucceeded {
+		return nil, domain.NewPaymentFailed(chargeResult.FailureCode, chargeResult.FailureReason)
 	}
 
 	items := []*domain.BookingItem{
@@ -505,14 +740,10 @@ func (u *bookingUseCase) CreatePOSSale(ctx context.Context, posUserID uuid.UUID,
 			TicketTypeID:   in.TicketTypeID,
 			Quantity:       in.Quantity,
 			UnitPriceMinor: ticketType.PriceMinor,
-			LineTotalMinor: ticketType.PriceMinor * int64(in.Quantity),
+			LineTotalMinor: subtotal,
 			CreatedAt:      now,
 		},
 	}
-
-	booking.SubtotalMinor = items[0].LineTotalMinor
-	booking.PlatformFeeMinor = 0
-	booking.TotalMinor = booking.SubtotalMinor
 
 	err = u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Lock ticket type row
@@ -527,7 +758,6 @@ func (u *bookingUseCase) CreatePOSSale(ctx context.Context, posUserID uuid.UUID,
 			return err
 		}
 
-		// Create booking and items within the same transaction (using tx directly)
 		bookingM := model.BookingModel{
 			ID:               booking.ID,
 			Reference:        booking.Reference,
@@ -572,12 +802,10 @@ func (u *bookingUseCase) CreatePOSSale(ctx context.Context, posUserID uuid.UUID,
 			}
 		}
 
-		// Increment sold inventory within the same transaction
 		if err := u.incrementSoldInTx(tx, ctx, in.TicketTypeID, in.Quantity); err != nil {
 			return err
 		}
 
-		// Create cash payment within the same transaction
 		payModel := model.PaymentModel{
 			ID:          uuid.New(),
 			BookingID:   booking.ID,
@@ -585,7 +813,7 @@ func (u *bookingUseCase) CreatePOSSale(ctx context.Context, posUserID uuid.UUID,
 			Status:      string(domain.PaymentSucceeded),
 			AmountMinor: booking.TotalMinor,
 			Currency:    booking.Currency,
-			Provider:    "cash",
+			Provider:    chargeResult.Provider,
 			PaidAt:      &now,
 			CreatedAt:   now,
 			UpdatedAt:   now,
@@ -594,47 +822,34 @@ func (u *bookingUseCase) CreatePOSSale(ctx context.Context, posUserID uuid.UUID,
 			return err
 		}
 
-		// Generate tickets immediately within the same transaction
-		var tickets []*domain.Ticket
+		ticketModels := make([]model.TicketModel, 0, in.Quantity)
 		for i := 0; i < in.Quantity; i++ {
 			qrToken, err := generateQRToken()
 			if err != nil {
 				return err
 			}
-			tickets = append(tickets, &domain.Ticket{
+			ticketModels = append(ticketModels, model.TicketModel{
 				ID:           uuid.New(),
 				TicketNumber: generateTicketNumber(),
 				QRToken:      qrToken,
 				BookingID:    booking.ID,
 				EventID:      in.EventID,
 				TicketTypeID: in.TicketTypeID,
-				Status:       domain.TicketValid,
+				Status:       string(domain.TicketValid),
 				IssuedAt:     now,
 				CreatedAt:    now,
 				UpdatedAt:    now,
 			})
 		}
-		if len(tickets) > 0 {
-			ticketModels := make([]model.TicketModel, 0, len(tickets))
-			for _, tk := range tickets {
-				ticketModels = append(ticketModels, model.TicketModel{
-					ID:           tk.ID,
-					TicketNumber: tk.TicketNumber,
-					QRToken:      tk.QRToken,
-					BookingID:    tk.BookingID,
-					EventID:      tk.EventID,
-					TicketTypeID: tk.TicketTypeID,
-					Status:       string(tk.Status),
-					IssuedAt:     tk.IssuedAt,
-					UsedAt:       tk.UsedAt,
-					UsedBy:       tk.UsedBy,
-					CreatedAt:    tk.CreatedAt,
-					UpdatedAt:    tk.UpdatedAt,
-				})
-			}
+		if len(ticketModels) > 0 {
 			if err := tx.WithContext(ctx).Create(&ticketModels).Error; err != nil {
 				return err
 			}
+		}
+
+		// Post balanced double-entry cash sale ledger transaction & update organizer balance.
+		if err := postgres.PostSaleLedgerTx(tx, ctx, booking, event.OrganizerID); err != nil {
+			return err
 		}
 
 		return nil
@@ -651,7 +866,7 @@ func generateReference() string {
 	if _, err := rand.Read(b); err != nil {
 		return "TF" + strings.ToUpper(uuid.NewString()[:10])
 	}
-	return "TF" + hex.EncodeToString(b)
+	return "TF" + strings.ToUpper(hex.EncodeToString(b))
 }
 
 func generateTicketNumber() string {
