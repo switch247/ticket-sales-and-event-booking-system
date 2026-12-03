@@ -17,6 +17,8 @@ type Handlers struct {
 	Event      *handler.EventHandler
 	TicketType *handler.TicketTypeHandler
 	Staff      *handler.StaffHandler
+	Booking    *handler.BookingHandler
+	Ticket     *handler.TicketHandler
 }
 
 // RegisterRoutes mounts all v1 REST API routes on the provided router group using a default limiter.
@@ -114,5 +116,29 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		eventStaffGroup := rg.Group("/events/:event_id/staff")
 		eventStaffGroup.GET("", authMW, handlers.Staff.ListEventStaff)
 		eventStaffGroup.POST("", authMW, middleware.RequireRole(domain.RoleAdmin, domain.RoleOrganizer), handlers.Staff.AssignStaffToEvent)
+	}
+
+	if handlers.Booking != nil {
+		bookingGroup := rg.Group("/bookings", authMW)
+		// Attendee bookings
+		bookingGroup.POST("", handlers.Booking.CreateBooking)
+		bookingGroup.GET("", handlers.Booking.ListBookings)
+		bookingGroup.GET("/:id", handlers.Booking.GetBooking)
+
+		// Payment on a booking (attendee owns it; staff/admin can also pay)
+		bookingGroup.POST("/:id/pay", handlers.Booking.PayBooking)
+
+		// POS cash sale (staff only)
+		bookingGroup.POST("/pos", handlers.Booking.CreatePOSSale)
+
+		// My tickets
+		bookingGroup.GET("/tickets", handlers.Booking.ListTickets)
+	}
+
+	if handlers.Ticket != nil {
+		ticketGroup := rg.Group("/tickets", authMW)
+		// Scanner validation (scanner role enforced inside handler)
+		ticketGroup.GET("/:qrToken/validate", handlers.Ticket.ValidateTicket)
+		ticketGroup.POST("/:qrToken/checkin", handlers.Ticket.CheckInTicket)
 	}
 }

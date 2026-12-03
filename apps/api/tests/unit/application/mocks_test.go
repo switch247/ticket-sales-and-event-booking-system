@@ -322,3 +322,85 @@ func (m *MockEventAssignmentRepository) IsStaff(ctx context.Context, eventID, us
 	args := m.Called(ctx, eventID, userID)
 	return args.Bool(0), args.Error(1)
 }
+
+type MockBookingRepository struct {
+	mock.Mock
+}
+
+func (m *MockBookingRepository) Create(ctx context.Context, b *domain.Booking, items []*domain.BookingItem) error {
+	args := m.Called(ctx, b, items)
+	if args.Get(0) != nil {
+		*b = *args.Get(0).(*domain.Booking)
+	}
+	return args.Error(0)
+}
+
+func (m *MockBookingRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.Booking, error) {
+	args := m.Called(ctx, id)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*domain.Booking), args.Error(1)
+}
+
+func (m *MockBookingRepository) ListByUser(ctx context.Context, userID uuid.UUID, page, limit int) ([]*domain.Booking, int64, error) {
+	args := m.Called(ctx, userID, page, limit)
+	if args.Get(0) == nil {
+		return nil, args.Get(1).(int64), args.Error(2)
+	}
+	return args.Get(0).([]*domain.Booking), args.Get(1).(int64), args.Error(2)
+}
+
+func (m *MockBookingRepository) ListByEvent(ctx context.Context, eventID uuid.UUID, page, limit int) ([]*domain.Booking, int64, error) {
+	args := m.Called(ctx, eventID, page, limit)
+	if args.Get(0) == nil {
+		return nil, args.Get(1).(int64), args.Error(2)
+	}
+	return args.Get(0).([]*domain.Booking), args.Get(1).(int64), args.Error(2)
+}
+
+func (m *MockBookingRepository) ListItemsByBooking(ctx context.Context, bookingID uuid.UUID) ([]*domain.BookingItem, error) {
+	args := m.Called(ctx, bookingID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*domain.BookingItem), args.Error(1)
+}
+
+type MockTicketRepository struct {
+	mock.Mock
+}
+
+func (m *MockTicketRepository) CreateBatch(ctx context.Context, tickets []*domain.Ticket) error {
+	args := m.Called(ctx, tickets)
+	return args.Error(0)
+}
+
+func (m *MockTicketRepository) FindByQRToken(ctx context.Context, qrToken string) (*domain.Ticket, error) {
+	args := m.Called(ctx, qrToken)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*domain.Ticket), args.Error(1)
+}
+
+func (m *MockTicketRepository) ListByBooking(ctx context.Context, bookingID uuid.UUID) ([]*domain.Ticket, error) {
+	args := m.Called(ctx, bookingID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*domain.Ticket), args.Error(1)
+}
+
+func (m *MockTicketRepository) ListByUser(ctx context.Context, userID uuid.UUID, page, limit int) ([]*domain.Ticket, int64, error) {
+	args := m.Called(ctx, userID, page, limit)
+	if args.Get(0) == nil {
+		return nil, args.Get(1).(int64), args.Error(2)
+	}
+	return args.Get(0).([]*domain.Ticket), args.Get(1).(int64), args.Error(2)
+}
+
+func (m *MockTicketRepository) MarkUsed(ctx context.Context, ticketID, usedBy uuid.UUID) error {
+	args := m.Called(ctx, ticketID, usedBy)
+	return args.Error(0)
+}

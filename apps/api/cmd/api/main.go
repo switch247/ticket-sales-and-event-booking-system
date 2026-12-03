@@ -88,6 +88,18 @@ func main() {
 	ticketTypeRepo := postgres.NewTicketTypeRepository(dbConn.DB)
 	eventAssignmentRepo := postgres.NewEventAssignmentRepository(dbConn.DB)
 
+	bookingRepo := postgres.NewBookingRepository(dbConn.DB)
+	ticketRepo := postgres.NewTicketRepository(dbConn.DB)
+
+	bookingUC := application.NewBookingUseCase(
+		bookingRepo,
+		ticketRepo,
+		eventRepo,
+		ticketTypeRepo,
+		eventAssignmentRepo,
+		dbConn.DB,
+	)
+
 	authUC := application.NewAuthUseCase(
 		userRepo,
 		organizerRepo,
@@ -119,6 +131,8 @@ func main() {
 		Event:      handler.NewEventHandler(eventUC),
 		TicketType: handler.NewTicketTypeHandler(ticketTypeUC),
 		Staff:      handler.NewStaffHandler(staffUC),
+		Booking:    handler.NewBookingHandler(bookingUC),
+		Ticket:     handler.NewTicketHandler(bookingUC),
 	}
 
 	tieredLimiters := ratelimit.NewTieredLimiters()

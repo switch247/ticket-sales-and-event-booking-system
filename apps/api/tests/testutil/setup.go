@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -18,7 +19,7 @@ func SetupTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 
 	dbHost := getEnv("DB_HOST", "localhost")
-	dbPort := 5432
+	dbPort := getEnvAsInt("DB_PORT", 5432)
 	dbUser := getEnv("DB_USER", "postgres")
 	dbPassword := getEnv("DB_PASSWORD", "postgres")
 	dbName := getEnv("DB_TEST_NAME", "ticketflow_test_db")
@@ -59,12 +60,20 @@ func CleanTables(t *testing.T, db *gorm.DB) {
 	tables := []string{
 		"view_history",
 		"reviews",
+		"organizer_profiles",
 		"events",
+		"ticket_types",
+		"event_assignments",
+		"bookings",
+		"booking_items",
+		"payments",
+		"tickets",
+		"check_ins",
 		"password_reset_tokens",
 		"sessions",
 		"users",
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	for _, tbl := range tables {
@@ -77,6 +86,15 @@ func CleanTables(t *testing.T, db *gorm.DB) {
 func getEnv(key, fallback string) string {
 	if val := os.Getenv(key); val != "" {
 		return val
+	}
+	return fallback
+}
+
+func getEnvAsInt(key string, fallback int) int {
+	if val := os.Getenv(key); val != "" {
+		if n, err := strconv.Atoi(val); err == nil {
+			return n
+		}
 	}
 	return fallback
 }

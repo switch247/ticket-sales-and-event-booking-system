@@ -71,4 +71,5 @@ type BookingRepository interface {
 	FindByID(ctx context.Context, id uuid.UUID) (*Booking, error)
 	ListByUser(ctx context.Context, userID uuid.UUID, page, limit int) ([]*Booking, int64, error)
 	ListByEvent(ctx context.Context, eventID uuid.UUID, page, limit int) ([]*Booking, int64, error)
+	ListItemsByBooking(ctx context.Context, bookingID uuid.UUID) ([]*BookingItem, error)
 }

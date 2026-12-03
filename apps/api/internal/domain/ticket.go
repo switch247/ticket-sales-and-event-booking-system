@@ -39,6 +39,7 @@ type TicketRepository interface {
 	FindByQRToken(ctx context.Context, qrToken string) (*Ticket, error)
 	ListByBooking(ctx context.Context, bookingID uuid.UUID) ([]*Ticket, error)
 	ListByUser(ctx context.Context, userID uuid.UUID, page, limit int) ([]*Ticket, int64, error)
+	MarkUsed(ctx context.Context, ticketID, usedBy uuid.UUID) error
 }
 
 // EventAssignmentRepository is the persistence contract for event staff assignments.
