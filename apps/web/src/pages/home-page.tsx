@@ -70,7 +70,7 @@ export function HomePage() {
             </Link>
           </Button>
           <Button asChild size="lg" variant="outline">
-            <Link to="/login">{t("home.createAccount")}</Link>
+            <Link to="/register">{t("home.createAccount")}</Link>
           </Button>
         </div>
         <p className="mt-4 text-xs text-muted-foreground">

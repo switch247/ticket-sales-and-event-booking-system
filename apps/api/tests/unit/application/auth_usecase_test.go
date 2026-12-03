@@ -22,7 +22,21 @@ func setupAuthUseCase() (
 	*MockJWTManager,
 	*MockEmailDispatcher,
 ) {
+	uc, userRepo, sessRepo, prtRepo, jwtMgr, dispatcher, _ := setupAuthUseCaseWithOrganizer()
+	return uc, userRepo, sessRepo, prtRepo, jwtMgr, dispatcher
+}
+
+func setupAuthUseCaseWithOrganizer() (
+	application.AuthUseCase,
+	*MockUserRepository,
+	*MockSessionRepository,
+	*MockPasswordResetTokenRepository,
+	*MockJWTManager,
+	*MockEmailDispatcher,
+	*MockOrganizerRepository,
+) {
 	userRepo := new(MockUserRepository)
+	organizerRepo := new(MockOrganizerRepository)
 	sessRepo := new(MockSessionRepository)
 	prtRepo := new(MockPasswordResetTokenRepository)
 	jwtMgr := new(MockJWTManager)
@@ -30,6 +44,7 @@ func setupAuthUseCase() (
 
 	uc := application.NewAuthUseCase(
 		userRepo,
+		organizerRepo,
 		sessRepo,
 		prtRepo,
 		jwtMgr,
@@ -38,7 +53,7 @@ func setupAuthUseCase() (
 		7*24*time.Hour,
 	)
 
-	return uc, userRepo, sessRepo, prtRepo, jwtMgr, dispatcher
+	return uc, userRepo, sessRepo, prtRepo, jwtMgr, dispatcher, organizerRepo
 }
 
 func TestAuthUseCase_Signup(t *testing.T) {
@@ -79,6 +94,62 @@ func TestAuthUseCase_Signup(t *testing.T) {
 		userRepo.AssertExpectations(t)
 		sessRepo.AssertExpectations(t)
 		jwtMgr.AssertExpectations(t)
+	})
+
+	t.Run("organizer_creates_pending_profile", func(t *testing.T) {
+		uc, userRepo, sessRepo, _, jwtMgr, dispatcher, organizerRepo := setupAuthUseCaseWithOrganizer()
+
+		userID := uuid.New()
+		userRepo.On("FindByEmail", ctx, "owner@example.com").Return(nil, domain.ErrNotFound)
+		userRepo.On("Create", ctx, mock.Anything).
+			Run(func(args mock.Arguments) {
+				args.Get(1).(*domain.User).ID = userID
+			}).Return(nil)
+		organizerRepo.On("Create", ctx, mock.MatchedBy(func(p *domain.OrganizerProfile) bool {
+			return p.UserID == userID &&
+				p.BusinessName == "Owner Events" &&
+				p.ApprovalStatus == domain.OrganizerPending
+		})).Return(nil)
+
+		jwtMgr.On("Generate", userID, "owner@example.com", domain.RoleOrganizer, 15*time.Minute).
+			Return("owner_token", "jti_owner", nil)
+		sessRepo.On("Create", ctx, mock.Anything).Return(nil)
+		dispatcher.On("DispatchWelcomeEmail", ctx, "owner@example.com", "Owner").Return(nil)
+
+		res, err := uc.Signup(ctx, application.SignupInput{
+			Name:         "Owner",
+			Email:        "owner@example.com",
+			Password:     "password123",
+			Role:         domain.RoleOrganizer,
+			BusinessName: "Owner Events",
+		})
+
+		require.NoError(t, err)
+		assert.Equal(t, userID, res.User.ID)
+		organizerRepo.AssertExpectations(t)
+	})
+
+	t.Run("organizer_profile_failure_rolls_back_identity", func(t *testing.T) {
+		uc, userRepo, _, _, _, _, organizerRepo := setupAuthUseCaseWithOrganizer()
+
+		userID := uuid.New()
+		userRepo.On("FindByEmail", ctx, "owner2@example.com").Return(nil, domain.ErrNotFound)
+		userRepo.On("Create", ctx, mock.Anything).
+			Run(func(args mock.Arguments) {
+				args.Get(1).(*domain.User).ID = userID
+			}).Return(nil)
+		organizerRepo.On("Create", ctx, mock.Anything).Return(domain.ErrInternal)
+		userRepo.On("AnonymizeAndDelete", ctx, userID, mock.Anything).Return(nil)
+
+		_, err := uc.Signup(ctx, application.SignupInput{
+			Name:     "Owner Two",
+			Email:    "owner2@example.com",
+			Password: "password123",
+			Role:     domain.RoleOrganizer,
+		})
+
+		require.Error(t, err)
+		userRepo.AssertCalled(t, "AnonymizeAndDelete", ctx, userID, mock.Anything)
 	})
 
 	t.Run("duplicate_email_conflict", func(t *testing.T) {
@@ -480,7 +551,7 @@ func TestAuthUseCase_ConstructorDefaultTTLs(t *testing.T) {
 	jwtMgr := new(MockJWTManager)
 	dispatcher := new(MockEmailDispatcher)
 
-	uc := application.NewAuthUseCase(userRepo, sessRepo, prtRepo, jwtMgr, dispatcher, 0, 0)
+	uc := application.NewAuthUseCase(userRepo, new(MockOrganizerRepository), sessRepo, prtRepo, jwtMgr, dispatcher, 0, 0)
 	assert.NotNil(t, uc)
 }
 

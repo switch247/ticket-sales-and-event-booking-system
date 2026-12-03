@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useEffect, useState, type ReactNode } from "react"
 
 import { Toaster } from "@/components/ui/sonner"
+import { AuthProvider } from "@/app/auth-provider"
 import { applyTheme, type ThemePresetName } from "@/config/theme"
 import { appConfig, type ThemeMode } from "@/config/app"
 import "@/i18n"
@@ -31,7 +32,7 @@ export function Providers({ children }: ProvidersProps) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {children}
+      <AuthProvider>{children}</AuthProvider>
       <Toaster richColors position="top-right" />
     </QueryClientProvider>
   )

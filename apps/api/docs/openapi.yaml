@@ -22,6 +22,8 @@ tags:
   - name: System
   - name: Auth
   - name: Uploads
+  - name: Organizers
+  - name: Admin
 paths:
   /healthz:
     get:
@@ -223,12 +225,120 @@ paths:
           $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
+  /api/v1/organizers/me:
+    get:
+      tags: [Organizers]
+      summary: Return the authenticated organizer's business profile
+      responses:
+        "200":
+          description: Organizer profile (wrapped in the standard data envelope)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizerProfileEnvelope"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/organizers:
+    get:
+      tags: [Admin]
+      summary: List organizer profiles for the approval queue
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending, approved, rejected, suspended]
+            default: pending
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated organizer profiles
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/OrganizerProfile"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/organizers/{id}/approve:
+    post:
+      tags: [Admin]
+      summary: Approve a pending organizer
+      parameters:
+        - $ref: "#/components/parameters/OrganizerID"
+      responses:
+        "200":
+          description: Approved organizer profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizerProfileEnvelope"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/organizers/{id}/reject:
+    post:
+      tags: [Admin]
+      summary: Reject a pending organizer with a reason
+      parameters:
+        - $ref: "#/components/parameters/OrganizerID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RejectOrganizerRequest"
+      responses:
+        "200":
+          description: Rejected organizer profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizerProfileEnvelope"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
 components:
   securitySchemes:
     BearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
+  parameters:
+    OrganizerID:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, format: uuid }
   responses:
     Error:
       description: Standard error envelope
@@ -248,6 +358,44 @@ components:
           type: string
           enum: [attendee, organizer]
           default: attendee
+        business_name:
+          type: string
+          minLength: 2
+          maxLength: 200
+          description: Required in practice for organizer signups; defaults to the account name.
+        business_phone: { type: string, maxLength: 30, nullable: true }
+    OrganizerProfile:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        business_name: { type: string }
+        business_phone: { type: string, nullable: true }
+        tax_id: { type: string, nullable: true }
+        description: { type: string, nullable: true }
+        approval_status:
+          type: string
+          enum: [pending, approved, rejected, suspended]
+        rejection_reason: { type: string, nullable: true }
+        approved_by: { type: string, format: uuid, nullable: true }
+        approved_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+    OrganizerProfileEnvelope:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/OrganizerProfile"
+    PaginationMeta:
+      type: object
+      properties:
+        total: { type: integer, format: int64 }
+        page: { type: integer }
+        limit: { type: integer }
+    RejectOrganizerRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 1000 }
     LoginRequest:
       type: object
       required: [email, password]

@@ -38,11 +38,21 @@ func (o *OrganizerProfile) CanPublish() bool {
 	return o.ApprovalStatus == OrganizerApproved
 }
 
+// IsValid reports whether the approval status is known.
+func (s OrganizerApprovalStatus) IsValid() bool {
+	switch s {
+	case OrganizerPending, OrganizerApproved, OrganizerRejected, OrganizerSuspended:
+		return true
+	default:
+		return false
+	}
+}
+
 // OrganizerRepository is the persistence contract for organizer profiles.
 type OrganizerRepository interface {
 	Create(ctx context.Context, profile *OrganizerProfile) error
 	FindByID(ctx context.Context, id uuid.UUID) (*OrganizerProfile, error)
 	FindByUserID(ctx context.Context, userID uuid.UUID) (*OrganizerProfile, error)
 	Update(ctx context.Context, profile *OrganizerProfile) error
-	ListPending(ctx context.Context, page, limit int) ([]*OrganizerProfile, int64, error)
+	List(ctx context.Context, status OrganizerApprovalStatus, page, limit int) ([]*OrganizerProfile, int64, error)
 }

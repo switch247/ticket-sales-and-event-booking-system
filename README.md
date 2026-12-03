@@ -76,8 +76,6 @@ npm run dev
 
 ## Security and repository guardrails
 
-- Requirement documents stay in git-ignored `.vscode/`.
-- Agent notes, plans, and scripts stay in git-ignored `.agents/`.
 - Secret scanning runs through `.gitleaks.toml`.
 - CI exists for both GitHub Actions (`.github/workflows/ci.yml`) and GitLab CI (`.gitlab-ci.yml`).
 - Money is stored as integer minor units; no floating point currency.
@@ -88,4 +86,3 @@ npm run dev
 
 - API OpenAPI skeleton: `apps/api/docs/openapi.yaml`
 - Database schema: `apps/api/migrations/`
-- Saved plan and agent memory: local `.agents/` (git-ignored)

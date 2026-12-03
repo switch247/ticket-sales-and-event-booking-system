@@ -3,6 +3,7 @@ package v1
 import (
 	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/middleware"
 	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/v1/handler"
+	"github.com/brothers-it/ticket-platform/api/internal/domain"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/jwt"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/ratelimit"
 	"github.com/gin-gonic/gin"
@@ -10,8 +11,9 @@ import (
 
 // Handlers bundles all v1 HTTP controllers.
 type Handlers struct {
-	Auth   *handler.AuthHandler
-	Upload *handler.UploadHandler
+	Auth      *handler.AuthHandler
+	Upload    *handler.UploadHandler
+	Organizer *handler.OrganizerHandler
 }
 
 // RegisterRoutes mounts all v1 REST API routes on the provided router group using a default limiter.
@@ -58,5 +60,16 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 			}
 			uploadGroup.POST("", authMW, handlers.Upload.Upload)
 		}
+	}
+
+	if handlers.Organizer != nil {
+		organizerGroup := rg.Group("/organizers")
+		organizerGroup.GET("/me", authMW, middleware.RequireRole(domain.RoleOrganizer), handlers.Organizer.Me)
+
+		adminGroup := rg.Group("/admin")
+		adminGroup.Use(authMW, middleware.RequireRole(domain.RoleAdmin))
+		adminGroup.GET("/organizers", handlers.Organizer.List)
+		adminGroup.POST("/organizers/:id/approve", handlers.Organizer.Approve)
+		adminGroup.POST("/organizers/:id/reject", handlers.Organizer.Reject)
 	}
 }

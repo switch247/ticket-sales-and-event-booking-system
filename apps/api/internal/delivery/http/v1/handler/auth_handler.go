@@ -55,12 +55,14 @@ func (h *AuthHandler) Signup(c *gin.Context) {
 	}
 
 	res, err := h.authUC.Signup(c.Request.Context(), application.SignupInput{
-		Name:      req.Name,
-		Email:     req.Email,
-		Password:  req.Password,
-		Role:      domain.Role(req.Role),
-		UserAgent: c.Request.UserAgent(),
-		IPAddress: c.ClientIP(),
+		Name:          req.Name,
+		Email:         req.Email,
+		Password:      req.Password,
+		Role:          domain.Role(req.Role),
+		BusinessName:  req.BusinessName,
+		BusinessPhone: req.BusinessPhone,
+		UserAgent:     c.Request.UserAgent(),
+		IPAddress:     c.ClientIP(),
 	})
 	if err != nil {
 		response.HandleError(c, err)

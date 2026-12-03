@@ -81,11 +81,13 @@ func main() {
 	defer emailDispatcher.Close()
 
 	userRepo := postgres.NewUserRepository(dbConn.DB)
+	organizerRepo := postgres.NewOrganizerRepository(dbConn.DB)
 	sessionRepo := postgres.NewSessionRepository(dbConn.DB)
 	prtRepo := postgres.NewPasswordResetTokenRepository(dbConn.DB)
 
 	authUC := application.NewAuthUseCase(
 		userRepo,
+		organizerRepo,
 		sessionRepo,
 		prtRepo,
 		jwtManager,
@@ -93,6 +95,7 @@ func main() {
 		cfg.JWT.AccessExpiry,
 		cfg.JWT.RefreshExpiry,
 	)
+	organizerUC := application.NewOrganizerUseCase(organizerRepo)
 
 	var uploadHandler *handler.UploadHandler
 	storageService, storageErr := storage.NewMinIOStorage(cfg.Storage)
@@ -104,8 +107,9 @@ func main() {
 	}
 
 	v1Handlers := v1.Handlers{
-		Auth:   handler.NewAuthHandler(authUC, cfg.JWT.CookieDomain, cfg.JWT.CookieSecure, cfg.JWT.RefreshExpiry),
-		Upload: uploadHandler,
+		Auth:      handler.NewAuthHandler(authUC, cfg.JWT.CookieDomain, cfg.JWT.CookieSecure, cfg.JWT.RefreshExpiry),
+		Upload:    uploadHandler,
+		Organizer: handler.NewOrganizerHandler(organizerUC),
 	}
 
 	tieredLimiters := ratelimit.NewTieredLimiters()

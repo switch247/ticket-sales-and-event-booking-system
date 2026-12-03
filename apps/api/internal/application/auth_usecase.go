@@ -28,18 +28,20 @@ type AuthUseCase interface {
 }
 
 type authUseCase struct {
-	userRepo    domain.UserRepository
-	sessionRepo domain.SessionRepository
-	prtRepo     domain.PasswordResetTokenRepository
-	jwtManager  jwt.Manager
-	worker      worker.EmailDispatcher
-	accessTTL   time.Duration
-	refreshTTL  time.Duration
+	userRepo      domain.UserRepository
+	organizerRepo domain.OrganizerRepository
+	sessionRepo   domain.SessionRepository
+	prtRepo       domain.PasswordResetTokenRepository
+	jwtManager    jwt.Manager
+	worker        worker.EmailDispatcher
+	accessTTL     time.Duration
+	refreshTTL    time.Duration
 }
 
 // NewAuthUseCase instantiates a concrete AuthUseCase implementation.
 func NewAuthUseCase(
 	userRepo domain.UserRepository,
+	organizerRepo domain.OrganizerRepository,
 	sessionRepo domain.SessionRepository,
 	prtRepo domain.PasswordResetTokenRepository,
 	jwtManager jwt.Manager,
@@ -54,13 +56,14 @@ func NewAuthUseCase(
 		refreshTTL = 7 * 24 * time.Hour
 	}
 	return &authUseCase{
-		userRepo:    userRepo,
-		sessionRepo: sessionRepo,
-		prtRepo:     prtRepo,
-		jwtManager:  jwtManager,
-		worker:      worker,
-		accessTTL:   accessTTL,
-		refreshTTL:  refreshTTL,
+		userRepo:      userRepo,
+		organizerRepo: organizerRepo,
+		sessionRepo:   sessionRepo,
+		prtRepo:       prtRepo,
+		jwtManager:    jwtManager,
+		worker:        worker,
+		accessTTL:     accessTTL,
+		refreshTTL:    refreshTTL,
 	}
 }
 
@@ -99,6 +102,26 @@ func (a *authUseCase) Signup(ctx context.Context, in SignupInput) (*AuthResult, 
 
 	if err := a.userRepo.Create(ctx, user); err != nil {
 		return nil, fmt.Errorf("failed to create user: %w", err)
+	}
+
+	// Organizers need a business profile in the pending approval queue before
+	// they can publish events. If profile creation fails, roll the new identity
+	// back so the email address is not left in an unusable state.
+	if user.Role == domain.RoleOrganizer {
+		businessName := strings.TrimSpace(in.BusinessName)
+		if businessName == "" {
+			businessName = name
+		}
+		profile := &domain.OrganizerProfile{
+			UserID:         user.ID,
+			BusinessName:   businessName,
+			BusinessPhone:  in.BusinessPhone,
+			ApprovalStatus: domain.OrganizerPending,
+		}
+		if err := a.organizerRepo.Create(ctx, profile); err != nil {
+			_ = a.userRepo.AnonymizeAndDelete(ctx, user.ID, fmt.Sprintf("failed_signup_%s@anonymized.local", user.ID.String()))
+			return nil, fmt.Errorf("failed to create organizer profile: %w", err)
+		}
 	}
 
 	// Issue tokens and session
