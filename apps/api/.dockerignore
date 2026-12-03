@@ -1,0 +1,18 @@
+# Build artifacts and local-only files
+bin/
+tmp/
+uploads/
+coverage.out
+coverage.html
+.coverage/
+.env
+.env.*
+!.env.example
+*.exe
+*.test
+*.out
+
+# VCS / editors
+.git/
+.idea/
+.vscode/
