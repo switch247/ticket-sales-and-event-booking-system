@@ -1,0 +1,324 @@
+package handler
+
+import (
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/brothers-it/ticket-platform/api/internal/application"
+	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/middleware"
+	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/response"
+	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/v1/dto"
+	"github.com/brothers-it/ticket-platform/api/internal/domain"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+)
+
+// EventHandler serves event CRUD and public catalog operations.
+type EventHandler struct {
+	eventUC application.EventUseCase
+}
+
+// NewEventHandler constructs an EventHandler.
+func NewEventHandler(eventUC application.EventUseCase) *EventHandler {
+	return &EventHandler{eventUC: eventUC}
+}
+
+// Create creates a new event (organizer only).
+func (h *EventHandler) Create(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	if claims.Role != domain.RoleOrganizer {
+		response.Forbidden(c, "only organizers can create events")
+		return
+	}
+
+	var req dto.CreateEventRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid request payload", err.Error())
+		return
+	}
+
+	startAt, err := time.Parse(time.RFC3339, req.StartAt)
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid start_at", "expected RFC3339 format")
+		return
+	}
+	endAt, err := time.Parse(time.RFC3339, req.EndAt)
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid end_at", "expected RFC3339 format")
+		return
+	}
+
+	event, err := h.eventUC.Create(c.Request.Context(), claims.UserID, claims.UserID, application.CreateEventInput{
+		Title:       req.Title,
+		Slug:        req.Slug,
+		Description: req.Description,
+		Category:    domain.EventCategory(req.Category),
+		Venue:       req.Venue,
+		StartAt:     startAt,
+		EndAt:       endAt,
+		Timezone:    req.Timezone,
+		CoverImage:  req.CoverImage,
+	})
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.Created(c, dto.ToEventResponse(event))
+}
+
+// Publish publishes a draft event (organizer only, must own the event).
+func (h *EventHandler) Publish(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	if claims.Role != domain.RoleOrganizer {
+		response.Forbidden(c, "only organizers can publish events")
+		return
+	}
+
+	eventID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid event id", "id must be a UUID")
+		return
+	}
+
+	event, err := h.eventUC.Publish(c.Request.Context(), eventID, claims.UserID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToEventResponse(event))
+}
+
+// Cancel cancels an event (organizer only, must own the event).
+func (h *EventHandler) Cancel(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	if claims.Role != domain.RoleOrganizer {
+		response.Forbidden(c, "only organizers can cancel events")
+		return
+	}
+
+	eventID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid event id", "id must be a UUID")
+		return
+	}
+
+	event, err := h.eventUC.Cancel(c.Request.Context(), eventID, claims.UserID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToEventResponse(event))
+}
+
+// Get returns an event by ID (public).
+func (h *EventHandler) Get(c *gin.Context) {
+	eventID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid event id", "id must be a UUID")
+		return
+	}
+
+	event, err := h.eventUC.Get(c.Request.Context(), eventID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToEventResponse(event))
+}
+
+// GetBySlug returns an event by slug (public).
+func (h *EventHandler) GetBySlug(c *gin.Context) {
+	event, err := h.eventUC.GetBySlug(c.Request.Context(), c.Param("slug"))
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToEventResponse(event))
+}
+
+// Update updates an event (organizer only, must own the event).
+func (h *EventHandler) Update(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	if claims.Role != domain.RoleOrganizer {
+		response.Forbidden(c, "only organizers can update events")
+		return
+	}
+
+	eventID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid event id", "id must be a UUID")
+		return
+	}
+
+	var req dto.UpdateEventRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid request payload", err.Error())
+		return
+	}
+
+	input := application.UpdateEventInput{}
+	if req.Title != nil {
+		input.Title = req.Title
+	}
+	if req.Description != nil {
+		input.Description = req.Description
+	}
+	if req.Category != nil {
+		cat := domain.EventCategory(*req.Category)
+		input.Category = &cat
+	}
+	if req.Venue != nil {
+		input.Venue = req.Venue
+	}
+	if req.StartAt != nil {
+		t, err := time.Parse(time.RFC3339, *req.StartAt)
+		if err != nil {
+			response.BadRequest(c, "VALIDATION_FAILED", "invalid start_at", "expected RFC3339 format")
+			return
+		}
+		input.StartAt = &t
+	}
+	if req.EndAt != nil {
+		t, err := time.Parse(time.RFC3339, *req.EndAt)
+		if err != nil {
+			response.BadRequest(c, "VALIDATION_FAILED", "invalid end_at", "expected RFC3339 format")
+			return
+		}
+		input.EndAt = &t
+	}
+	if req.Timezone != nil {
+		input.Timezone = req.Timezone
+	}
+	if req.CoverImage != nil {
+		input.CoverImage = req.CoverImage
+	}
+
+	event, err := h.eventUC.Update(c.Request.Context(), eventID, claims.UserID, input)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToEventResponse(event))
+}
+
+// ListPublished returns the public catalog of published events.
+func (h *EventHandler) ListPublished(c *gin.Context) {
+	var req dto.EventFilterRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid query parameters", err.Error())
+		return
+	}
+
+	page := req.Page
+	if page < 1 {
+		page = 1
+	}
+	limit := req.Limit
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+
+	var from, to *time.Time
+	if req.From != "" {
+		t, err := time.Parse(time.RFC3339, req.From)
+		if err != nil {
+			response.BadRequest(c, "VALIDATION_FAILED", "invalid from", "expected RFC3339 format")
+			return
+		}
+		from = &t
+	}
+	if req.To != "" {
+		t, err := time.Parse(time.RFC3339, req.To)
+		if err != nil {
+			response.BadRequest(c, "VALIDATION_FAILED", "invalid to", "expected RFC3339 format")
+			return
+		}
+		to = &t
+	}
+
+	var category domain.EventCategory
+	if req.Category != "" {
+		category = domain.EventCategory(req.Category)
+		if !category.IsValid() {
+			response.BadRequest(c, "VALIDATION_FAILED", "invalid category", "must be concert, conference, workshop, sports, or other")
+			return
+		}
+	}
+
+	events, total, err := h.eventUC.ListPublished(c.Request.Context(), domain.EventFilter{
+		Search:   strings.TrimSpace(req.Search),
+		Category: category,
+		From:     from,
+		To:       to,
+		Page:     page,
+		Limit:    limit,
+	})
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	items := make([]dto.EventResponse, 0, len(events))
+	for _, e := range events {
+		items = append(items, dto.ToEventResponse(e))
+	}
+	response.OKWithMeta(c, dto.EventListResponse{
+		Items: items,
+		Total: total,
+		Page:  page,
+		Limit: limit,
+	}, response.Meta{Total: total, Page: page, Limit: limit})
+}
+
+// ListByOrganizer returns events owned by the authenticated organizer.
+func (h *EventHandler) ListByOrganizer(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	if claims.Role != domain.RoleOrganizer {
+		response.Forbidden(c, "only organizers can list their own events")
+		return
+	}
+
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+
+	events, total, err := h.eventUC.ListByOrganizer(c.Request.Context(), claims.UserID, page, limit)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	items := make([]dto.EventResponse, 0, len(events))
+	for _, e := range events {
+		items = append(items, dto.ToEventResponse(e))
+	}
+	response.OKWithMeta(c, dto.EventListResponse{
+		Items: items,
+		Total: total,
+		Page:  page,
+		Limit: limit,
+	}, response.Meta{Total: total, Page: page, Limit: limit})
+}
+
+var _ = http.StatusOK

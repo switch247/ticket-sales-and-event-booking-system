@@ -176,3 +176,149 @@ func (m *MockEmailDispatcher) DispatchPasswordResetEmail(ctx context.Context, em
 func (m *MockEmailDispatcher) Close() {
 	m.Called()
 }
+
+type MockEventRepository struct {
+	mock.Mock
+}
+
+func (m *MockEventRepository) Create(ctx context.Context, e *domain.Event) error {
+	args := m.Called(ctx, e)
+	if args.Get(0) != nil {
+		*e = *args.Get(0).(*domain.Event)
+	}
+	return args.Error(0)
+}
+
+func (m *MockEventRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.Event, error) {
+	args := m.Called(ctx, id)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*domain.Event), args.Error(1)
+}
+
+func (m *MockEventRepository) FindBySlug(ctx context.Context, slug string) (*domain.Event, error) {
+	args := m.Called(ctx, slug)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*domain.Event), args.Error(1)
+}
+
+func (m *MockEventRepository) Update(ctx context.Context, e *domain.Event) error {
+	args := m.Called(ctx, e)
+	return args.Error(0)
+}
+
+func (m *MockEventRepository) ListPublished(ctx context.Context, filter domain.EventFilter) ([]*domain.Event, int64, error) {
+	args := m.Called(ctx, filter)
+	if args.Get(0) == nil {
+		return nil, args.Get(1).(int64), args.Error(2)
+	}
+	return args.Get(0).([]*domain.Event), args.Get(1).(int64), args.Error(2)
+}
+
+func (m *MockEventRepository) ListByOrganizer(ctx context.Context, organizerID uuid.UUID, page, limit int) ([]*domain.Event, int64, error) {
+	args := m.Called(ctx, organizerID, page, limit)
+	if args.Get(0) == nil {
+		return nil, args.Get(1).(int64), args.Error(2)
+	}
+	return args.Get(0).([]*domain.Event), args.Get(1).(int64), args.Error(2)
+}
+
+func (m *MockEventRepository) CanPublish(ctx context.Context, eventID, organizerID uuid.UUID) (*domain.Event, error) {
+	args := m.Called(ctx, eventID, organizerID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*domain.Event), args.Error(1)
+}
+
+func (m *MockEventRepository) CanCancel(ctx context.Context, eventID, organizerID uuid.UUID) (*domain.Event, error) {
+	args := m.Called(ctx, eventID, organizerID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*domain.Event), args.Error(1)
+}
+
+func (m *MockEventRepository) ExpirePastEvents(ctx context.Context, now time.Time) (int64, error) {
+	args := m.Called(ctx, now)
+	return args.Get(0).(int64), args.Error(1)
+}
+
+type MockTicketTypeRepository struct {
+	mock.Mock
+}
+
+func (m *MockTicketTypeRepository) Create(ctx context.Context, t *domain.TicketType) error {
+	args := m.Called(ctx, t)
+	if args.Get(0) != nil {
+		*t = *args.Get(0).(*domain.TicketType)
+	}
+	return args.Error(0)
+}
+
+func (m *MockTicketTypeRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.TicketType, error) {
+	args := m.Called(ctx, id)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*domain.TicketType), args.Error(1)
+}
+
+func (m *MockTicketTypeRepository) ListByEvent(ctx context.Context, eventID uuid.UUID) ([]*domain.TicketType, error) {
+	args := m.Called(ctx, eventID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*domain.TicketType), args.Error(1)
+}
+
+func (m *MockTicketTypeRepository) Update(ctx context.Context, t *domain.TicketType) error {
+	args := m.Called(ctx, t)
+	return args.Error(0)
+}
+
+type MockEventAssignmentRepository struct {
+	mock.Mock
+}
+
+func (m *MockEventAssignmentRepository) Create(ctx context.Context, a *domain.EventAssignment) error {
+	args := m.Called(ctx, a)
+	if args.Get(0) != nil {
+		*a = *args.Get(0).(*domain.EventAssignment)
+	}
+	return args.Error(0)
+}
+
+func (m *MockEventAssignmentRepository) ListByEvent(ctx context.Context, eventID uuid.UUID) ([]*domain.EventAssignment, error) {
+	args := m.Called(ctx, eventID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*domain.EventAssignment), args.Error(1)
+}
+
+func (m *MockEventAssignmentRepository) ListByUser(ctx context.Context, userID uuid.UUID) ([]*domain.EventAssignment, error) {
+	args := m.Called(ctx, userID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*domain.EventAssignment), args.Error(1)
+}
+
+func (m *MockEventAssignmentRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	args := m.Called(ctx, id)
+	return args.Error(0)
+}
+
+func (m *MockEventAssignmentRepository) Exists(ctx context.Context, eventID, userID uuid.UUID, role domain.Role) (bool, error) {
+	args := m.Called(ctx, eventID, userID, role)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockEventAssignmentRepository) IsStaff(ctx context.Context, eventID, userID uuid.UUID) (bool, error) {
+	args := m.Called(ctx, eventID, userID)
+	return args.Bool(0), args.Error(1)
+}

@@ -9,7 +9,7 @@ import type { Role } from "@/lib/auth-api"
 
 type RequireAuthProps = {
   children: ReactNode
-  role?: Role
+  role?: Role | Role[]
 }
 
 export function RequireAuth({ children, role }: RequireAuthProps) {
@@ -34,7 +34,8 @@ export function RequireAuth({ children, role }: RequireAuthProps) {
 
   if (!user) return null
 
-  if (role && user.role !== role) {
+  const roles = role ? (Array.isArray(role) ? role : [role]) : []
+  if (roles.length > 0 && !roles.includes(user.role)) {
     return (
       <div className="container flex min-h-[60vh] flex-col items-center justify-center gap-4 text-center">
         <ShieldAlert className="h-10 w-10 text-destructive" />

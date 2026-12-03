@@ -41,6 +41,16 @@ type TicketRepository interface {
 	ListByUser(ctx context.Context, userID uuid.UUID, page, limit int) ([]*Ticket, int64, error)
 }
 
+// EventAssignmentRepository is the persistence contract for event staff assignments.
+type EventAssignmentRepository interface {
+	Create(ctx context.Context, assignment *EventAssignment) error
+	ListByEvent(ctx context.Context, eventID uuid.UUID) ([]*EventAssignment, error)
+	ListByUser(ctx context.Context, userID uuid.UUID) ([]*EventAssignment, error)
+	Delete(ctx context.Context, id uuid.UUID) error
+	Exists(ctx context.Context, eventID, userID uuid.UUID, role Role) (bool, error)
+	IsStaff(ctx context.Context, eventID, userID uuid.UUID) (bool, error)
+}
+
 // CheckInMethod records how a ticket was presented at the gate.
 type CheckInMethod string
 

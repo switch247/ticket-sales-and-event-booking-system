@@ -1,0 +1,234 @@
+import { apiFetch, apiFetchWithMeta } from "@/lib/api"
+
+export type EventCategory = "concert" | "conference" | "workshop" | "sports" | "other"
+export type EventStatus = "draft" | "published" | "cancelled"
+
+export type Event = {
+  id: string
+  organizer_id: string
+  title: string
+  slug: string
+  description: string
+  category: EventCategory
+  venue: string
+  start_at: string
+  end_at: string
+  timezone: string
+  cover_image_url?: string
+  status: EventStatus
+  published_at?: string
+  cancelled_at?: string
+  created_by: string
+  created_at: string
+  updated_at: string
+}
+
+export type EventListResponse = {
+  items: Event[]
+  total: number
+  page: number
+  limit: number
+}
+
+export type EventFilterRequest = {
+  search?: string
+  category?: EventCategory
+  from?: string
+  to?: string
+  page?: number
+  limit?: number
+}
+
+export type CreateEventRequest = {
+  title: string
+  slug: string
+  description: string
+  category: EventCategory
+  venue: string
+  start_at: string
+  end_at: string
+  timezone?: string
+  cover_image?: string
+}
+
+export type UpdateEventRequest = {
+  title?: string
+  description?: string
+  category?: EventCategory
+  venue?: string
+  start_at?: string
+  end_at?: string
+  timezone?: string
+  cover_image?: string
+}
+
+export type TicketType = {
+  id: string
+  event_id: string
+  name: string
+  description?: string
+  price_minor: number
+  currency: string
+  quantity_total: number
+  quantity_sold: number
+  remaining: number
+  sale_start: string
+  sale_end: string
+  max_per_order: number
+  status: "active" | "inactive"
+  sort_order: number
+  created_at: string
+  updated_at: string
+}
+
+export type TicketTypeListResponse = {
+  items: TicketType[]
+  total: number
+}
+
+export type CreateTicketTypeRequest = {
+  name: string
+  description?: string
+  price_minor: number
+  currency?: string
+  quantity_total: number
+  sale_start: string
+  sale_end: string
+  max_per_order?: number
+  sort_order?: number
+}
+
+export type UpdateTicketTypeRequest = {
+  name?: string
+  description?: string
+  price_minor?: number
+  currency?: string
+  quantity_total?: number
+  sale_start?: string
+  sale_end?: string
+  max_per_order?: number
+  status?: "active" | "inactive"
+  sort_order?: number
+}
+
+export type StaffUser = {
+  id: string
+  name: string
+  email: string
+  role: "pos" | "scanner"
+  status: string
+  organizer_id?: string
+  must_change_password: boolean
+  created_at: string
+}
+
+export type CreateStaffRequest = {
+  name: string
+  email: string
+  password: string
+  role: "pos" | "scanner"
+  organizer_id?: string
+}
+
+export type EventAssignment = {
+  id: string
+  event_id: string
+  user_id: string
+  assignment_role: "pos" | "scanner"
+  assigned_by: string
+  created_at: string
+}
+
+export type AssignStaffRequest = {
+  staff_user_id: string
+}
+
+export const catalogApi = {
+  // Events
+  listPublished(filter: EventFilterRequest) {
+    const params = new URLSearchParams()
+    if (filter.search) params.set("search", filter.search)
+    if (filter.category) params.set("category", filter.category)
+    if (filter.from) params.set("from", filter.from)
+    if (filter.to) params.set("to", filter.to)
+    if (filter.page) params.set("page", String(filter.page))
+    if (filter.limit) params.set("limit", String(filter.limit))
+    return apiFetchWithMeta<Event[]>(`/events?${params.toString()}`)
+  },
+
+  get(id: string) {
+    return apiFetch<Event>(`/events/${id}`)
+  },
+
+  getBySlug(slug: string) {
+    return apiFetch<Event>(`/events/slug/${slug}`)
+  },
+
+  create(input: CreateEventRequest) {
+    return apiFetch<Event>("/events", {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  },
+
+  update(id: string, input: UpdateEventRequest) {
+    return apiFetch<Event>(`/events/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    })
+  },
+
+  publish(id: string) {
+    return apiFetch<Event>(`/events/${id}/publish`, { method: "POST" })
+  },
+
+  cancel(id: string) {
+    return apiFetch<Event>(`/events/${id}/cancel`, { method: "POST" })
+  },
+
+  listByOrganizer() {
+    return apiFetchWithMeta<Event[]>(`/events/my`)
+  },
+
+  // Ticket types
+  listByEvent(eventId: string) {
+    return apiFetch<TicketType[]>(`/events/${eventId}/ticket-types`)
+  },
+
+  createTicketType(eventId: string, input: CreateTicketTypeRequest) {
+    return apiFetch<TicketType>(`/events/${eventId}/ticket-types`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  },
+
+  getTicketType(id: string) {
+    return apiFetch<TicketType>(`/ticket-types/${id}`)
+  },
+
+  updateTicketType(id: string, input: UpdateTicketTypeRequest) {
+    return apiFetch<TicketType>(`/ticket-types/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    })
+  },
+
+  // Staff
+  createStaff(input: CreateStaffRequest) {
+    return apiFetch<StaffUser>("/staff", {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  },
+
+  listEventStaff(eventId: string) {
+    return apiFetch<EventAssignment[]>(`/events/${eventId}/staff`)
+  },
+
+  assignStaffToEvent(eventId: string, input: AssignStaffRequest) {
+    return apiFetch<EventAssignment>(`/events/${eventId}/staff`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  },
+}

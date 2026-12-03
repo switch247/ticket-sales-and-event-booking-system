@@ -85,4 +85,7 @@ type EventRepository interface {
 	Update(ctx context.Context, event *Event) error
 	ListPublished(ctx context.Context, filter EventFilter) ([]*Event, int64, error)
 	ListByOrganizer(ctx context.Context, organizerID uuid.UUID, page, limit int) ([]*Event, int64, error)
+	CanPublish(ctx context.Context, eventID, organizerID uuid.UUID) (*Event, error)
+	CanCancel(ctx context.Context, eventID, organizerID uuid.UUID) (*Event, error)
+	ExpirePastEvents(ctx context.Context, now time.Time) (int64, error)
 }

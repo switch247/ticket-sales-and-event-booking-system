@@ -11,9 +11,12 @@ import (
 
 // Handlers bundles all v1 HTTP controllers.
 type Handlers struct {
-	Auth      *handler.AuthHandler
-	Upload    *handler.UploadHandler
-	Organizer *handler.OrganizerHandler
+	Auth       *handler.AuthHandler
+	Upload     *handler.UploadHandler
+	Organizer  *handler.OrganizerHandler
+	Event      *handler.EventHandler
+	TicketType *handler.TicketTypeHandler
+	Staff      *handler.StaffHandler
 }
 
 // RegisterRoutes mounts all v1 REST API routes on the provided router group using a default limiter.
@@ -71,5 +74,45 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		adminGroup.GET("/organizers", handlers.Organizer.List)
 		adminGroup.POST("/organizers/:id/approve", handlers.Organizer.Approve)
 		adminGroup.POST("/organizers/:id/reject", handlers.Organizer.Reject)
+	}
+
+	if handlers.Event != nil {
+		eventGroup := rg.Group("/events")
+		// Public catalog
+		eventGroup.GET("", handlers.Event.ListPublished)
+		eventGroup.GET("/:id", handlers.Event.Get)
+		eventGroup.GET("/slug/:slug", handlers.Event.GetBySlug)
+
+		// Organizer-owned event management
+		organizerEventGroup := eventGroup.Group("", authMW, middleware.RequireRole(domain.RoleOrganizer))
+		organizerEventGroup.POST("", handlers.Event.Create)
+		organizerEventGroup.GET("/my", handlers.Event.ListByOrganizer)
+		organizerEventGroup.PUT("/:id", handlers.Event.Update)
+		organizerEventGroup.POST("/:id/publish", handlers.Event.Publish)
+		organizerEventGroup.POST("/:id/cancel", handlers.Event.Cancel)
+	}
+
+	if handlers.TicketType != nil {
+		ticketTypeGroup := rg.Group("/events/:event_id/ticket-types")
+		// Public listing of ticket types for an event
+		ticketTypeGroup.GET("", handlers.TicketType.ListByEvent)
+
+		// Organizer-only ticket type management
+		organizerTicketGroup := ticketTypeGroup.Group("", authMW, middleware.RequireRole(domain.RoleOrganizer))
+		organizerTicketGroup.POST("", handlers.TicketType.Create)
+
+		ttGroup := rg.Group("/ticket-types")
+		organizerTTGroup := ttGroup.Group("", authMW, middleware.RequireRole(domain.RoleOrganizer))
+		organizerTTGroup.GET("/:id", handlers.TicketType.Get)
+		organizerTTGroup.PUT("/:id", handlers.TicketType.Update)
+	}
+
+	if handlers.Staff != nil {
+		staffGroup := rg.Group("/staff")
+		staffGroup.POST("", authMW, middleware.RequireRole(domain.RoleAdmin, domain.RoleOrganizer), handlers.Staff.CreateStaffAccount)
+
+		eventStaffGroup := rg.Group("/events/:event_id/staff")
+		eventStaffGroup.GET("", authMW, handlers.Staff.ListEventStaff)
+		eventStaffGroup.POST("", authMW, middleware.RequireRole(domain.RoleAdmin, domain.RoleOrganizer), handlers.Staff.AssignStaffToEvent)
 	}
 }

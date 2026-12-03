@@ -84,6 +84,9 @@ func main() {
 	organizerRepo := postgres.NewOrganizerRepository(dbConn.DB)
 	sessionRepo := postgres.NewSessionRepository(dbConn.DB)
 	prtRepo := postgres.NewPasswordResetTokenRepository(dbConn.DB)
+	eventRepo := postgres.NewEventRepository(dbConn.DB)
+	ticketTypeRepo := postgres.NewTicketTypeRepository(dbConn.DB)
+	eventAssignmentRepo := postgres.NewEventAssignmentRepository(dbConn.DB)
 
 	authUC := application.NewAuthUseCase(
 		userRepo,
@@ -96,6 +99,9 @@ func main() {
 		cfg.JWT.RefreshExpiry,
 	)
 	organizerUC := application.NewOrganizerUseCase(organizerRepo)
+	eventUC := application.NewEventUseCase(eventRepo)
+	ticketTypeUC := application.NewTicketTypeUseCase(ticketTypeRepo, eventRepo)
+	staffUC := application.NewStaffUseCase(userRepo, organizerRepo, eventRepo, eventAssignmentRepo)
 
 	var uploadHandler *handler.UploadHandler
 	storageService, storageErr := storage.NewMinIOStorage(cfg.Storage)
@@ -107,9 +113,12 @@ func main() {
 	}
 
 	v1Handlers := v1.Handlers{
-		Auth:      handler.NewAuthHandler(authUC, cfg.JWT.CookieDomain, cfg.JWT.CookieSecure, cfg.JWT.RefreshExpiry),
-		Upload:    uploadHandler,
-		Organizer: handler.NewOrganizerHandler(organizerUC),
+		Auth:       handler.NewAuthHandler(authUC, cfg.JWT.CookieDomain, cfg.JWT.CookieSecure, cfg.JWT.RefreshExpiry),
+		Upload:     uploadHandler,
+		Organizer:  handler.NewOrganizerHandler(organizerUC),
+		Event:      handler.NewEventHandler(eventUC),
+		TicketType: handler.NewTicketTypeHandler(ticketTypeUC),
+		Staff:      handler.NewStaffHandler(staffUC),
 	}
 
 	tieredLimiters := ratelimit.NewTieredLimiters()

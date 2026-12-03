@@ -1,0 +1,98 @@
+package dto
+
+import (
+	"time"
+
+	"github.com/brothers-it/ticket-platform/api/internal/domain"
+	"github.com/google/uuid"
+)
+
+// EventResponse represents an event returned by the API.
+type EventResponse struct {
+	ID            uuid.UUID            `json:"id"`
+	OrganizerID   uuid.UUID            `json:"organizer_id"`
+	Title         string               `json:"title"`
+	Slug          string               `json:"slug"`
+	Description   string               `json:"description"`
+	Category      domain.EventCategory `json:"category"`
+	Venue         string               `json:"venue"`
+	StartAt       time.Time            `json:"start_at"`
+	EndAt         time.Time            `json:"end_at"`
+	Timezone      string               `json:"timezone"`
+	CoverImageURL *string              `json:"cover_image_url,omitempty"`
+	Status        domain.EventStatus   `json:"status"`
+	PublishedAt   *time.Time           `json:"published_at,omitempty"`
+	CancelledAt   *time.Time           `json:"cancelled_at,omitempty"`
+	CreatedBy     uuid.UUID            `json:"created_by"`
+	CreatedAt     time.Time            `json:"created_at"`
+	UpdatedAt     time.Time            `json:"updated_at"`
+}
+
+// ToEventResponse maps a domain event to its API representation.
+func ToEventResponse(e *domain.Event) EventResponse {
+	if e == nil {
+		return EventResponse{}
+	}
+	return EventResponse{
+		ID:            e.ID,
+		OrganizerID:   e.OrganizerID,
+		Title:         e.Title,
+		Slug:          e.Slug,
+		Description:   e.Description,
+		Category:      e.Category,
+		Venue:         e.Venue,
+		StartAt:       e.StartAt,
+		EndAt:         e.EndAt,
+		Timezone:      e.Timezone,
+		CoverImageURL: e.CoverImageURL,
+		Status:        e.Status,
+		PublishedAt:   e.PublishedAt,
+		CancelledAt:   e.CancelledAt,
+		CreatedBy:     e.CreatedBy,
+		CreatedAt:     e.CreatedAt,
+		UpdatedAt:     e.UpdatedAt,
+	}
+}
+
+// CreateEventRequest is the payload for creating an event.
+type CreateEventRequest struct {
+	Title       string  `json:"title" binding:"required,min=2,max=200"`
+	Slug        string  `json:"slug" binding:"required,min=2,max=220"`
+	Description string  `json:"description" binding:"required"`
+	Category    string  `json:"category" binding:"required,oneof=concert conference workshop sports other"`
+	Venue       string  `json:"venue" binding:"required,min=2,max=255"`
+	StartAt     string  `json:"start_at" binding:"required"`
+	EndAt       string  `json:"end_at" binding:"required"`
+	Timezone    string  `json:"timezone" binding:"omitempty,max=64"`
+	CoverImage  *string `json:"cover_image" binding:"omitempty,url"`
+}
+
+// UpdateEventRequest is the payload for updating an event.
+type UpdateEventRequest struct {
+	Title       *string `json:"title" binding:"omitempty,min=2,max=200"`
+	Description *string `json:"description" binding:"omitempty"`
+	Category    *string `json:"category" binding:"omitempty,oneof=concert conference workshop sports other"`
+	Venue       *string `json:"venue" binding:"omitempty,min=2,max=255"`
+	StartAt     *string `json:"start_at" binding:"omitempty"`
+	EndAt       *string `json:"end_at" binding:"omitempty"`
+	Timezone    *string `json:"timezone" binding:"omitempty,max=64"`
+	CoverImage  *string `json:"cover_image" binding:"omitempty,url"`
+}
+
+// EventListResponse wraps paginated event results.
+type EventListResponse struct {
+	Items []EventResponse `json:"items"`
+	Total int64           `json:"total"`
+	Page  int             `json:"page"`
+	Limit int             `json:"limit"`
+}
+
+// EventFilterRequest represents public catalog query parameters.
+type EventFilterRequest struct {
+	Search   string `form:"search"`
+	Category string `form:"category"`
+	From     string `form:"from"`
+	To       string `form:"to"`
+	Page     int    `form:"page"`
+	Limit    int    `form:"limit"`
+}
