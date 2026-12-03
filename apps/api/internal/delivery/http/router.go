@@ -1,0 +1,85 @@
+package http
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/middleware"
+	v1 "github.com/brothers-it/ticket-platform/api/internal/delivery/http/v1"
+	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/db"
+	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/jwt"
+	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/ratelimit"
+	"github.com/gin-gonic/gin"
+)
+
+// RouterConfig defines dependencies and environment settings for the HTTP router.
+type RouterConfig struct {
+	Env              string
+	Database         *db.PostgresDB
+	JWTManager       jwt.Manager
+	RateLimiter      ratelimit.Limiter
+	TieredLimiters   *ratelimit.TieredLimiters
+	V1Handlers       v1.Handlers
+	AllowedOrigins   []string
+	SwaggerAvailable bool
+}
+
+// NewRouter constructs and configures the Gin engine with standard middleware and route groups.
+func NewRouter(cfg RouterConfig) *gin.Engine {
+	if cfg.Env == "production" {
+		gin.SetMode(gin.ReleaseMode)
+	} else {
+		gin.SetMode(gin.DebugMode)
+	}
+
+	r := gin.New()
+	r.Use(gin.Recovery())
+	r.Use(middleware.RequestLogger())
+	r.Use(middleware.CORS(cfg.AllowedOrigins))
+	r.Use(middleware.SecurityHeaders())
+
+	// Liveness: the process is up. Readiness: the process can serve traffic.
+	r.GET("/healthz", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	})
+	r.GET("/readyz", func(c *gin.Context) {
+		if cfg.Database == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "not_ready", "database": "unconfigured"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+		defer cancel()
+		if err := cfg.Database.Ping(ctx); err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "not_ready", "database": "unreachable"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "ready", "database": "connected"})
+	})
+
+	// Backwards-compatible aggregate health endpoint retained from the starter.
+	r.GET("/health", func(c *gin.Context) {
+		status := gin.H{
+			"status":    "available",
+			"timestamp": time.Now().UTC().Format(time.RFC3339),
+			"env":       cfg.Env,
+		}
+		if cfg.Database != nil {
+			ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+			defer cancel()
+			if err := cfg.Database.Ping(ctx); err != nil {
+				status["database"] = "unreachable"
+			} else {
+				status["database"] = "connected"
+			}
+		} else {
+			status["database"] = "disconnected"
+		}
+		c.JSON(http.StatusOK, status)
+	})
+
+	apiV1Group := r.Group("/api/v1")
+	v1.RegisterRoutesTiered(apiV1Group, cfg.V1Handlers, cfg.JWTManager, cfg.RateLimiter, cfg.TieredLimiters)
+
+	return r
+}

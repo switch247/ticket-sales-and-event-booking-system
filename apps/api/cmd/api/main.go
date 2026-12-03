@@ -1,0 +1,159 @@
+// Package main is the entrypoint for the TicketFlow REST API.
+//
+//	@title            TicketFlow API
+//	@version          1.0
+//	@description      Ticket sales and event booking platform API.
+//	@termsOfService   http://swagger.io/terms/
+//	@contact.name     Brothers IT PLC
+//	@contact.email    engineering@ticketflow.local
+//	@license.name     MIT
+//	@license.url      https://opensource.org/licenses/MIT
+//	@host             localhost:8080
+//	@BasePath         /api/v1
+//	@schemes          http https
+//	@securityDefinitions.apikey BearerAuth
+//	@in               header
+//	@name             Authorization
+//	@description      Type "Bearer" followed by a space and your JWT access token.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/brothers-it/ticket-platform/api/internal/application"
+	httpDelivery "github.com/brothers-it/ticket-platform/api/internal/delivery/http"
+	v1 "github.com/brothers-it/ticket-platform/api/internal/delivery/http/v1"
+	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/v1/handler"
+	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/db"
+	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/jwt"
+	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres"
+	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/ratelimit"
+	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/storage"
+	"github.com/brothers-it/ticket-platform/api/internal/worker"
+	"github.com/brothers-it/ticket-platform/api/migrations"
+	"github.com/brothers-it/ticket-platform/api/pkg/config"
+	"github.com/brothers-it/ticket-platform/api/pkg/logger"
+)
+
+func main() {
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Printf("Fatal: failed to load configuration: %v\n", err)
+		os.Exit(1)
+	}
+
+	log := logger.Init(getLogLevel(cfg.App.Env), cfg.App.Env)
+	log.Info().
+		Str("app", cfg.App.Name).
+		Str("env", cfg.App.Env).
+		Int("port", cfg.App.Port).
+		Msg("starting TicketFlow API")
+
+	dbConn, err := db.ConnectPostgres(cfg.Database, cfg.App.Env)
+	if err != nil {
+		log.Fatal().Err(err).Msg("failed to establish database connection")
+	}
+	defer func() {
+		if err := dbConn.Close(); err != nil {
+			log.Error().Err(err).Msg("error closing database pool")
+		}
+	}()
+	log.Info().Msg("connected to PostgreSQL successfully")
+
+	if err := db.RunMigrationsWithFS(migrations.FS, cfg.Database.URL()); err != nil {
+		log.Fatal().Err(err).Msg("failed to apply database migrations")
+	}
+	log.Info().Msg("database migrations applied successfully")
+
+	jwtManager, err := jwt.NewManager(cfg.JWT.Secret, cfg.App.Name)
+	if err != nil {
+		log.Fatal().Err(err).Msg("failed to initialize jwt manager")
+	}
+
+	emailDispatcher := worker.NewNoopEmailDispatcher()
+	defer emailDispatcher.Close()
+
+	userRepo := postgres.NewUserRepository(dbConn.DB)
+	sessionRepo := postgres.NewSessionRepository(dbConn.DB)
+	prtRepo := postgres.NewPasswordResetTokenRepository(dbConn.DB)
+
+	authUC := application.NewAuthUseCase(
+		userRepo,
+		sessionRepo,
+		prtRepo,
+		jwtManager,
+		emailDispatcher,
+		cfg.JWT.AccessExpiry,
+		cfg.JWT.RefreshExpiry,
+	)
+
+	var uploadHandler *handler.UploadHandler
+	storageService, storageErr := storage.NewMinIOStorage(cfg.Storage)
+	if storageErr != nil {
+		log.Warn().Err(storageErr).Msg("object storage unavailable; event image URLs can still be used")
+	} else {
+		uploadUC := application.NewUploadUseCase(storageService, cfg.Storage)
+		uploadHandler = handler.NewUploadHandler(uploadUC)
+	}
+
+	v1Handlers := v1.Handlers{
+		Auth:   handler.NewAuthHandler(authUC, cfg.JWT.CookieDomain, cfg.JWT.CookieSecure, cfg.JWT.RefreshExpiry),
+		Upload: uploadHandler,
+	}
+
+	tieredLimiters := ratelimit.NewTieredLimiters()
+	defer tieredLimiters.Close()
+
+	router := httpDelivery.NewRouter(httpDelivery.RouterConfig{
+		Env:              cfg.App.Env,
+		Database:         dbConn,
+		JWTManager:       jwtManager,
+		TieredLimiters:   tieredLimiters,
+		V1Handlers:       v1Handlers,
+		AllowedOrigins:   cfg.App.AllowedOrigins,
+		SwaggerAvailable: false,
+	})
+
+	srv := &http.Server{
+		Addr:              fmt.Sprintf(":%d", cfg.App.Port),
+		Handler:           router,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	go func() {
+		log.Info().Str("addr", srv.Addr).Msg("listening for incoming connections")
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal().Err(err).Msg("http server error")
+		}
+	}()
+
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
+
+	log.Info().Msg("shutting down server...")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := srv.Shutdown(ctx); err != nil {
+		log.Error().Err(err).Msg("server forced to shutdown")
+	}
+	log.Info().Msg("server exited cleanly")
+}
+
+func getLogLevel(env string) string {
+	if env == "development" {
+		return "debug"
+	}
+	return "info"
+}

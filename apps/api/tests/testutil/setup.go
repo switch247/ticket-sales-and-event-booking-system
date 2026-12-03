@@ -1,0 +1,82 @@
+package testutil
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/db"
+	"github.com/brothers-it/ticket-platform/api/migrations"
+	"github.com/brothers-it/ticket-platform/api/pkg/config"
+	"gorm.io/gorm"
+)
+
+// SetupTestDB initializes the test database connection and runs pending migrations.
+func SetupTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
+
+	dbHost := getEnv("DB_HOST", "localhost")
+	dbPort := 5432
+	dbUser := getEnv("DB_USER", "postgres")
+	dbPassword := getEnv("DB_PASSWORD", "postgres")
+	dbName := getEnv("DB_TEST_NAME", "ticketflow_test_db")
+	sslMode := getEnv("DB_SSL_MODE", "disable")
+
+	dbCfg := config.DatabaseConfig{
+		Host:            dbHost,
+		Port:            dbPort,
+		User:            dbUser,
+		Password:        dbPassword,
+		Name:            dbName,
+		SSLMode:         sslMode,
+		MaxOpenConns:    5,
+		MaxIdleConns:    5,
+		ConnMaxLifetime: 5 * time.Minute,
+	}
+
+	pgDB, err := db.ConnectPostgres(dbCfg, "test")
+	if err != nil {
+		t.Fatalf("failed to connect to test database: %v", err)
+	}
+
+	dbURL := fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=%s", dbUser, dbPassword, dbHost, dbPort, dbName, sslMode)
+	if err := db.RunMigrationsWithFS(migrations.FS, dbURL); err != nil {
+		t.Fatalf("failed to run migrations on test db: %v", err)
+	}
+
+	t.Cleanup(func() {
+		_ = pgDB.Close()
+	})
+
+	return pgDB.DB
+}
+
+// CleanTables truncates tables between tests to guarantee isolated test execution.
+func CleanTables(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	tables := []string{
+		"view_history",
+		"reviews",
+		"events",
+		"password_reset_tokens",
+		"sessions",
+		"users",
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	for _, tbl := range tables {
+		if err := db.WithContext(ctx).Exec(fmt.Sprintf("TRUNCATE TABLE %s RESTART IDENTITY CASCADE", tbl)).Error; err != nil {
+			t.Logf("warning: failed to truncate %s: %v", tbl, err)
+		}
+	}
+}
+
+func getEnv(key, fallback string) string {
+	if val := os.Getenv(key); val != "" {
+		return val
+	}
+	return fallback
+}

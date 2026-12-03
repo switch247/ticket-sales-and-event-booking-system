@@ -1,0 +1,35 @@
+# ---------------------------------------------------------------------------
+# gitleaks configuration - repository secret scanning
+# Run locally: gitleaks detect --config .gitleaks.toml --no-git
+# ---------------------------------------------------------------------------
+title = "TicketFlow secret scanning"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known-safe local placeholders and generated fixtures"
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''(^|/)\.agents/''',
+  '''(^|/)\.vscode/''',
+  '''(^|/)node_modules/''',
+  '''(^|/)dist/''',
+  '''(^|/)coverage\.out$''',
+  '''(^|/)docs/openapi\.yaml$''',
+]
+regexes = [
+  '''local-development-secret-change-me-at-least-32-chars''',
+  '''change-me-local-only''',
+  '''super-secret-jwt-key-change-in-production-at-least-32-chars''',
+  '''minioadmin''',
+  '''Password123!''',
+  '''Admin123!ChangeMe''',
+]
+
+[[rules]]
+id = "ticketflow-env-secret"
+description = "Assignment of a non-placeholder secret in an environment file"
+regex = '''(?i)(JWT_SECRET|DB_PASSWORD|MINIO_SECRET_KEY|SMTP_PASSWORD|ADMIN_PASSWORD)\s*=\s*(?!.*(change|local|example|placeholder|password|admin|minio)).{8,}'''
+path = '''(^|/)\.env$'''
+tags = ["secret", "environment"]

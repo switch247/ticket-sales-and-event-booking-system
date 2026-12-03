@@ -1,0 +1,71 @@
+stages:
+  - validate
+  - test
+  - security
+
+variables:
+  GO_VERSION: "1.26"
+  NODE_VERSION: "22"
+  GOCACHE: "$CI_PROJECT_DIR/.cache/go-build"
+  GOPATH: "$CI_PROJECT_DIR/.cache/go"
+
+default:
+  cache:
+    key: "$CI_COMMIT_REF_SLUG"
+    paths:
+      - .cache/go
+      - .cache/go-build
+
+api:validate:
+  stage: validate
+  image: golang:${GO_VERSION}-alpine
+  before_script:
+    - apk add --no-cache git make
+    - mkdir -p .cache/go .cache/go-build
+  script:
+    - cd apps/api
+    - test -z "$(gofmt -l ./cmd ./internal ./pkg ./tests ./migrations)"
+    - go build ./...
+    - go vet ./...
+
+api:test:
+  stage: test
+  image: golang:${GO_VERSION}-alpine
+  before_script:
+    - apk add --no-cache git make
+    - mkdir -p .cache/go .cache/go-build
+  script:
+    - cd apps/api
+    - go test -race -coverprofile=coverage.out ./...
+    - go tool cover -func=coverage.out
+  coverage: '/total:\s+\(statements\)\s+(\d+\.\d+)%/'
+  artifacts:
+    when: always
+    paths:
+      - apps/api/coverage.out
+    expire_in: 7 days
+
+web:build:
+  stage: validate
+  image: node:${NODE_VERSION}-alpine
+  cache:
+    key: "npm-$CI_COMMIT_REF_SLUG"
+    paths:
+      - apps/web/node_modules/
+  script:
+    - cd apps/web
+    - npm ci
+    - npm run lint
+    - npm run build
+  artifacts:
+    paths:
+      - apps/web/dist/
+    expire_in: 7 days
+
+secret-scan:
+  stage: security
+  image:
+    name: zricethezav/gitleaks:latest
+    entrypoint: [""]
+  script:
+    - gitleaks detect --source . --config .gitleaks.toml --redact --verbose

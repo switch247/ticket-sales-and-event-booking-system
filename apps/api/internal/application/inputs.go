@@ -1,0 +1,52 @@
+package application
+
+import (
+	"github.com/brothers-it/ticket-platform/api/internal/domain"
+	"github.com/google/uuid"
+)
+
+// SignupInput encapsulates the required parameters for registering a new user.
+type SignupInput struct {
+	Name      string
+	Email     string
+	Password  string
+	Role      domain.Role
+	UserAgent string
+	IPAddress string
+}
+
+// LoginInput contains credentials for user authentication.
+type LoginInput struct {
+	Email     string
+	Password  string
+	UserAgent string
+	IPAddress string
+}
+
+// AuthResult holds authentication output including domain user and issued tokens.
+type AuthResult struct {
+	User            *domain.User
+	AccessToken     string
+	AccessExpiresIn int // in seconds
+	RefreshToken    string
+	SessionID       uuid.UUID
+}
+
+// ResetPasswordInput contains recovery parameters for resetting credentials.
+type ResetPasswordInput struct {
+	Token       string
+	NewPassword string
+}
+
+// ChangePasswordInput contains parameters for updating an active user's credentials.
+type ChangePasswordInput struct {
+	UserID          uuid.UUID
+	CurrentPassword string
+	NewPassword     string
+}
+
+// UpdateMeInput holds editable profile fields.
+type UpdateMeInput struct {
+	Name  string
+	Phone *string
+}

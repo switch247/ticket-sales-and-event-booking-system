@@ -1,0 +1,83 @@
+package dto
+
+import (
+	"time"
+
+	"github.com/brothers-it/ticket-platform/api/internal/domain"
+	"github.com/google/uuid"
+)
+
+// SignupRequest represents public user registration payload.
+type SignupRequest struct {
+	Name     string `json:"name" binding:"required,min=2,max=150"`
+	Email    string `json:"email" binding:"required,email,max=255"`
+	Password string `json:"password" binding:"required,min=8,max=128"`
+	Role     string `json:"role" binding:"omitempty,oneof=attendee organizer"`
+}
+
+// LoginRequest represents credentials for authentication.
+type LoginRequest struct {
+	Email    string `json:"email" binding:"required,email"`
+	Password string `json:"password" binding:"required"`
+}
+
+// ForgotPasswordRequest contains email for password reset dispatch.
+type ForgotPasswordRequest struct {
+	Email string `json:"email" binding:"required,email"`
+}
+
+// ResetPasswordRequest contains reset token and new credentials.
+type ResetPasswordRequest struct {
+	Token       string `json:"token" binding:"required"`
+	NewPassword string `json:"new_password" binding:"required,min=8,max=128"`
+}
+
+// ChangePasswordRequest represents password update payload for authenticated users.
+type ChangePasswordRequest struct {
+	CurrentPassword string `json:"current_password" binding:"required"`
+	NewPassword     string `json:"new_password" binding:"required,min=8,max=128"`
+}
+
+// UpdateProfileRequest holds user profile update attributes.
+type UpdateProfileRequest struct {
+	Name  string  `json:"name" binding:"required,min=2,max=150"`
+	Phone *string `json:"phone" binding:"omitempty,max=30"`
+}
+
+// UserResponse represents safe user details exposed to clients.
+type UserResponse struct {
+	ID                 uuid.UUID         `json:"id"`
+	Name               string            `json:"name"`
+	Email              string            `json:"email"`
+	Phone              *string           `json:"phone,omitempty"`
+	Role               domain.Role       `json:"role"`
+	Status             domain.UserStatus `json:"status"`
+	OrganizerID        *uuid.UUID        `json:"organizer_id,omitempty"`
+	MustChangePassword bool              `json:"must_change_password"`
+	CreatedAt          time.Time         `json:"created_at"`
+}
+
+// AuthResponse returns session access tokens and user profile.
+type AuthResponse struct {
+	User        UserResponse `json:"user"`
+	AccessToken string       `json:"access_token"`
+	ExpiresIn   int          `json:"expires_in"` // in seconds
+}
+
+// ToUserResponse maps domain.User entity to safe UserResponse DTO.
+func ToUserResponse(u *domain.User) UserResponse {
+	if u == nil {
+		return UserResponse{}
+	}
+	return UserResponse{
+		ID:                 u.ID,
+		Name:               u.Name,
+		Email:              u.Email,
+		Phone:              u.Phone,
+		Role:               u.Role,
+		Status:             u.Status,
+		OrganizerID:        u.OrganizerID,
+		MustChangePassword: u.MustChangePassword,
+		CreatedAt:          u.CreatedAt,
+	}
+}

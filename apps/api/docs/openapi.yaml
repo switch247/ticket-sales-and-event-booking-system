@@ -1,0 +1,291 @@
+openapi: 3.1.0
+info:
+  title: TicketFlow API
+  version: 1.0.0
+  description: |
+    Ticket sales and event booking platform API.
+
+    This document is the maintained contract. Swagger annotations in the Go
+    handlers can be regenerated later, but this file is the hand-curated source
+    of truth for the endpoints implemented so far.
+  contact:
+    name: Brothers IT PLC
+    email: engineering@ticketflow.local
+servers:
+  - url: http://localhost:8080
+    description: Local API
+  - url: /api/v1
+    description: Same-origin API behind the web reverse proxy (paths below include /api/v1)
+security:
+  - BearerAuth: []
+tags:
+  - name: System
+  - name: Auth
+  - name: Uploads
+paths:
+  /healthz:
+    get:
+      tags: [System]
+      summary: Liveness probe
+      security: []
+      responses:
+        "200":
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+  /readyz:
+    get:
+      tags: [System]
+      summary: Readiness probe
+      security: []
+      responses:
+        "200":
+          description: API and database are ready
+        "503":
+          description: Database unavailable or unconfigured
+  /api/v1/auth/signup:
+    post:
+      tags: [Auth]
+      summary: Register an attendee or organizer
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignupRequest"
+      responses:
+        "201":
+          description: Account created and session issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Authenticate with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Access token issued; refresh cookie set
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate the refresh token and issue a new access token
+      security: []
+      responses:
+        "200":
+          description: New access token issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the current refresh session
+      security: []
+      responses:
+        "204":
+          description: Session revoked
+  /api/v1/auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request a password reset email
+      security: []
+      responses:
+        "202":
+          description: Request accepted
+  /api/v1/auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Reset a password using an emailed token
+      security: []
+      responses:
+        "204":
+          description: Password updated
+        "400":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      summary: Return the authenticated user's profile
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Error"
+    put:
+      tags: [Auth]
+      summary: Update name and phone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 150 }
+                phone: { type: string, maxLength: 30, nullable: true }
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+    delete:
+      tags: [Auth]
+      summary: Anonymize and soft-delete the authenticated account
+      responses:
+        "204":
+          description: Account deleted
+  /api/v1/auth/password:
+    put:
+      tags: [Auth]
+      summary: Change the authenticated user's password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string }
+                new_password: { type: string, minLength: 8, maxLength: 128 }
+      responses:
+        "204":
+          description: Password updated
+        "400":
+          $ref: "#/components/responses/Error"
+  /api/v1/uploads:
+    post:
+      tags: [Uploads]
+      summary: Upload an event image or avatar
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                category:
+                  type: string
+                  enum: [events, avatars, general]
+                  default: events
+      responses:
+        "201":
+          description: Uploaded object metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url: { type: string, format: uri }
+                  key: { type: string }
+                  bucket: { type: string }
+                  content_type: { type: string }
+                  size: { type: integer, format: int64 }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Error:
+      description: Standard error envelope
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+  schemas:
+    SignupRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 150 }
+        email: { type: string, format: email, maxLength: 255 }
+        password: { type: string, minLength: 8, maxLength: 128 }
+        role:
+          type: string
+          enum: [attendee, organizer]
+          default: attendee
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
+        phone: { type: string, nullable: true }
+        role:
+          type: string
+          enum: [admin, organizer, attendee, pos, scanner]
+        status:
+          type: string
+          enum: [active, suspended, pending]
+        organizer_id: { type: string, format: uuid, nullable: true }
+        must_change_password: { type: boolean }
+        created_at: { type: string, format: date-time }
+    AuthResponse:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        access_token: { type: string }
+        expires_in: { type: integer, description: Seconds until access token expiry }
+    ErrorEnvelope:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details:
+              type: object
+              additionalProperties: { type: string }

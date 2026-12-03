@@ -1,0 +1,88 @@
+package domain
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// EventCategory is the public classification of an event.
+type EventCategory string
+
+const (
+	CategoryConcert    EventCategory = "concert"
+	CategoryConference EventCategory = "conference"
+	CategoryWorkshop   EventCategory = "workshop"
+	CategorySports     EventCategory = "sports"
+	CategoryOther      EventCategory = "other"
+)
+
+func (c EventCategory) IsValid() bool {
+	switch c {
+	case CategoryConcert, CategoryConference, CategoryWorkshop, CategorySports, CategoryOther:
+		return true
+	default:
+		return false
+	}
+}
+
+// EventStatus controls whether an event is visible and sellable.
+type EventStatus string
+
+const (
+	EventDraft     EventStatus = "draft"
+	EventPublished EventStatus = "published"
+	EventCancelled EventStatus = "cancelled"
+)
+
+// Event is an organizer-owned event with one or more ticket types.
+type Event struct {
+	ID            uuid.UUID
+	OrganizerID   uuid.UUID
+	Title         string
+	Slug          string
+	Description   string
+	Category      EventCategory
+	Venue         string
+	StartAt       time.Time
+	EndAt         time.Time
+	Timezone      string
+	CoverImageURL *string
+	Status        EventStatus
+	PublishedAt   *time.Time
+	CancelledAt   *time.Time
+	CreatedBy     uuid.UUID
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+// CanEdit reports whether event content may still be changed.
+func (e *Event) CanEdit() bool {
+	return e.Status != EventCancelled
+}
+
+// IsSellable reports whether tickets may be sold for the event.
+func (e *Event) IsSellable(now time.Time) bool {
+	return e.Status == EventPublished && now.Before(e.EndAt)
+}
+
+// EventFilter is the public catalog query.
+type EventFilter struct {
+	Search   string
+	Category EventCategory
+	From     *time.Time
+	To       *time.Time
+	Page     int
+	Limit    int
+}
+
+// EventRepository is the persistence contract for events.
+type EventRepository interface {
+	Create(ctx context.Context, event *Event) error
+	FindByID(ctx context.Context, id uuid.UUID) (*Event, error)
+	FindBySlug(ctx context.Context, slug string) (*Event, error)
+	Update(ctx context.Context, event *Event) error
+	ListPublished(ctx context.Context, filter EventFilter) ([]*Event, int64, error)
+	ListByOrganizer(ctx context.Context, organizerID uuid.UUID, page, limit int) ([]*Event, int64, error)
+}

@@ -1,0 +1,24 @@
+#!/bin/sh
+set -e
+
+echo "Running pre-commit validation..."
+
+# Format check
+UNFORMATTED=$(gofmt -l ./cmd ./internal ./pkg ./tests ./migrations)
+if [ -n "$UNFORMATTED" ]; then
+    echo "Unformatted Go files detected:"
+    echo "$UNFORMATTED"
+    echo "Run 'gofmt -w ./cmd ./internal ./pkg ./tests ./migrations' to fix."
+    exit 1
+fi
+
+# Vet
+go vet ./...
+
+# Secret scan when gitleaks is available
+if command -v gitleaks >/dev/null 2>&1; then
+    echo "Running gitleaks..."
+    gitleaks detect --source . --config .gitleaks.toml --redact
+fi
+
+echo "All pre-commit checks passed."
