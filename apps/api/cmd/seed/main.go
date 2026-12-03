@@ -228,10 +228,31 @@ func ensureUser(ctx context.Context, db *gorm.DB, passwordHash, name, email stri
 	return user, nil
 }
 
+// lookupUUID runs a single-column UUID query and parses the result manually.
+// Scanning directly into uuid.UUID fails with pgx because the driver returns a
+// string, so we cast to text and parse it ourselves.
+func lookupUUID(ctx context.Context, db *gorm.DB, query string, args ...any) (uuid.UUID, bool, error) {
+	var raw string
+	err := db.WithContext(ctx).Raw(query, args...).Scan(&raw).Error
+	if err != nil {
+		return uuid.Nil, false, err
+	}
+	if strings.TrimSpace(raw) == "" {
+		return uuid.Nil, false, nil
+	}
+	parsed, err := uuid.Parse(raw)
+	if err != nil {
+		return uuid.Nil, false, fmt.Errorf("parse uuid %q: %w", raw, err)
+	}
+	return parsed, true, nil
+}
+
 func ensureOrganizerProfile(ctx context.Context, db *gorm.DB, userID uuid.UUID, businessName string) (uuid.UUID, error) {
-	var id uuid.UUID
-	err := db.WithContext(ctx).Raw(`SELECT id FROM organizer_profiles WHERE user_id = ?`, userID).Scan(&id).Error
-	if err == nil && id != uuid.Nil {
+	id, found, err := lookupUUID(ctx, db, `SELECT id::text FROM organizer_profiles WHERE user_id = ?`, userID)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if found {
 		return id, nil
 	}
 
@@ -244,24 +265,32 @@ func ensureOrganizerProfile(ctx context.Context, db *gorm.DB, userID uuid.UUID, 
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if err := db.WithContext(ctx).Raw(`SELECT id FROM organizer_profiles WHERE user_id = ?`, userID).Scan(&id).Error; err != nil {
+	id, found, err = lookupUUID(ctx, db, `SELECT id::text FROM organizer_profiles WHERE user_id = ?`, userID)
+	if err != nil {
 		return uuid.Nil, err
+	}
+	if !found {
+		return uuid.Nil, fmt.Errorf("organizer profile for user %s not found after insert", userID)
 	}
 	return id, nil
 }
 
 func ensureEvent(ctx context.Context, db *gorm.DB, organizerID, createdBy uuid.UUID, seed eventSeed) (uuid.UUID, error) {
-	var id uuid.UUID
-	if err := db.WithContext(ctx).Raw(`SELECT id FROM events WHERE slug = ?`, seed.Slug).Scan(&id).Error; err == nil && id != uuid.Nil {
+	id, found, err := lookupUUID(ctx, db, `SELECT id::text FROM events WHERE slug = ?`, seed.Slug)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if found {
 		return id, nil
 	}
 
 	id = uuid.New()
+	var rawID string
 	var publishedAt any
 	if seed.Status == domain.EventPublished {
 		publishedAt = time.Now().UTC()
 	}
-	err := db.WithContext(ctx).Exec(`
+	err = db.WithContext(ctx).Exec(`
 		INSERT INTO events (id, organizer_id, title, slug, description, category, venue, start_at, end_at, status, published_at, created_by)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (slug) DO NOTHING
@@ -269,17 +298,27 @@ func ensureEvent(ctx context.Context, db *gorm.DB, organizerID, createdBy uuid.U
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if err := db.WithContext(ctx).Raw(`SELECT id FROM events WHERE slug = ?`, seed.Slug).Scan(&id).Error; err != nil {
+	if err := db.WithContext(ctx).Raw(`SELECT id::text FROM events WHERE slug = ?`, seed.Slug).Scan(&rawID).Error; err != nil {
 		return uuid.Nil, err
+	}
+	if rawID == "" {
+		return uuid.Nil, fmt.Errorf("event %q not found after insert", seed.Slug)
+	}
+	id, err = uuid.Parse(rawID)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("parse event id %q: %w", rawID, err)
 	}
 	return id, nil
 }
 
 func ensureTicketType(ctx context.Context, db *gorm.DB, seed ticketTypeSeed, now time.Time) error {
-	var id uuid.UUID
-	if err := db.WithContext(ctx).Raw(`
-		SELECT id FROM ticket_types WHERE event_id = ? AND name = ?
-	`, seed.EventID, seed.Name).Scan(&id).Error; err == nil && id != uuid.Nil {
+	_, found, err := lookupUUID(ctx, db, `
+		SELECT id::text FROM ticket_types WHERE event_id = ? AND name = ?
+	`, seed.EventID, seed.Name)
+	if err != nil {
+		return err
+	}
+	if found {
 		return nil
 	}
 
