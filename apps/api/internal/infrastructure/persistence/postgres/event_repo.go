@@ -85,6 +85,17 @@ func (r *eventRepo) Update(ctx context.Context, e *domain.Event) error {
 	return nil
 }
 
+func (r *eventRepo) Delete(ctx context.Context, id uuid.UUID) error {
+	res := r.db.WithContext(ctx).Where("id = ?", id).Delete(&model.EventModel{})
+	if res.Error != nil {
+		return fmt.Errorf("failed to delete event: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return domain.NewNotFound("event", id)
+	}
+	return nil
+}
+
 func (r *eventRepo) ListPublished(ctx context.Context, filter domain.EventFilter) ([]*domain.Event, int64, error) {
 	if filter.Page < 1 {
 		filter.Page = 1
@@ -194,7 +205,7 @@ func (r *eventRepo) ListByOrganizer(ctx context.Context, organizerID uuid.UUID, 
 	}
 
 	var rows []model.EventModel
-	if err := query.Order("created_at DESC").
+	if err := query.Order("start_at DESC, created_at DESC").
 		Offset((filter.Page - 1) * filter.Limit).
 		Limit(filter.Limit).
 		Find(&rows).Error; err != nil {
@@ -238,6 +249,9 @@ func (r *eventRepo) CanCancel(ctx context.Context, eventID, organizerID uuid.UUI
 	if event.Status == domain.EventDraft {
 		return nil, domain.NewConflict("event", "draft events cannot be cancelled")
 	}
+	if !event.EndAt.After(time.Now().UTC()) {
+		return nil, domain.NewConflict("event", "cannot cancel an event after its end date has passed")
+	}
 	return event, nil
 }
 
@@ -251,4 +265,46 @@ func (r *eventRepo) ExpirePastEvents(ctx context.Context, now time.Time) (int64,
 		return 0, fmt.Errorf("failed to expire past events: %w", res.Error)
 	}
 	return res.RowsAffected, nil
+}
+
+// RefreshTrendingScores recomputes popularity_score across all events and marks the top N upcoming published events as trending.
+func (r *eventRepo) RefreshTrendingScores(ctx context.Context, topN int) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec(`
+			UPDATE events e
+			SET popularity_score = COALESCE(stats.score, 0),
+			    is_trending = FALSE
+			FROM (
+				SELECT ev.id,
+				       COALESCE(SUM(
+				         CASE WHEN b.status = 'paid' THEN
+				           (CASE WHEN b.created_at >= NOW() - INTERVAL '24 hours' THEN bi.quantity * 5 ELSE 0 END) +
+				           (CASE WHEN b.created_at >= NOW() - INTERVAL '7 days' THEN bi.quantity * 2 ELSE 0 END) +
+				           bi.quantity
+				         ELSE 0 END
+				       ), 0) AS score
+				FROM events ev
+				LEFT JOIN bookings b ON b.event_id = ev.id AND b.status = 'paid'
+				LEFT JOIN booking_items bi ON bi.booking_id = b.id
+				GROUP BY ev.id
+			) stats
+			WHERE e.id = stats.id
+		`).Error; err != nil {
+			return err
+		}
+
+		return tx.Exec(`
+			UPDATE events
+			SET is_trending = TRUE
+			WHERE id IN (
+				SELECT id
+				FROM events
+				WHERE status = 'published'
+				  AND end_at > NOW()
+				  AND popularity_score > 0
+				ORDER BY popularity_score DESC, start_at ASC
+				LIMIT ?
+			)
+		`, topN).Error
+	})
 }

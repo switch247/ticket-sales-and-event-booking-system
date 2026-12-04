@@ -15,12 +15,13 @@ const (
 	CategoryConference EventCategory = "conference"
 	CategoryWorkshop   EventCategory = "workshop"
 	CategorySports     EventCategory = "sports"
+	CategoryFestival   EventCategory = "festival"
 	CategoryOther      EventCategory = "other"
 )
 
 func (c EventCategory) IsValid() bool {
 	switch c {
-	case CategoryConcert, CategoryConference, CategoryWorkshop, CategorySports, CategoryOther:
+	case CategoryConcert, CategoryConference, CategoryWorkshop, CategorySports, CategoryFestival, CategoryOther:
 		return true
 	default:
 		return false
@@ -108,9 +109,11 @@ type EventRepository interface {
 	FindByID(ctx context.Context, id uuid.UUID) (*Event, error)
 	FindBySlug(ctx context.Context, slug string) (*Event, error)
 	Update(ctx context.Context, event *Event) error
+	Delete(ctx context.Context, id uuid.UUID) error
 	ListPublished(ctx context.Context, filter EventFilter) ([]*Event, int64, error)
 	ListByOrganizer(ctx context.Context, organizerID uuid.UUID, filter EventFilter) ([]*Event, int64, error)
 	CanPublish(ctx context.Context, eventID, organizerID uuid.UUID) (*Event, error)
 	CanCancel(ctx context.Context, eventID, organizerID uuid.UUID) (*Event, error)
 	ExpirePastEvents(ctx context.Context, now time.Time) (int64, error)
+	RefreshTrendingScores(ctx context.Context, topN int) error
 }

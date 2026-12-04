@@ -90,3 +90,16 @@ func renderRefundEmail(name, eventTitle, eventVenue, eventDate, ticketNumber, qr
 	})
 	return body
 }
+
+// renderEventCancelledEmail renders the event cancellation + full refund email template.
+func renderEventCancelledEmail(name, eventTitle, eventVenue, eventDate, bookingReference, refundAmount string) string {
+	body, _ := renderTemplate("event_cancelled", map[string]any{
+		"Name":             name,
+		"EventTitle":       eventTitle,
+		"EventVenue":       eventVenue,
+		"EventDate":        eventDate,
+		"BookingReference": bookingReference,
+		"RefundAmount":     refundAmount,
+	})
+	return body
+}

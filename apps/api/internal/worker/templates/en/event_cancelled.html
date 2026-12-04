@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Event Cancelled: {{.EventTitle}}</title>
+</head>
+<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+  <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+    <h1 style="color: #dc2626;">Event Cancelled &amp; Full Refund Issued</h1>
+    <p>Hi {{.Name}},</p>
+    <p>We regret to inform you that <strong>{{.EventTitle}}</strong> has been cancelled.</p>
+
+    <div style="background-color: #f3f4f6; border-radius: 8px; padding: 20px; margin: 20px 0;">
+      <p style="margin: 0 0 10px 0; font-weight: bold; color: #1f2937;">{{.EventTitle}}</p>
+      <p style="margin: 0 0 5px 0; color: #6b7280; font-size: 14px;">📍 {{.EventVenue}}</p>
+      <p style="margin: 0 0 5px 0; color: #6b7280; font-size: 14px;">📅 {{.EventDate}}</p>
+      <p style="margin: 0 0 5px 0; color: #6b7280; font-size: 14px;">Booking Ref: #{{.BookingReference}}</p>
+      <p style="margin: 0; color: #16a34a; font-weight: bold; font-size: 14px;">💰 Full Refund Issued: {{.RefundAmount}} (including platform fees)</p>
+    </div>
+
+    <p style="color: #666; font-size: 14px; margin-top: 30px;">
+      Your tickets have been cancelled and a full refund (including all platform fees) has been initiated to your original payment method. Please allow 3–5 business days for the funds to appear.
+    </p>
+    <p style="color: #666; font-size: 14px;">
+      TicketFlow Support
+    </p>
+  </div>
+</body>
+</html>

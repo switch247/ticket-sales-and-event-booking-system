@@ -108,7 +108,8 @@ func (h *FinanceHandler) GetPublicSettings(c *gin.Context) {
 			{"value": domain.CategoryConference, "label": "Tech & Conferences"},
 			{"value": domain.CategoryWorkshop, "label": "Arts & Workshops"},
 			{"value": domain.CategorySports, "label": "Sports"},
-			{"value": domain.CategoryOther, "label": "Festivals & Nightlife"},
+			{"value": domain.CategoryFestival, "label": "Festivals & Nightlife"},
+			{"value": domain.CategoryOther, "label": "Other"},
 		},
 	})
 }
@@ -410,7 +411,7 @@ func (h *FinanceHandler) ListAdminSales(c *gin.Context) {
 	}
 	resp := make([]dto.BookingResponse, 0, len(sales))
 	for _, b := range sales {
-		resp = append(resp, dto.ToBookingResponse(b, nil, nil))
+		resp = append(resp, dto.ToBookingResponse(b, nil, b.Tickets))
 	}
 	response.OKWithMeta(c, resp, response.Meta{Total: total, Page: page, Limit: limit})
 }
@@ -564,7 +565,7 @@ func (h *FinanceHandler) ListPOSSales(c *gin.Context) {
 	}
 	resp := make([]dto.BookingResponse, 0, len(sales))
 	for _, b := range sales {
-		resp = append(resp, dto.ToBookingResponse(b, nil, nil))
+		resp = append(resp, dto.ToBookingResponse(b, nil, b.Tickets))
 	}
 	response.OKWithMeta(c, resp, response.Meta{Total: total, Page: page, Limit: limit})
 }
@@ -695,6 +696,41 @@ func (h *FinanceHandler) ListOrganizerEventSales(c *gin.Context) {
 	page, limit := parsePageLimit(c)
 	channel := c.Query("channel")
 	items, total, err := h.financeUC.ListOrganizerEventSales(c.Request.Context(), claims.UserID, eventID, channel, page, limit)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	out := make([]dto.BookingResponse, 0, len(items))
+	for _, b := range items {
+		out = append(out, dto.ToBookingResponse(b, nil, nil))
+	}
+	response.OKWithMeta(c, out, response.Meta{Total: total, Page: page, Limit: limit})
+}
+
+// ListOrganizerSales returns online and POS bookings across all events owned by the organizer.
+func (h *FinanceHandler) ListOrganizerSales(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	page, limit := parsePageLimit(c)
+	var eventID *uuid.UUID
+	if raw := c.Query("event_id"); raw != "" {
+		parsed, err := uuid.Parse(raw)
+		if err != nil {
+			response.BadRequest(c, "VALIDATION_FAILED", "invalid event_id", "must be a UUID")
+			return
+		}
+		eventID = &parsed
+	}
+	items, total, err := h.financeUC.ListOrganizerSales(c.Request.Context(), claims.UserID, domain.AdminSaleFilter{
+		Channel: c.Query("channel"),
+		Status:  c.Query("status"),
+		EventID: eventID,
+		Page:    page,
+		Limit:   limit,
+	})
 	if err != nil {
 		response.HandleError(c, err)
 		return

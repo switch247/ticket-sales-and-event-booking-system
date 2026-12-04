@@ -7,11 +7,15 @@ import (
 	"time"
 
 	"github.com/brothers-it/ticket-platform/api/internal/domain"
-	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/jwt"
 	"github.com/brothers-it/ticket-platform/api/internal/worker"
 	"github.com/brothers-it/ticket-platform/api/pkg/crypto"
 	"github.com/google/uuid"
 )
+
+// TokenGenerator issues signed access tokens for authenticated sessions.
+type TokenGenerator interface {
+	Generate(userID uuid.UUID, email string, role domain.Role, ttl time.Duration) (tokenString string, jti string, err error)
+}
 
 // AuthUseCase defines the business interface for identity, sessions, and recovery.
 type AuthUseCase interface {
@@ -32,7 +36,7 @@ type authUseCase struct {
 	organizerRepo domain.OrganizerRepository
 	sessionRepo   domain.SessionRepository
 	prtRepo       domain.PasswordResetTokenRepository
-	jwtManager    jwt.Manager
+	jwtManager    TokenGenerator
 	worker        worker.EmailDispatcher
 	accessTTL     time.Duration
 	refreshTTL    time.Duration
@@ -44,7 +48,7 @@ func NewAuthUseCase(
 	organizerRepo domain.OrganizerRepository,
 	sessionRepo domain.SessionRepository,
 	prtRepo domain.PasswordResetTokenRepository,
-	jwtManager jwt.Manager,
+	jwtManager TokenGenerator,
 	worker worker.EmailDispatcher,
 	accessTTL time.Duration,
 	refreshTTL time.Duration,

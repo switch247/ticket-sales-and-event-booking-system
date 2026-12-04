@@ -168,17 +168,20 @@ type AttendanceRecord struct {
 	CustomerName  *string
 	CustomerPhone *string
 	ScannerID     uuid.UUID
+	ScannerName   *string
+	ScannerEmail  *string
 	Method        CheckInMethod
 	CheckedInAt   time.Time
 }
 
 // AdminSaleFilter filters platform-wide sales listings.
 type AdminSaleFilter struct {
-	Channel string
-	Status  string
-	EventID *uuid.UUID
-	Page    int
-	Limit   int
+	Channel     string
+	Status      string
+	EventID     *uuid.UUID
+	OrganizerID *uuid.UUID
+	Page        int
+	Limit       int
 }
 
 // LedgerRepository provides read/reporting access to balances, ledger entries, and dashboards.
@@ -195,4 +198,23 @@ type LedgerRepository interface {
 	ListAllEvents(ctx context.Context, status string, page, limit int) ([]*Event, int64, error)
 	ListAllUsers(ctx context.Context, role string, page, limit int) ([]*User, int64, error)
 	ListEventAttendance(ctx context.Context, eventID uuid.UUID, page, limit int) ([]*AttendanceRecord, int64, error)
+}
+
+// RefundApprovalResult holds the domain entities produced when approving a refund request.
+type RefundApprovalResult struct {
+	Refund           *RefundRequest
+	Booking          *Booking
+	Event            *Event
+	RefundToAttendee int64
+	PlatformFeeKept  int64
+}
+
+// FinanceTxRepository encapsulates atomic multi-table finance and refund transactions.
+type FinanceTxRepository interface {
+	CreatePayoutRequestTx(ctx context.Context, organizerID, payoutAccountID uuid.UUID, amountMinor int64, defaultCurrency string, idempotencyKey *string) (*PayoutRequest, error)
+	CancelPayoutRequestTx(ctx context.Context, organizerID, requestID uuid.UUID) (*PayoutRequest, error)
+	ApprovePayoutRequestTx(ctx context.Context, adminID, requestID uuid.UUID, payoutFeeBPS int, notes *string) (*PayoutRequest, error)
+	RejectPayoutRequestTx(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*PayoutRequest, error)
+	ApproveRefundRequestTx(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*RefundApprovalResult, error)
+	RejectRefundRequestTx(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*RefundRequest, error)
 }

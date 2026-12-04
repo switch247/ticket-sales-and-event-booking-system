@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/brothers-it/ticket-platform/api/internal/domain"
-	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/storage"
 	"github.com/brothers-it/ticket-platform/api/pkg/config"
 	"github.com/google/uuid"
 )
@@ -44,23 +43,23 @@ type UploadImageInput struct {
 
 // UploadUseCase handles media verification and object persistence.
 type UploadUseCase interface {
-	UploadImage(ctx context.Context, in UploadImageInput) (*storage.UploadOutput, error)
+	UploadImage(ctx context.Context, in UploadImageInput) (*domain.UploadOutput, error)
 }
 
 type uploadUseCase struct {
-	storage storage.Service
+	storage domain.ObjectStorage
 	cfg     config.StorageConfig
 }
 
 // NewUploadUseCase instantiates the media upload use case.
-func NewUploadUseCase(storageService storage.Service, cfg config.StorageConfig) UploadUseCase {
+func NewUploadUseCase(storageService domain.ObjectStorage, cfg config.StorageConfig) UploadUseCase {
 	return &uploadUseCase{
 		storage: storageService,
 		cfg:     cfg,
 	}
 }
 
-func (u *uploadUseCase) UploadImage(ctx context.Context, in UploadImageInput) (*storage.UploadOutput, error) {
+func (u *uploadUseCase) UploadImage(ctx context.Context, in UploadImageInput) (*domain.UploadOutput, error) {
 	if in.Size <= 0 {
 		return nil, domain.NewBadRequest("uploaded file is empty")
 	}
@@ -103,7 +102,7 @@ func (u *uploadUseCase) UploadImage(ctx context.Context, in UploadImageInput) (*
 	// Combine sniffed header and remaining reader
 	fullReader := io.MultiReader(bytes.NewReader(headerBuf[:n]), in.Reader)
 
-	out, err := u.storage.Upload(ctx, storage.UploadInput{
+	out, err := u.storage.Upload(ctx, domain.UploadInput{
 		Bucket:      u.cfg.Bucket,
 		Key:         key,
 		ContentType: detectedMime,

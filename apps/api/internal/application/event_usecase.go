@@ -3,10 +3,13 @@ package application
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/brothers-it/ticket-platform/api/internal/domain"
+	"github.com/brothers-it/ticket-platform/api/internal/worker"
 	"github.com/google/uuid"
 )
 
@@ -22,15 +25,39 @@ type EventUseCase interface {
 	ListPublished(ctx context.Context, filter domain.EventFilter) ([]*domain.Event, int64, error)
 	ListByOrganizer(ctx context.Context, organizerID uuid.UUID, filter domain.EventFilter) ([]*domain.Event, int64, error)
 	Update(ctx context.Context, eventID, organizerID uuid.UUID, in UpdateEventInput) (*domain.Event, error)
+	Delete(ctx context.Context, eventID, organizerID uuid.UUID) error
 }
 
 type eventUseCase struct {
-	eventRepo domain.EventRepository
+	eventRepo       domain.EventRepository
+	bookingRepo     domain.BookingRepository
+	bookingUC       BookingUseCase
+	userRepo        domain.UserRepository
+	emailDispatcher worker.EmailDispatcher
+}
+
+// EventUseCaseOption configures optional dependencies on EventUseCase.
+type EventUseCaseOption func(*eventUseCase)
+
+// WithEventCancellationDeps enables automatic online refunds and cancellation emails when cancelling events.
+func WithEventCancellationDeps(bookingRepo domain.BookingRepository, bookingUC BookingUseCase, userRepo domain.UserRepository, emailDispatcher worker.EmailDispatcher) EventUseCaseOption {
+	return func(e *eventUseCase) {
+		e.bookingRepo = bookingRepo
+		e.bookingUC = bookingUC
+		e.userRepo = userRepo
+		e.emailDispatcher = emailDispatcher
+	}
 }
 
 // NewEventUseCase constructs the event service.
-func NewEventUseCase(eventRepo domain.EventRepository) EventUseCase {
-	return &eventUseCase{eventRepo: eventRepo}
+func NewEventUseCase(eventRepo domain.EventRepository, opts ...EventUseCaseOption) EventUseCase {
+	uc := &eventUseCase{eventRepo: eventRepo}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(uc)
+		}
+	}
+	return uc
 }
 
 type CreateEventInput struct {
@@ -84,6 +111,11 @@ func (e *eventUseCase) Create(ctx context.Context, organizerID, createdBy uuid.U
 		return nil, domain.NewValidation(map[string]string{"currency": "currency must be a 3-letter ISO code"})
 	}
 
+	coverImageURL, err := validateOptionalCoverImage(in.CoverImage)
+	if err != nil {
+		return nil, err
+	}
+
 	event := &domain.Event{
 		ID:            uuid.New(),
 		OrganizerID:   organizerID,
@@ -96,7 +128,7 @@ func (e *eventUseCase) Create(ctx context.Context, organizerID, createdBy uuid.U
 		EndAt:         in.EndAt,
 		Timezone:      in.Timezone,
 		Currency:      currency,
-		CoverImageURL: in.CoverImage,
+		CoverImageURL: coverImageURL,
 		Status:        domain.EventDraft,
 		CreatedBy:     createdBy,
 		CreatedAt:     time.Now().UTC(),
@@ -137,6 +169,7 @@ func (e *eventUseCase) Cancel(ctx context.Context, eventID, organizerID uuid.UUI
 	if err := e.eventRepo.Update(ctx, event); err != nil {
 		return nil, err
 	}
+	e.refundPaidBookingsOnCancel(ctx, event)
 	return event, nil
 }
 
@@ -148,13 +181,47 @@ func (e *eventUseCase) AdminCancel(ctx context.Context, eventID uuid.UUID) (*dom
 	if event.Status == domain.EventCancelled {
 		return nil, domain.NewConflict("event", "event is already cancelled")
 	}
+	if !event.EndAt.After(time.Now().UTC()) {
+		return nil, domain.NewConflict("event", "cannot cancel an event after its end date has passed")
+	}
 	now := time.Now().UTC()
 	event.Status = domain.EventCancelled
 	event.CancelledAt = &now
 	if err := e.eventRepo.Update(ctx, event); err != nil {
 		return nil, err
 	}
+	e.refundPaidBookingsOnCancel(ctx, event)
 	return event, nil
+}
+
+func (e *eventUseCase) refundPaidBookingsOnCancel(ctx context.Context, event *domain.Event) {
+	if e.bookingRepo == nil || e.bookingUC == nil || event == nil {
+		return
+	}
+	rows, err := e.bookingRepo.ListPaidOnlineByEvent(ctx, event.ID)
+	if err != nil {
+		return
+	}
+	for _, b := range rows {
+		if _, err := e.bookingUC.RefundBooking(ctx, b.ID, uuid.Nil, domain.RoleAdmin); err != nil {
+			continue
+		}
+		if b.UserID != nil && e.emailDispatcher != nil && e.userRepo != nil {
+			if attendee, uErr := e.userRepo.FindByID(ctx, *b.UserID); uErr == nil && attendee.Email != "" {
+				refundStr := fmt.Sprintf("%.2f %s", float64(b.TotalMinor)/100.0, b.Currency)
+				_ = e.emailDispatcher.DispatchEventCancelledEmail(
+					ctx,
+					attendee.Email,
+					attendee.Name,
+					event.Title,
+					event.Venue,
+					event.StartAt.Format("Jan 02, 2006 15:04 MST"),
+					b.Reference,
+					refundStr,
+				)
+			}
+		}
+	}
 }
 
 func (e *eventUseCase) AdminSetFeatured(ctx context.Context, eventID uuid.UUID, isFeatured bool, featuredUntil *time.Time) (*domain.Event, error) {
@@ -247,7 +314,11 @@ func (e *eventUseCase) Update(ctx context.Context, eventID, organizerID uuid.UUI
 		event.Currency = c
 	}
 	if in.CoverImage != nil {
-		event.CoverImageURL = in.CoverImage
+		coverImageURL, err := validateOptionalCoverImage(in.CoverImage)
+		if err != nil {
+			return nil, err
+		}
+		event.CoverImageURL = coverImageURL
 	}
 	event.UpdatedAt = time.Now().UTC()
 
@@ -258,4 +329,35 @@ func (e *eventUseCase) Update(ctx context.Context, eventID, organizerID uuid.UUI
 		return nil, err
 	}
 	return event, nil
+}
+
+func (e *eventUseCase) Delete(ctx context.Context, eventID, organizerID uuid.UUID) error {
+	event, err := e.eventRepo.FindByID(ctx, eventID)
+	if err != nil {
+		return err
+	}
+	if event.OrganizerID != organizerID {
+		return domain.NewForbidden("you do not own this event")
+	}
+	if event.Status != domain.EventDraft {
+		return domain.NewConflict("event", "only draft events can be deleted")
+	}
+	return e.eventRepo.Delete(ctx, eventID)
+}
+
+func validateOptionalCoverImage(raw *string) (*string, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	trimmed := strings.TrimSpace(*raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	parsed, err := url.ParseRequestURI(trimmed)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return nil, domain.NewValidation(map[string]string{
+			"cover_image": "cover_image must be a valid http or https URL",
+		})
+	}
+	return &trimmed, nil
 }

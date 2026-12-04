@@ -222,6 +222,8 @@ type AttendanceRecordResponse struct {
 	CustomerName  *string              `json:"customer_name,omitempty"`
 	CustomerPhone *string              `json:"customer_phone,omitempty"`
 	ScannerID     uuid.UUID            `json:"scanner_id"`
+	ScannerName   *string              `json:"scanner_name,omitempty"`
+	ScannerEmail  *string              `json:"scanner_email,omitempty"`
 	Method        domain.CheckInMethod `json:"method"`
 	CheckedInAt   time.Time            `json:"checked_in_at"`
 }
@@ -433,6 +435,8 @@ func ToAttendanceRecordResponse(a *domain.AttendanceRecord) AttendanceRecordResp
 		CustomerName:  a.CustomerName,
 		CustomerPhone: a.CustomerPhone,
 		ScannerID:     a.ScannerID,
+		ScannerName:   a.ScannerName,
+		ScannerEmail:  a.ScannerEmail,
 		Method:        a.Method,
 		CheckedInAt:   a.CheckedInAt,
 	}

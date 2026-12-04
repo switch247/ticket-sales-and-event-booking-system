@@ -88,6 +88,10 @@ func (h *BookingHandler) PayBooking(c *gin.Context) {
 		response.Unauthorized(c, "missing authorization token")
 		return
 	}
+	if claims.Role != domain.RoleAttendee {
+		response.Forbidden(c, "only attendees can pay for online bookings")
+		return
+	}
 
 	bookingID, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -174,6 +178,10 @@ func (h *BookingHandler) ListBookings(c *gin.Context) {
 		response.Unauthorized(c, "missing authorization token")
 		return
 	}
+	if claims.Role != domain.RoleAttendee {
+		response.Forbidden(c, "only attendees can list online bookings")
+		return
+	}
 
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
@@ -201,6 +209,10 @@ func (h *BookingHandler) ListTickets(c *gin.Context) {
 	claims, ok := middleware.UserFromCtx(c)
 	if !ok {
 		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	if claims.Role != domain.RoleAttendee {
+		response.Forbidden(c, "only attendees can list personal tickets")
 		return
 	}
 
@@ -319,6 +331,10 @@ func (h *BookingHandler) RequestRefund(c *gin.Context) {
 	claims, ok := middleware.UserFromCtx(c)
 	if !ok {
 		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	if claims.Role != domain.RoleAttendee {
+		response.Forbidden(c, "only attendees can request refunds")
 		return
 	}
 

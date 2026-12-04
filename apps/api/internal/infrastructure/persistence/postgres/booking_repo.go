@@ -158,6 +158,22 @@ func (r *bookingRepo) ListExpired(ctx context.Context, now time.Time) ([]*domain
 	return bookings, nil
 }
 
+// ListPaidOnlineByEvent returns all paid online bookings for an event.
+func (r *bookingRepo) ListPaidOnlineByEvent(ctx context.Context, eventID uuid.UUID) ([]*domain.Booking, error) {
+	var rows []model.BookingModel
+	if err := r.db.WithContext(ctx).
+		Where("event_id = ? AND channel = ? AND status = ?",
+			eventID, string(domain.ChannelOnline), string(domain.BookingPaid)).
+		Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("failed to list paid online bookings: %w", err)
+	}
+	bookings := make([]*domain.Booking, 0, len(rows))
+	for i := range rows {
+		bookings = append(bookings, rows[i].ToDomain())
+	}
+	return bookings, nil
+}
+
 func (r *bookingRepo) ListItemsByBooking(ctx context.Context, bookingID uuid.UUID) ([]*domain.BookingItem, error) {
 	var rows []model.BookingItemModel
 	if err := r.db.WithContext(ctx).

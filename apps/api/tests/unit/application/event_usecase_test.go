@@ -376,4 +376,94 @@ func TestStaffUseCase_AssignStaffToEvent(t *testing.T) {
 	})
 }
 
+func TestEventUseCase_Update_ClearCoverImage(t *testing.T) {
+	ctx := context.Background()
+	eventRepo := new(MockEventRepository)
+	uc := application.NewEventUseCase(eventRepo)
+
+	eventID := uuid.New()
+	organizerID := uuid.New()
+	existingURL := "https://cdn.example.com/old.jpg"
+	existing := &domain.Event{
+		ID:            eventID,
+		OrganizerID:   organizerID,
+		Title:         "Sample",
+		Status:        domain.EventDraft,
+		StartAt:       time.Now().Add(24 * time.Hour),
+		EndAt:         time.Now().Add(48 * time.Hour),
+		CoverImageURL: &existingURL,
+	}
+
+	t.Run("clears cover image on empty string", func(t *testing.T) {
+		eventRepo.On("FindByID", ctx, eventID).Return(existing, nil).Once()
+		eventRepo.On("Update", ctx, mock.MatchedBy(func(ev *domain.Event) bool {
+			return ev.ID == eventID && ev.CoverImageURL == nil
+		})).Return(nil).Once()
+
+		empty := ""
+		updated, err := uc.Update(ctx, eventID, organizerID, application.UpdateEventInput{
+			CoverImage: &empty,
+		})
+		require.NoError(t, err)
+		assert.Nil(t, updated.CoverImageURL)
+		eventRepo.AssertExpectations(t)
+	})
+
+	t.Run("rejects invalid non-empty cover image URL", func(t *testing.T) {
+		eventRepo.On("FindByID", ctx, eventID).Return(existing, nil).Once()
+		bad := "not-a-url"
+		_, err := uc.Update(ctx, eventID, organizerID, application.UpdateEventInput{
+			CoverImage: &bad,
+		})
+		assert.Error(t, err)
+	})
+}
+
+func TestEventUseCase_Delete_Draft(t *testing.T) {
+	ctx := context.Background()
+	eventID := uuid.New()
+	organizerID := uuid.New()
+
+	t.Run("deletes draft owned by organizer", func(t *testing.T) {
+		eventRepo := new(MockEventRepository)
+		uc := application.NewEventUseCase(eventRepo)
+		eventRepo.On("FindByID", ctx, eventID).Return(&domain.Event{
+			ID:          eventID,
+			OrganizerID: organizerID,
+			Status:      domain.EventDraft,
+		}, nil).Once()
+		eventRepo.On("Delete", ctx, eventID).Return(nil).Once()
+
+		err := uc.Delete(ctx, eventID, organizerID)
+		require.NoError(t, err)
+		eventRepo.AssertExpectations(t)
+	})
+
+	t.Run("rejects deleting published event", func(t *testing.T) {
+		eventRepo := new(MockEventRepository)
+		uc := application.NewEventUseCase(eventRepo)
+		eventRepo.On("FindByID", ctx, eventID).Return(&domain.Event{
+			ID:          eventID,
+			OrganizerID: organizerID,
+			Status:      domain.EventPublished,
+		}, nil).Once()
+
+		err := uc.Delete(ctx, eventID, organizerID)
+		assert.ErrorIs(t, err, domain.ErrConflict)
+	})
+
+	t.Run("rejects deleting another organizer draft", func(t *testing.T) {
+		eventRepo := new(MockEventRepository)
+		uc := application.NewEventUseCase(eventRepo)
+		eventRepo.On("FindByID", ctx, eventID).Return(&domain.Event{
+			ID:          eventID,
+			OrganizerID: uuid.New(),
+			Status:      domain.EventDraft,
+		}, nil).Once()
+
+		err := uc.Delete(ctx, eventID, organizerID)
+		assert.ErrorIs(t, err, domain.ErrForbidden)
+	})
+}
+
 var _ = time.Time{}

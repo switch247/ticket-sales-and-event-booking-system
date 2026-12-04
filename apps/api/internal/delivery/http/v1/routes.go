@@ -105,6 +105,7 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		organizerEventGroup.POST("", handlers.Event.Create)
 		organizerEventGroup.GET("/my", handlers.Event.ListByOrganizer)
 		organizerEventGroup.PUT("/:id", handlers.Event.Update)
+		organizerEventGroup.DELETE("/:id", handlers.Event.Delete)
 		organizerEventGroup.POST("/:id/publish", handlers.Event.Publish)
 		organizerEventGroup.POST("/:id/cancel", handlers.Event.Cancel)
 	}
@@ -185,6 +186,7 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		// Organizer finance, payouts, ledger & dashboard
 		orgFinance := rg.Group("/organizer", authMW, middleware.RequireRole(domain.RoleOrganizer))
 		orgFinance.GET("/dashboard", handlers.Finance.GetOrganizerDashboard)
+		orgFinance.GET("/sales", handlers.Finance.ListOrganizerSales)
 		orgFinance.GET("/events/:id/sales", handlers.Finance.ListOrganizerEventSales)
 		orgFinance.GET("/balance", handlers.Finance.GetOrganizerBalance)
 		orgFinance.GET("/ledger", handlers.Finance.ListOrganizerLedger)

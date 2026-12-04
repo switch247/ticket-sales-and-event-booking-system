@@ -52,12 +52,12 @@ func buildFinanceAndBookingUCs(db *gorm.DB) (application.BookingUseCase, applica
 	userRepo := postgres.NewUserRepository(db)
 
 	bookingUC := application.NewBookingUseCase(
-		bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, nil, nil, db,
+		bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, nil, nil, postgres.NewBookingTxRepository(db),
 		application.WithPaymentGateway(payment.NewSimulatedGateway(0)),
 		application.WithPlatformSettingsRepo(settingsRepo),
 	)
 	financeUC := application.NewFinanceUseCase(
-		settingsRepo, payoutRepo, ledgerRepo, organizerRepo, userRepo, eventRepo, assignmentRepo, bookingRepo, ticketRepo, nil, nil, db, "test-encryption-secret",
+		settingsRepo, payoutRepo, ledgerRepo, organizerRepo, userRepo, eventRepo, assignmentRepo, bookingRepo, ticketRepo, nil, nil, postgres.NewFinanceTxRepository(db, bookingRepo, eventRepo, settingsRepo), "test-encryption-secret",
 	)
 	return bookingUC, financeUC
 }

@@ -142,7 +142,7 @@ func main() {
 		eventAssignmentRepo,
 		postgres.NewRefundRequestRepository(dbConn.DB),
 		emailDispatcher,
-		dbConn.DB,
+		postgres.NewBookingTxRepository(dbConn.DB),
 		application.WithPaymentGateway(paymentGW),
 		application.WithPlatformSettingsRepo(settingsRepo),
 	)
@@ -158,7 +158,7 @@ func main() {
 		ticketRepo,
 		postgres.NewRefundRequestRepository(dbConn.DB),
 		emailDispatcher,
-		dbConn.DB,
+		postgres.NewFinanceTxRepository(dbConn.DB, bookingRepo, eventRepo, settingsRepo),
 		encSecret,
 	)
 
@@ -173,7 +173,7 @@ func main() {
 		cfg.JWT.RefreshExpiry,
 	)
 	organizerUC := application.NewOrganizerUseCase(organizerRepo)
-	eventUC := application.NewEventUseCase(eventRepo)
+	eventUC := application.NewEventUseCase(eventRepo, application.WithEventCancellationDeps(bookingRepo, bookingUC, userRepo, emailDispatcher))
 	ticketTypeUC := application.NewTicketTypeUseCase(ticketTypeRepo, eventRepo)
 	staffUC := application.NewStaffUseCase(userRepo, organizerRepo, eventRepo, eventAssignmentRepo, application.WithStaffSessionRepo(sessionRepo))
 
@@ -184,7 +184,7 @@ func main() {
 	go expirationReaper.Start(reaperCtx)
 
 	// Background worker: computes popularity scores and marks top upcoming events as trending.
-	trendingWorker := application.NewTrendingWorker(dbConn.DB, 10*time.Minute)
+	trendingWorker := application.NewTrendingWorker(eventRepo, 10*time.Minute)
 	go trendingWorker.Start(reaperCtx)
 
 	var uploadHandler *handler.UploadHandler
@@ -201,7 +201,7 @@ func main() {
 		Upload:     uploadHandler,
 		Organizer:  handler.NewOrganizerHandler(organizerUC),
 		Event:      handler.NewEventHandler(eventUC, ticketTypeRepo, organizerUC),
-		TicketType: handler.NewTicketTypeHandler(ticketTypeUC),
+		TicketType: handler.NewTicketTypeHandler(ticketTypeUC, organizerUC),
 		Staff:      handler.NewStaffHandler(staffUC, organizerUC),
 		Booking:    handler.NewBookingHandler(bookingUC),
 		Ticket:     handler.NewTicketHandler(bookingUC),

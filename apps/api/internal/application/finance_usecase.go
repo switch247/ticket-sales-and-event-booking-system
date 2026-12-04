@@ -2,19 +2,14 @@ package application
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/brothers-it/ticket-platform/api/internal/domain"
-	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres"
-	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres/model"
 	"github.com/brothers-it/ticket-platform/api/internal/worker"
 	"github.com/brothers-it/ticket-platform/api/pkg/crypto"
 	"github.com/google/uuid"
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 // FinanceUseCase manages platform settings, organizer payout accounts, payout requests,
@@ -38,6 +33,7 @@ type FinanceUseCase interface {
 	CancelPayoutRequest(ctx context.Context, organizerUserID, requestID uuid.UUID) (*domain.PayoutRequest, error)
 	GetOrganizerDashboard(ctx context.Context, organizerUserID uuid.UUID) (*domain.OrganizerDashboard, error)
 	ListOrganizerEventSales(ctx context.Context, organizerUserID, eventID uuid.UUID, channel string, page, limit int) ([]*domain.Booking, int64, error)
+	ListOrganizerSales(ctx context.Context, organizerUserID uuid.UUID, filter domain.AdminSaleFilter) ([]*domain.Booking, int64, error)
 
 	// Admin finance, payouts, ledger & management
 	GetOrganizerDashboardByProfileID(ctx context.Context, profileID uuid.UUID) (*domain.OrganizerDashboard, error)
@@ -111,11 +107,11 @@ type financeUseCase struct {
 	eventRepo      domain.EventRepository
 	assignmentRepo domain.EventAssignmentRepository
 	bookingRepo    domain.BookingRepository
-	ticketRepo     domain.TicketRepository
-	refundRepo     domain.RefundRequestRepository
+	ticketRepo      domain.TicketRepository
+	refundRepo      domain.RefundRequestRepository
 	emailDispatcher worker.EmailDispatcher
-	db             *gorm.DB
-	encKey         []byte
+	financeTx       domain.FinanceTxRepository
+	encKey          []byte
 }
 
 // NewFinanceUseCase constructs the P9 finance, payouts, and reporting service.
@@ -131,23 +127,23 @@ func NewFinanceUseCase(
 	ticketRepo domain.TicketRepository,
 	refundRepo domain.RefundRequestRepository,
 	emailDispatcher worker.EmailDispatcher,
-	db *gorm.DB,
+	financeTx domain.FinanceTxRepository,
 	encryptionSecret string,
 ) FinanceUseCase {
 	return &financeUseCase{
-		settingsRepo:   settingsRepo,
-		payoutRepo:     payoutRepo,
-		ledgerRepo:     ledgerRepo,
-		organizerRepo:  organizerRepo,
-		userRepo:       userRepo,
-		eventRepo:      eventRepo,
-		assignmentRepo: assignmentRepo,
-		bookingRepo:    bookingRepo,
-		ticketRepo:     ticketRepo,
-		refundRepo:     refundRepo,
+		settingsRepo:    settingsRepo,
+		payoutRepo:      payoutRepo,
+		ledgerRepo:      ledgerRepo,
+		organizerRepo:   organizerRepo,
+		userRepo:        userRepo,
+		eventRepo:       eventRepo,
+		assignmentRepo:  assignmentRepo,
+		bookingRepo:     bookingRepo,
+		ticketRepo:      ticketRepo,
+		refundRepo:      refundRepo,
 		emailDispatcher: emailDispatcher,
-		db:             db,
-		encKey:         crypto.DeriveAES256Key(encryptionSecret),
+		financeTx:       financeTx,
+		encKey:          crypto.DeriveAES256Key(encryptionSecret),
 	}
 }
 
@@ -418,67 +414,7 @@ func (u *financeUseCase) CreatePayoutRequest(ctx context.Context, organizerUserI
 		return nil, err
 	}
 
-	var created *domain.PayoutRequest
-	err = u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		bal, err := postgres.EnsureOrganizerBalanceTx(tx, ctx, profile.ID, settings.DefaultCurrency)
-		if err != nil {
-			return err
-		}
-
-		available := bal.BalanceMinor - bal.ReservedMinor
-		now := time.Now().UTC()
-		req := &domain.PayoutRequest{
-			ID:              uuid.New(),
-			OrganizerID:     profile.ID,
-			PayoutAccountID: account.ID,
-			AmountMinor:     in.AmountMinor,
-			Currency:        bal.Currency,
-			Status:          domain.PayoutPending,
-			RequestedAt:     now,
-			IdempotencyKey:  in.IdempotencyKey,
-			CreatedAt:       now,
-			UpdatedAt:       now,
-		}
-		if err := req.ValidateAmount(available); err != nil {
-			return err
-		}
-
-		// Reserve funds atomically so concurrent payout requests cannot over-draw available balance.
-		res := tx.WithContext(ctx).Model(&model.OrganizerBalanceModel{}).
-			Where("organizer_id = ? AND reserved_minor + ? <= balance_minor", profile.ID, in.AmountMinor).
-			Updates(map[string]any{
-				"reserved_minor": gorm.Expr("reserved_minor + ?", in.AmountMinor),
-				"updated_at":     now,
-			})
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected == 0 {
-			return domain.NewConflict("payout", "requested amount exceeds available balance")
-		}
-
-		m := model.PayoutRequestModel{
-			ID:              req.ID,
-			OrganizerID:     req.OrganizerID,
-			PayoutAccountID: req.PayoutAccountID,
-			AmountMinor:     req.AmountMinor,
-			Currency:        req.Currency,
-			Status:          string(req.Status),
-			RequestedAt:     req.RequestedAt,
-			IdempotencyKey:  req.IdempotencyKey,
-			CreatedAt:       req.CreatedAt,
-			UpdatedAt:       req.UpdatedAt,
-		}
-		if err := tx.WithContext(ctx).Create(&m).Error; err != nil {
-			return err
-		}
-		created = m.ToDomain()
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return created, nil
+	return u.financeTx.CreatePayoutRequestTx(ctx, profile.ID, account.ID, in.AmountMinor, settings.DefaultCurrency, in.IdempotencyKey)
 }
 
 func (u *financeUseCase) ListOrganizerPayoutRequests(ctx context.Context, organizerUserID uuid.UUID, page, limit int) ([]*domain.PayoutRequest, int64, error) {
@@ -495,57 +431,7 @@ func (u *financeUseCase) CancelPayoutRequest(ctx context.Context, organizerUserI
 		return nil, err
 	}
 
-	var updated *domain.PayoutRequest
-	err = u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var m model.PayoutRequestModel
-		if err := tx.WithContext(ctx).
-			Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ?", requestID).
-			First(&m).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return domain.NewNotFound("payout_request", requestID)
-			}
-			return err
-		}
-		if m.OrganizerID != profile.ID {
-			return domain.NewForbidden("you do not own this payout request")
-		}
-		if domain.PayoutStatus(m.Status) != domain.PayoutPending {
-			return domain.NewConflict("payout", "only pending payout requests can be cancelled")
-		}
-
-		if _, err := postgres.EnsureOrganizerBalanceTx(tx, ctx, m.OrganizerID, m.Currency); err != nil {
-			return err
-		}
-
-		now := time.Now().UTC()
-		if err := tx.WithContext(ctx).Model(&model.OrganizerBalanceModel{}).
-			Where("organizer_id = ?", m.OrganizerID).
-			Updates(map[string]any{
-				"reserved_minor": gorm.Expr("GREATEST(0, reserved_minor - ?)", m.AmountMinor),
-				"updated_at":     now,
-			}).Error; err != nil {
-			return err
-		}
-
-		if err := tx.WithContext(ctx).Model(&model.PayoutRequestModel{}).
-			Where("id = ? AND status = ?", requestID, string(domain.PayoutPending)).
-			Updates(map[string]any{
-				"status":     string(domain.PayoutCancelled),
-				"updated_at": now,
-			}).Error; err != nil {
-			return err
-		}
-
-		m.Status = string(domain.PayoutCancelled)
-		m.UpdatedAt = now
-		updated = m.ToDomain()
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return updated, nil
+	return u.financeTx.CancelPayoutRequestTx(ctx, profile.ID, requestID)
 }
 
 func (u *financeUseCase) GetOrganizerDashboard(ctx context.Context, organizerUserID uuid.UUID) (*domain.OrganizerDashboard, error) {
@@ -576,6 +462,17 @@ func (u *financeUseCase) ListOrganizerEventSales(ctx context.Context, organizerU
 	})
 }
 
+func (u *financeUseCase) ListOrganizerSales(ctx context.Context, organizerUserID uuid.UUID, filter domain.AdminSaleFilter) ([]*domain.Booking, int64, error) {
+	profile, err := u.organizerRepo.FindByUserID(ctx, organizerUserID)
+	if err != nil {
+		return nil, 0, err
+	}
+	filter.OrganizerID = &profile.ID
+	filter.Channel = strings.TrimSpace(filter.Channel)
+	filter.Status = strings.TrimSpace(filter.Status)
+	return u.ledgerRepo.ListAllSales(ctx, filter)
+}
+
 func (u *financeUseCase) GetOrganizerDashboardByProfileID(ctx context.Context, profileID uuid.UUID) (*domain.OrganizerDashboard, error) {
 	if _, err := u.organizerRepo.FindByID(ctx, profileID); err != nil {
 		return nil, err
@@ -602,138 +499,11 @@ func (u *financeUseCase) ApprovePayoutRequest(ctx context.Context, adminID, requ
 		return nil, err
 	}
 
-	var approved *domain.PayoutRequest
-	err = u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var m model.PayoutRequestModel
-		if err := tx.WithContext(ctx).
-			Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ?", requestID).
-			First(&m).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return domain.NewNotFound("payout_request", requestID)
-			}
-			return err
-		}
-		if domain.PayoutStatus(m.Status) != domain.PayoutPending {
-			return domain.NewConflict("payout", "payout request is no longer pending")
-		}
-
-		bal, err := postgres.EnsureOrganizerBalanceTx(tx, ctx, m.OrganizerID, m.Currency)
-		if err != nil {
-			return err
-		}
-		if bal.BalanceMinor < m.AmountMinor || bal.ReservedMinor < m.AmountMinor {
-			return domain.NewConflict("payout", "organizer balance is insufficient to finalize payout")
-		}
-
-		now := time.Now().UTC()
-		res := tx.WithContext(ctx).Model(&model.PayoutRequestModel{}).
-			Where("id = ? AND status = ?", requestID, string(domain.PayoutPending)).
-			Updates(map[string]any{
-				"status":      string(domain.PayoutApproved),
-				"admin_notes": notes,
-				"reviewed_by": adminID,
-				"reviewed_at": now,
-				"updated_at":  now,
-			})
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected == 0 {
-			return domain.NewConflict("payout", "payout request is no longer pending")
-		}
-
-		// Deduct balance & release reservation, accumulate lifetime_payouts_minor
-		if err := tx.WithContext(ctx).Model(&model.OrganizerBalanceModel{}).
-			Where("organizer_id = ?", m.OrganizerID).
-			Updates(map[string]any{
-				"balance_minor":          gorm.Expr("balance_minor - ?", m.AmountMinor),
-				"reserved_minor":         gorm.Expr("reserved_minor - ?", m.AmountMinor),
-				"lifetime_payouts_minor": gorm.Expr("lifetime_payouts_minor + ?", m.AmountMinor),
-				"updated_at":             now,
-			}).Error; err != nil {
-			return err
-		}
-
-		m.Status = string(domain.PayoutApproved)
-		m.AdminNotes = notes
-		m.ReviewedBy = &adminID
-		m.ReviewedAt = &now
-		m.UpdatedAt = now
-		approved = m.ToDomain()
-
-		payoutFee := domain.CalculateFee(approved.AmountMinor, settings.PayoutFeeBPS)
-		if err := postgres.PostPayoutLedgerTx(tx, ctx, approved, payoutFee); err != nil {
-			return err
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return approved, nil
+	return u.financeTx.ApprovePayoutRequestTx(ctx, adminID, requestID, settings.PayoutFeeBPS, notes)
 }
 
 func (u *financeUseCase) RejectPayoutRequest(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*domain.PayoutRequest, error) {
-	var rejected *domain.PayoutRequest
-	err := u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var m model.PayoutRequestModel
-		if err := tx.WithContext(ctx).
-			Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ?", requestID).
-			First(&m).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return domain.NewNotFound("payout_request", requestID)
-			}
-			return err
-		}
-		if domain.PayoutStatus(m.Status) != domain.PayoutPending {
-			return domain.NewConflict("payout", "payout request is no longer pending")
-		}
-
-		if _, err := postgres.EnsureOrganizerBalanceTx(tx, ctx, m.OrganizerID, m.Currency); err != nil {
-			return err
-		}
-
-		now := time.Now().UTC()
-		res := tx.WithContext(ctx).Model(&model.PayoutRequestModel{}).
-			Where("id = ? AND status = ?", requestID, string(domain.PayoutPending)).
-			Updates(map[string]any{
-				"status":      string(domain.PayoutRejected),
-				"admin_notes": notes,
-				"reviewed_by": adminID,
-				"reviewed_at": now,
-				"updated_at":  now,
-			})
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected == 0 {
-			return domain.NewConflict("payout", "payout request is no longer pending")
-		}
-
-		// Release reserved balance (balance_minor stays intact)
-		if err := tx.WithContext(ctx).Model(&model.OrganizerBalanceModel{}).
-			Where("organizer_id = ?", m.OrganizerID).
-			Updates(map[string]any{
-				"reserved_minor": gorm.Expr("GREATEST(0, reserved_minor - ?)", m.AmountMinor),
-				"updated_at":     now,
-			}).Error; err != nil {
-			return err
-		}
-
-		m.Status = string(domain.PayoutRejected)
-		m.AdminNotes = notes
-		m.ReviewedBy = &adminID
-		m.ReviewedAt = &now
-		m.UpdatedAt = now
-		rejected = m.ToDomain()
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return rejected, nil
+	return u.financeTx.RejectPayoutRequestTx(ctx, adminID, requestID, notes)
 }
 
 func (u *financeUseCase) ListAllLedger(ctx context.Context, page, limit int) ([]*domain.LedgerEntryDetail, int64, error) {
@@ -882,186 +652,46 @@ func (u *financeUseCase) GetRefundRequestByID(ctx context.Context, id uuid.UUID)
 }
 
 func (u *financeUseCase) ApproveRefundRequest(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*domain.RefundRequest, error) {
-	var approved *domain.RefundRequest
-	err := u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var m model.RefundRequestModel
-		if err := tx.WithContext(ctx).
-			Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ?", requestID).
-			First(&m).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return domain.NewNotFound("refund_request", requestID)
-			}
-			return err
-		}
-
-		if domain.RefundStatus(m.Status) != domain.RefundPending {
-			return domain.NewConflict("refund_request", "refund request is no longer pending")
-		}
-
-		booking, err := u.bookingRepo.FindByID(ctx, m.BookingID)
-		if err != nil {
-			return err
-		}
-
-		if booking.Status != domain.BookingPaid {
-			return domain.NewConflict("booking", "booking is not in a paid state")
-		}
-
-		event, err := u.eventRepo.FindByID(ctx, booking.EventID)
-		if err != nil {
-			return err
-		}
-
-		settings, err := u.settingsRepo.Get(ctx)
-		if err != nil {
-			return err
-		}
-
-		now := time.Now().UTC()
-		platformFeeBPS := settings.PlatformFeeBPS
-		if platformFeeBPS < 0 {
-			platformFeeBPS = 0
-		}
-		if platformFeeBPS > 10000 {
-			platformFeeBPS = 10000
-		}
-
-		platformFeeKept := domain.CalculateFee(booking.TotalMinor, platformFeeBPS)
-		refundToAttendee := booking.TotalMinor - platformFeeKept
-
-		// Mark tickets as refunded
-		if err := tx.WithContext(ctx).
-			Model(&model.TicketModel{}).
-			Where("booking_id = ? AND status = ?", booking.ID, string(domain.TicketValid)).
-			Updates(map[string]any{
-				"status":     string(domain.TicketRefunded),
-				"updated_at": now,
-			}).Error; err != nil {
-			return err
-		}
-
-		// Restore inventory
-		var itemModels []model.BookingItemModel
-		if err := tx.WithContext(ctx).Where("booking_id = ?", booking.ID).Find(&itemModels).Error; err != nil {
-			return err
-		}
-		for _, im := range itemModels {
-			if err := tx.WithContext(ctx).
-				Model(&model.TicketTypeModel{}).
-				Where("id = ? AND quantity_sold - ? >= 0", im.TicketTypeID, im.Quantity).
-				UpdateColumn("quantity_sold", gorm.Expr("quantity_sold - ?", im.Quantity)).Error; err != nil {
-				return err
-			}
-		}
-
-		// Post refund ledger
-		if err := postgres.PostRefundLedgerTx(tx, ctx, booking, event.OrganizerID); err != nil {
-			return err
-		}
-
-		// Update refund request
-		res := tx.WithContext(ctx).Model(&model.RefundRequestModel{}).
-			Where("id = ? AND status = ?", requestID, string(domain.RefundPending)).
-			Updates(map[string]any{
-				"status":       string(domain.RefundApproved),
-				"admin_notes":  notes,
-				"reviewed_by":  adminID,
-				"reviewed_at":  now,
-				"updated_at":   now,
-			})
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected == 0 {
-			return domain.NewConflict("refund_request", "refund request is no longer pending")
-		}
-
-		m.Status = string(domain.RefundApproved)
-		m.AdminNotes = notes
-		m.ReviewedBy = &adminID
-		m.ReviewedAt = &now
-		m.UpdatedAt = now
-		approved = m.ToDomain()
-
-		// Send refund email to attendee
-		go func() {
-			reqCtx := context.Background()
-			user, err := u.userRepo.FindByID(reqCtx, *booking.UserID)
-			if err != nil || user.Email == "" {
-				return
-			}
-			tickets, err := u.ticketRepo.ListByBooking(reqCtx, booking.ID)
-			if err != nil || len(tickets) == 0 {
-				return
-			}
-			t := tickets[0]
-			_ = u.emailDispatcher.DispatchRefundEmail(
-				reqCtx,
-				user.Email,
-				user.Name,
-				event.Title,
-				event.Venue,
-				event.StartAt.Format("Jan 2, 2006 15:04"),
-				t.TicketNumber,
-				t.QRToken,
-				booking.Reference,
-				fmt.Sprintf("%s %d", booking.Currency, refundToAttendee),
-				fmt.Sprintf("%s %d", booking.Currency, platformFeeKept),
-			)
-		}()
-
-		return nil
-	})
+	res, err := u.financeTx.ApproveRefundRequestTx(ctx, adminID, requestID, notes)
 	if err != nil {
 		return nil, err
 	}
-	return approved, nil
+
+	// Send refund email to attendee
+	go func() {
+		if res.Booking.UserID == nil {
+			return
+		}
+		reqCtx := context.Background()
+		user, err := u.userRepo.FindByID(reqCtx, *res.Booking.UserID)
+		if err != nil || user.Email == "" {
+			return
+		}
+		tickets, err := u.ticketRepo.ListByBooking(reqCtx, res.Booking.ID)
+		if err != nil || len(tickets) == 0 {
+			return
+		}
+		t := tickets[0]
+		_ = u.emailDispatcher.DispatchRefundEmail(
+			reqCtx,
+			user.Email,
+			user.Name,
+			res.Event.Title,
+			res.Event.Venue,
+			res.Event.StartAt.Format("Jan 2, 2006 15:04"),
+			t.TicketNumber,
+			t.QRToken,
+			res.Booking.Reference,
+			fmt.Sprintf("%s %d", res.Booking.Currency, res.RefundToAttendee),
+			fmt.Sprintf("%s %d", res.Booking.Currency, res.PlatformFeeKept),
+		)
+	}()
+
+	return res.Refund, nil
 }
 
 func (u *financeUseCase) RejectRefundRequest(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*domain.RefundRequest, error) {
-	var rejected *domain.RefundRequest
-	err := u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var m model.RefundRequestModel
-		if err := tx.WithContext(ctx).
-			Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ?", requestID).
-			First(&m).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return domain.NewNotFound("refund_request", requestID)
-			}
-			return err
-		}
-
-		if domain.RefundStatus(m.Status) != domain.RefundPending {
-			return domain.NewConflict("refund_request", "refund request is no longer pending")
-		}
-
-		now := time.Now().UTC()
-		res := tx.WithContext(ctx).Model(&model.RefundRequestModel{}).
-			Where("id = ? AND status = ?", requestID, string(domain.RefundPending)).
-			Updates(map[string]any{
-				"status":      string(domain.RefundRejected),
-				"admin_notes": notes,
-				"reviewed_by": adminID,
-				"reviewed_at": now,
-				"updated_at":  now,
-			})
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected == 0 {
-			return domain.NewConflict("refund_request", "refund request is no longer pending")
-		}
-
-		m.Status = string(domain.RefundRejected)
-		m.AdminNotes = notes
-		m.ReviewedBy = &adminID
-		m.ReviewedAt = &now
-		m.UpdatedAt = now
-		rejected = m.ToDomain()
-		return nil
-	})
+	rejected, err := u.financeTx.RejectRefundRequestTx(ctx, adminID, requestID, notes)
 	if err != nil {
 		return nil, err
 	}

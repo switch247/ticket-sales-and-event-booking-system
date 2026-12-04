@@ -84,26 +84,26 @@ type CreateEventRequest struct {
 	Title       string  `json:"title" binding:"required,min=2,max=200"`
 	Slug        string  `json:"slug" binding:"required,min=2,max=220"`
 	Description string  `json:"description" binding:"required"`
-	Category    string  `json:"category" binding:"required,oneof=concert conference workshop sports other"`
+	Category    string  `json:"category" binding:"required,oneof=concert conference workshop sports festival other"`
 	Venue       string  `json:"venue" binding:"required,min=2,max=255"`
 	StartAt     string  `json:"start_at" binding:"required"`
 	EndAt       string  `json:"end_at" binding:"required"`
 	Timezone    string  `json:"timezone" binding:"omitempty,max=64"`
 	Currency    string  `json:"currency" binding:"omitempty,len=3"`
-	CoverImage  *string `json:"cover_image" binding:"omitempty,url"`
+	CoverImage  *string `json:"cover_image" binding:"omitempty"`
 }
 
 // UpdateEventRequest is the payload for updating an event.
 type UpdateEventRequest struct {
 	Title       *string `json:"title" binding:"omitempty,min=2,max=200"`
 	Description *string `json:"description" binding:"omitempty"`
-	Category    *string `json:"category" binding:"omitempty,oneof=concert conference workshop sports other"`
+	Category    *string `json:"category" binding:"omitempty,oneof=concert conference workshop sports festival other"`
 	Venue       *string `json:"venue" binding:"omitempty,min=2,max=255"`
 	StartAt     *string `json:"start_at" binding:"omitempty"`
 	EndAt       *string `json:"end_at" binding:"omitempty"`
 	Timezone    *string `json:"timezone" binding:"omitempty,max=64"`
 	Currency    *string `json:"currency" binding:"omitempty,len=3"`
-	CoverImage  *string `json:"cover_image" binding:"omitempty,url"`
+	CoverImage  *string `json:"cover_image" binding:"omitempty"`
 }
 
 // EventListResponse wraps paginated event results.

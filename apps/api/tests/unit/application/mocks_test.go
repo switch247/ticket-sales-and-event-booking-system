@@ -191,6 +191,11 @@ func (m *MockEmailDispatcher) DispatchRefundEmail(ctx context.Context, email, na
 	return args.Error(0)
 }
 
+func (m *MockEmailDispatcher) DispatchEventCancelledEmail(ctx context.Context, email, name, eventTitle, eventVenue, eventDate, bookingReference, refundAmount string) error {
+	args := m.Called(ctx, email, name, eventTitle, eventVenue, eventDate, bookingReference, refundAmount)
+	return args.Error(0)
+}
+
 func (m *MockEmailDispatcher) Close() {
 	m.Called()
 }
@@ -225,6 +230,11 @@ func (m *MockEventRepository) FindBySlug(ctx context.Context, slug string) (*dom
 
 func (m *MockEventRepository) Update(ctx context.Context, e *domain.Event) error {
 	args := m.Called(ctx, e)
+	return args.Error(0)
+}
+
+func (m *MockEventRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	args := m.Called(ctx, id)
 	return args.Error(0)
 }
 
@@ -263,6 +273,11 @@ func (m *MockEventRepository) CanCancel(ctx context.Context, eventID, organizerI
 func (m *MockEventRepository) ExpirePastEvents(ctx context.Context, now time.Time) (int64, error) {
 	args := m.Called(ctx, now)
 	return args.Get(0).(int64), args.Error(1)
+}
+
+func (m *MockEventRepository) RefreshTrendingScores(ctx context.Context, topN int) error {
+	args := m.Called(ctx, topN)
+	return args.Error(0)
 }
 
 type MockTicketTypeRepository struct {
@@ -384,6 +399,14 @@ func (m *MockBookingRepository) ListByEvent(ctx context.Context, eventID uuid.UU
 
 func (m *MockBookingRepository) ListExpired(ctx context.Context, now time.Time) ([]*domain.Booking, error) {
 	args := m.Called(ctx, now)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*domain.Booking), args.Error(1)
+}
+
+func (m *MockBookingRepository) ListPaidOnlineByEvent(ctx context.Context, eventID uuid.UUID) ([]*domain.Booking, error) {
+	args := m.Called(ctx, eventID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}

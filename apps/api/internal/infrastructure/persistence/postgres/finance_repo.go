@@ -1089,14 +1089,17 @@ func (r *ledgerRepo) GetAdminDashboard(ctx context.Context) (*domain.AdminDashbo
 func (r *ledgerRepo) ListAllSales(ctx context.Context, filter domain.AdminSaleFilter) ([]*domain.Booking, int64, error) {
 	page, limit := normalizePagination(filter.Page, filter.Limit)
 	query := r.db.WithContext(ctx).Model(&model.BookingModel{})
+	if filter.OrganizerID != nil {
+		query = query.Joins("JOIN events e ON e.id = bookings.event_id").Where("e.organizer_id = ?", *filter.OrganizerID)
+	}
 	if filter.Channel != "" {
-		query = query.Where("channel = ?", filter.Channel)
+		query = query.Where("bookings.channel = ?", filter.Channel)
 	}
 	if filter.Status != "" {
-		query = query.Where("status = ?", filter.Status)
+		query = query.Where("bookings.status = ?", filter.Status)
 	}
 	if filter.EventID != nil {
-		query = query.Where("event_id = ?", *filter.EventID)
+		query = query.Where("bookings.event_id = ?", *filter.EventID)
 	}
 
 	var total int64
@@ -1104,12 +1107,43 @@ func (r *ledgerRepo) ListAllSales(ctx context.Context, filter domain.AdminSaleFi
 		return nil, 0, fmt.Errorf("count all sales: %w", err)
 	}
 	var rows []model.BookingModel
-	if err := query.Order("created_at DESC").Offset((page - 1) * limit).Limit(limit).Find(&rows).Error; err != nil {
+	if err := query.Select("bookings.*").Order("bookings.created_at DESC").Offset((page - 1) * limit).Limit(limit).Find(&rows).Error; err != nil {
 		return nil, 0, fmt.Errorf("list all sales: %w", err)
+	}
+	bookingIDs := make([]uuid.UUID, 0, len(rows))
+	for i := range rows {
+		bookingIDs = append(bookingIDs, rows[i].ID)
+	}
+	type ticketAgg struct {
+		BookingID uuid.UUID
+		Total     int64
+		CheckedIn int64
+	}
+	aggByBooking := make(map[uuid.UUID]ticketAgg)
+	if len(bookingIDs) > 0 {
+		var aggs []ticketAgg
+		if err := r.db.WithContext(ctx).Raw(`
+			SELECT
+				booking_id,
+				COUNT(*) AS total,
+				COUNT(*) FILTER (WHERE status = 'used') AS checked_in
+			FROM tickets
+			WHERE booking_id IN ?
+			GROUP BY booking_id
+		`, bookingIDs).Scan(&aggs).Error; err == nil {
+			for _, a := range aggs {
+				aggByBooking[a.BookingID] = a
+			}
+		}
 	}
 	out := make([]*domain.Booking, 0, len(rows))
 	for i := range rows {
-		out = append(out, rows[i].ToDomain())
+		b := rows[i].ToDomain()
+		if agg, ok := aggByBooking[b.ID]; ok {
+			b.TicketsTotal = agg.Total
+			b.TicketsCheckedIn = agg.CheckedIn
+		}
+		out = append(out, b)
 	}
 	return out, total, nil
 }
@@ -1132,9 +1166,25 @@ func (r *ledgerRepo) ListPOSSales(ctx context.Context, posUserID *uuid.UUID, eve
 	if err := query.Order("created_at DESC").Offset((page - 1) * limit).Limit(limit).Find(&rows).Error; err != nil {
 		return nil, 0, fmt.Errorf("list POS sales: %w", err)
 	}
+	bookingIDs := make([]uuid.UUID, 0, len(rows))
+	for i := range rows {
+		bookingIDs = append(bookingIDs, rows[i].ID)
+	}
+	ticketsByBooking := make(map[uuid.UUID][]*domain.Ticket)
+	if len(bookingIDs) > 0 {
+		var tModels []model.TicketModel
+		if err := r.db.WithContext(ctx).Where("booking_id IN ?", bookingIDs).Order("created_at ASC").Find(&tModels).Error; err == nil {
+			for i := range tModels {
+				t := tModels[i].ToDomain()
+				ticketsByBooking[t.BookingID] = append(ticketsByBooking[t.BookingID], t)
+			}
+		}
+	}
 	out := make([]*domain.Booking, 0, len(rows))
 	for i := range rows {
-		out = append(out, rows[i].ToDomain())
+		b := rows[i].ToDomain()
+		b.Tickets = ticketsByBooking[b.ID]
+		out = append(out, b)
 	}
 	return out, total, nil
 }
@@ -1200,6 +1250,8 @@ func (r *ledgerRepo) ListEventAttendance(ctx context.Context, eventID uuid.UUID,
 		CustomerName  *string
 		CustomerPhone *string
 		ScannerID     uuid.UUID
+		ScannerName   *string
+		ScannerEmail  *string
 		Method        string
 		CheckedInAt   time.Time
 	}
@@ -1214,11 +1266,14 @@ func (r *ledgerRepo) ListEventAttendance(ctx context.Context, eventID uuid.UUID,
 			b.customer_name,
 			b.customer_phone,
 			ci.scanner_id,
+			su.name AS scanner_name,
+			su.email AS scanner_email,
 			ci.method,
 			ci.checked_in_at
 		FROM check_ins ci
 		JOIN tickets t ON t.id = ci.ticket_id
 		JOIN bookings b ON b.id = t.booking_id
+		LEFT JOIN users su ON su.id = ci.scanner_id
 		WHERE ci.event_id = ?
 		ORDER BY ci.checked_in_at DESC
 		LIMIT ? OFFSET ?
@@ -1237,6 +1292,8 @@ func (r *ledgerRepo) ListEventAttendance(ctx context.Context, eventID uuid.UUID,
 			CustomerName:  row.CustomerName,
 			CustomerPhone: row.CustomerPhone,
 			ScannerID:     row.ScannerID,
+			ScannerName:   row.ScannerName,
+			ScannerEmail:  row.ScannerEmail,
 			Method:        domain.CheckInMethod(row.Method),
 			CheckedInAt:   row.CheckedInAt,
 		})

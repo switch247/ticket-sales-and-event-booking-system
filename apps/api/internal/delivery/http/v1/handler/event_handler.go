@@ -307,7 +307,31 @@ func (h *EventHandler) Update(c *gin.Context) {
 	response.OK(c, dto.ToEventResponse(event))
 }
 
-// ListPublished returns the public catalog of published events.
+// Delete removes a draft event owned by the authenticated organizer.
+func (h *EventHandler) Delete(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+
+	eventID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid event id", "id must be a UUID")
+		return
+	}
+
+	organizerID, ok := h.resolveOrganizer(c, claims.UserID, false)
+	if !ok {
+		return
+	}
+
+	if err := h.eventUC.Delete(c.Request.Context(), eventID, organizerID); err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"deleted": true})
+}
 func (h *EventHandler) ListPublished(c *gin.Context) {
 	var req dto.EventFilterRequest
 	if err := c.ShouldBindQuery(&req); err != nil {

@@ -309,7 +309,7 @@ func main() {
 			FromEmail: cfg.SMTP.FromEmail,
 			FromName:  cfg.SMTP.FromName,
 		}),
-		dbConn.DB, encSecret,
+		postgres.NewFinanceTxRepository(dbConn.DB, bookingRepo, eventRepo, settingsRepo), encSecret,
 	)
 	bookingUC := application.NewBookingUseCase(
 		bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo,
@@ -322,7 +322,7 @@ func main() {
 			FromEmail: cfg.SMTP.FromEmail,
 			FromName:  cfg.SMTP.FromName,
 		}),
-		dbConn.DB,
+		postgres.NewBookingTxRepository(dbConn.DB),
 		application.WithPaymentGateway(payment.NewSimulatedGateway(0)),
 		application.WithPlatformSettingsRepo(settingsRepo),
 	)
@@ -533,7 +533,7 @@ func main() {
 	log.Info().Int("organizers", seededOrgs).Int("events", seededEvents).Int("images_uploaded", uploadedImgs).Msg("catalog dataset seeded")
 
 	seedRichSalesAndPayouts(ctx, dbConn.DB, bookingUC, financeUC, organizer.ID, attendee.ID, attendee2.ID, attendee.Name, attendee2.Name, posUser.ID, scannerUser.ID)
-	if err := application.NewTrendingWorker(dbConn.DB, 0).RunOnce(ctx); err != nil {
+	if err := application.NewTrendingWorker(eventRepo, 0).RunOnce(ctx); err != nil {
 		log.Warn().Err(err).Msg("failed to compute initial trending scores")
 	}
 

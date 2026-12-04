@@ -17,11 +17,24 @@ import (
 // TicketTypeHandler serves ticket type CRUD operations.
 type TicketTypeHandler struct {
 	ticketTypeUC application.TicketTypeUseCase
+	organizerUC  application.OrganizerUseCase
 }
 
 // NewTicketTypeHandler constructs a TicketTypeHandler.
-func NewTicketTypeHandler(ticketTypeUC application.TicketTypeUseCase) *TicketTypeHandler {
-	return &TicketTypeHandler{ticketTypeUC: ticketTypeUC}
+func NewTicketTypeHandler(ticketTypeUC application.TicketTypeUseCase, organizerUC application.OrganizerUseCase) *TicketTypeHandler {
+	return &TicketTypeHandler{ticketTypeUC: ticketTypeUC, organizerUC: organizerUC}
+}
+
+func (h *TicketTypeHandler) resolveOrganizerID(c *gin.Context, userID uuid.UUID) (uuid.UUID, bool) {
+	if h.organizerUC == nil {
+		return userID, true
+	}
+	profile, err := h.organizerUC.FindOrganizerByUserID(c.Request.Context(), userID)
+	if err != nil {
+		response.HandleError(c, err)
+		return uuid.Nil, false
+	}
+	return profile.ID, true
 }
 
 // Create creates a new ticket type for an event (organizer only, must own the event).
@@ -59,7 +72,12 @@ func (h *TicketTypeHandler) Create(c *gin.Context) {
 		return
 	}
 
-	ticketType, err := h.ticketTypeUC.Create(c.Request.Context(), eventID, claims.UserID, application.CreateTicketTypeInput{
+	organizerID, ok := h.resolveOrganizerID(c, claims.UserID)
+	if !ok {
+		return
+	}
+
+	ticketType, err := h.ticketTypeUC.Create(c.Request.Context(), eventID, organizerID, application.CreateTicketTypeInput{
 		Name:          req.Name,
 		Description:   req.Description,
 		PriceMinor:    req.PriceMinor,
@@ -144,7 +162,12 @@ func (h *TicketTypeHandler) Update(c *gin.Context) {
 		input.SortOrder = req.SortOrder
 	}
 
-	ticketType, err := h.ticketTypeUC.Update(c.Request.Context(), ticketTypeID, claims.UserID, input)
+	organizerID, ok := h.resolveOrganizerID(c, claims.UserID)
+	if !ok {
+		return
+	}
+
+	ticketType, err := h.ticketTypeUC.Update(c.Request.Context(), ticketTypeID, organizerID, input)
 	if err != nil {
 		response.HandleError(c, err)
 		return

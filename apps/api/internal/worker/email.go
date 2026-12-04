@@ -20,6 +20,7 @@ type EmailDispatcher interface {
 	DispatchPasswordResetEmail(ctx context.Context, email, resetToken string) error
 	DispatchTicketSaleEmail(ctx context.Context, email, name, eventTitle, eventVenue, eventDate, ticketNumber, qrToken, bookingReference, totalAmount string) error
 	DispatchRefundEmail(ctx context.Context, email, name, eventTitle, eventVenue, eventDate, ticketNumber, qrToken, bookingReference, refundAmount, platformFeeKept string) error
+	DispatchEventCancelledEmail(ctx context.Context, email, name, eventTitle, eventVenue, eventDate, bookingReference, refundAmount string) error
 	Close()
 }
 
@@ -149,6 +150,12 @@ func (d *SmtpDispatcher) DispatchRefundEmail(_ context.Context, email, name, eve
 	return d.send(email, fmt.Sprintf("Refund processed for %s", eventTitle), body)
 }
 
+// DispatchEventCancelledEmail sends an event cancellation and full refund notice via SMTP.
+func (d *SmtpDispatcher) DispatchEventCancelledEmail(_ context.Context, email, name, eventTitle, eventVenue, eventDate, bookingReference, refundAmount string) error {
+	body := renderEventCancelledEmail(name, eventTitle, eventVenue, eventDate, bookingReference, refundAmount)
+	return d.send(email, fmt.Sprintf("Event cancelled: %s", eventTitle), body)
+}
+
 // Close is a no-op for SMTP (no persistent connection).
 func (d *SmtpDispatcher) Close() {}
 
@@ -242,6 +249,12 @@ func (d *RedisEmailDispatcher) dispatchJob(ctx context.Context, job EmailJob) er
 			job.TicketNumber, job.QRToken,
 			job.BookingReference, job.TotalAmount, job.PlatformFeeKept,
 		)
+	case "event_cancelled":
+		return d.sender.DispatchEventCancelledEmail(
+			ctx, job.Email, job.Name,
+			job.EventTitle, job.EventVenue, job.EventDate,
+			job.BookingReference, job.TotalAmount,
+		)
 	default:
 		return fmt.Errorf("unknown job type: %s", job.JobType)
 	}
@@ -305,6 +318,23 @@ func (d *RedisEmailDispatcher) DispatchRefundEmail(_ context.Context, email, nam
 		TotalAmount:       refundAmount,
 		PlatformFeeKept:   platformFeeKept,
 		MaxAttempts:       5,
+	}
+	data, _ := json.Marshal(payload)
+	return d.rdb.RPush(context.Background(), d.queueKey, string(data)).Err()
+}
+
+// DispatchEventCancelledEmail pushes an event cancellation email job to Redis.
+func (d *RedisEmailDispatcher) DispatchEventCancelledEmail(_ context.Context, email, name, eventTitle, eventVenue, eventDate, bookingReference, refundAmount string) error {
+	payload := jobPayload{
+		JobType:          "event_cancelled",
+		Email:            email,
+		Name:             name,
+		EventTitle:       eventTitle,
+		EventVenue:       eventVenue,
+		EventDate:        eventDate,
+		BookingReference: bookingReference,
+		TotalAmount:      refundAmount,
+		MaxAttempts:      5,
 	}
 	data, _ := json.Marshal(payload)
 	return d.rdb.RPush(context.Background(), d.queueKey, string(data)).Err()
@@ -429,6 +459,25 @@ func (d *asyncEmailDispatcher) DispatchRefundEmail(_ context.Context, email, nam
 	}
 }
 
+func (d *asyncEmailDispatcher) DispatchEventCancelledEmail(_ context.Context, email, name, eventTitle, eventVenue, eventDate, bookingReference, refundAmount string) error {
+	select {
+	case d.jobs <- EmailJob{
+		JobType:          "event_cancelled",
+		Email:            email,
+		Name:             name,
+		EventTitle:       eventTitle,
+		EventVenue:       eventVenue,
+		EventDate:        eventDate,
+		BookingReference: bookingReference,
+		TotalAmount:      refundAmount,
+		MaxAttempts:      5,
+	}:
+		return nil
+	default:
+		return fmt.Errorf("email queue full")
+	}
+}
+
 func (d *asyncEmailDispatcher) Close() {
 	close(d.jobs)
 	d.wg.Wait()
@@ -448,6 +497,7 @@ func (d *NoopEmailDispatcher) DispatchWelcomeEmail(ctx context.Context, email, n
 func (d *NoopEmailDispatcher) DispatchPasswordResetEmail(ctx context.Context, email, resetToken string) error { return nil }
 func (d *NoopEmailDispatcher) DispatchTicketSaleEmail(ctx context.Context, email, name, eventTitle, eventVenue, eventDate, ticketNumber, qrToken, bookingReference, totalAmount string) error { return nil }
 func (d *NoopEmailDispatcher) DispatchRefundEmail(ctx context.Context, email, name, eventTitle, eventVenue, eventDate, ticketNumber, qrToken, bookingReference, refundAmount, platformFeeKept string) error { return nil }
+func (d *NoopEmailDispatcher) DispatchEventCancelledEmail(ctx context.Context, email, name, eventTitle, eventVenue, eventDate, bookingReference, refundAmount string) error { return nil }
 func (d *NoopEmailDispatcher) Close() {}
 
 // ensure interfaces are satisfied
