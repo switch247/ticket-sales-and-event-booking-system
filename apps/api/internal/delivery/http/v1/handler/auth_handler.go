@@ -264,8 +264,9 @@ func (h *AuthHandler) UpdateMe(c *gin.Context) {
 	}
 
 	user, err := h.authUC.UpdateMe(c.Request.Context(), claims.UserID, application.UpdateMeInput{
-		Name:  req.Name,
-		Phone: req.Phone,
+		Name:            req.Name,
+		Phone:           req.Phone,
+		PreferredLocale: req.PreferredLocale,
 	})
 	if err != nil {
 		response.HandleError(c, err)

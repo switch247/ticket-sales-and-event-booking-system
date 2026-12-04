@@ -103,6 +103,13 @@ func (h *FinanceHandler) GetPublicSettings(c *gin.Context) {
 		"support_email":         settings.SupportEmail,
 		"payout_account_schema": settings.PayoutAccountSchema,
 		"pos_can_scan":          settings.POSCanScan,
+		"categories": []gin.H{
+			{"value": domain.CategoryConcert, "label": "Music & Concerts"},
+			{"value": domain.CategoryConference, "label": "Tech & Conferences"},
+			{"value": domain.CategoryWorkshop, "label": "Arts & Workshops"},
+			{"value": domain.CategorySports, "label": "Sports"},
+			{"value": domain.CategoryOther, "label": "Festivals & Nightlife"},
+		},
 	})
 }
 

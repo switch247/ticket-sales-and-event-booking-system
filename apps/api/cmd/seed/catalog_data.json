@@ -5,462 +5,621 @@
       "name": "Beza Kassahun",
       "email": "org.251-takeover@ticketflow.local",
       "business_name": "251 takeover",
-      "description": "Verified event organizer: 251 takeover."
+      "description": "Verified event organizer: 251 takeover.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "black-events",
       "name": "Ezana T Gettu",
       "email": "org.black-events@ticketflow.local",
       "business_name": "Black Events",
-      "description": "Verified event organizer: Black Events."
+      "description": "Verified event organizer: Black Events.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "psy-addis",
       "name": "Andreas Matheos",
       "email": "org.psy-addis@ticketflow.local",
       "business_name": "Psy Addis",
-      "description": "Verified event organizer: Psy Addis."
+      "description": "Verified event organizer: Psy Addis.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "offline",
       "name": "Amanuel Solomon",
       "email": "org.offline@ticketflow.local",
       "business_name": "Offline",
-      "description": "Verified event organizer: Offline."
+      "description": "Verified event organizer: Offline.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "zoya-events",
       "name": "Selamawit Addissu",
       "email": "org.zoya-events@ticketflow.local",
       "business_name": "Zoya Events",
-      "description": "Verified event organizer: Zoya Events."
+      "description": "Verified event organizer: Zoya Events.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "esksta",
       "name": "kidus fekadu",
       "email": "org.esksta@ticketflow.local",
       "business_name": "ESKSTA",
-      "description": "Verified event organizer: ESKSTA."
+      "description": "Verified event organizer: ESKSTA.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "choo-choo",
       "name": "Guta Wakuma Chimsa",
       "email": "org.choo-choo@ticketflow.local",
       "business_name": "CHOO CHOO",
-      "description": "Verified event organizer: CHOO CHOO."
+      "description": "Verified event organizer: CHOO CHOO.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "soso",
       "name": "Bethlehem Abraham",
       "email": "org.soso@ticketflow.local",
       "business_name": "So&So",
-      "description": "Verified event organizer: So&So."
+      "description": "Verified event organizer: So&So.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "habesha-breweries",
       "name": "Saron Hadish",
       "email": "org.habesha-breweries@ticketflow.local",
       "business_name": "Habesha Breweries",
-      "description": "Verified event organizer: Habesha Breweries."
+      "description": "Verified event organizer: Habesha Breweries.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "esat-by-azaria",
       "name": "Azaria Henock",
       "email": "org.esat-by-azaria@ticketflow.local",
       "business_name": "Esat by azaria",
-      "description": "Verified event organizer: Esat by azaria."
+      "description": "Verified event organizer: Esat by azaria.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "zufan-events",
       "name": "Ruth admasu",
       "email": "org.zufan-events@ticketflow.local",
       "business_name": "Zufan events",
-      "description": "Verified event organizer: Zufan events."
+      "description": "Verified event organizer: Zufan events.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "ctrl",
       "name": "Nobel Assefa Zeleke",
       "email": "org.ctrl@ticketflow.local",
       "business_name": "CTRL",
-      "description": "Verified event organizer: CTRL."
+      "description": "Verified event organizer: CTRL.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "ignite-entertainment-events",
       "name": "Naol mengesha",
       "email": "org.ignite-entertainment-events@ticketflow.local",
       "business_name": "Ignite Entertainment & Events",
-      "description": "Verified event organizer: Ignite Entertainment & Events."
+      "description": "Verified event organizer: Ignite Entertainment & Events.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "social-addis",
       "name": "Social Addis",
       "email": "org.social-addis@ticketflow.local",
       "business_name": "Social Addis",
-      "description": "Verified event organizer: Social Addis."
+      "description": "Verified event organizer: Social Addis.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "on-and-on",
       "name": "Tithut Mesele",
       "email": "org.on-and-on@ticketflow.local",
       "business_name": "On and On",
-      "description": "Verified event organizer: On and On."
+      "description": "Verified event organizer: On and On.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "motion-creative",
       "name": "Motion Creative",
       "email": "org.motion-creative@ticketflow.local",
       "business_name": "Motion creative",
-      "description": "Verified event organizer: Motion creative."
+      "description": "Verified event organizer: Motion creative.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "chimp-event-and-promotion",
       "name": "Mikyas zena",
       "email": "org.chimp-event-and-promotion@ticketflow.local",
       "business_name": "chimp event and promotion",
-      "description": "Verified event organizer: chimp event and promotion."
+      "description": "Verified event organizer: chimp event and promotion.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "spatevents",
       "name": "Ananiya Sisay",
       "email": "org.spatevents@ticketflow.local",
       "business_name": "SPATEVENTS",
-      "description": "Verified event organizer: SPATEVENTS."
+      "description": "Verified event organizer: SPATEVENTS.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "gorebete-by-fili",
       "name": "Filimon Tesfasilassie Gebremdhin",
       "email": "org.gorebete-by-fili@ticketflow.local",
       "business_name": "Gorebete by Fili",
-      "description": "Verified event organizer: Gorebete by Fili."
+      "description": "Verified event organizer: Gorebete by Fili.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "hadish-events-and-entertainment",
       "name": "Yohannes Hadish",
       "email": "org.hadish-events-and-entertainment@ticketflow.local",
       "business_name": "HADISH EVENTS AND ENTERTAINMENT",
-      "description": "Verified event organizer: HADISH EVENTS AND ENTERTAINMENT."
+      "description": "Verified event organizer: HADISH EVENTS AND ENTERTAINMENT.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "jambo-fest",
       "name": "Atsede Habtamu",
       "email": "org.jambo-fest@ticketflow.local",
       "business_name": "Jambo fest",
-      "description": "Verified event organizer: Jambo fest."
+      "description": "Verified event organizer: Jambo fest.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "ifest-events",
       "name": "Hermella Hidego",
       "email": "org.ifest-events@ticketflow.local",
       "business_name": "IFEST Events",
-      "description": "Verified event organizer: IFEST Events."
+      "description": "Verified event organizer: IFEST Events.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "addis-sundays",
       "name": "Rutha Teklehaymanot",
       "email": "org.addis-sundays@ticketflow.local",
       "business_name": "Addis Sundays",
-      "description": "Verified event organizer: Addis Sundays."
+      "description": "Verified event organizer: Addis Sundays.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "tedros",
       "name": "Tewodros Temesgen Getahun",
       "email": "org.tedros@ticketflow.local",
       "business_name": "TEDROS",
-      "description": "Verified event organizer: TEDROS."
+      "description": "Verified event organizer: TEDROS.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "casaddis-events",
       "name": "Gabriella Hadish",
       "email": "org.casaddis-events@ticketflow.local",
       "business_name": "Casaddis events",
-      "description": "Verified event organizer: Casaddis events."
+      "description": "Verified event organizer: Casaddis events.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "pulse-events",
       "name": "Mahlet Lulseged",
       "email": "org.pulse-events@ticketflow.local",
       "business_name": "Pulse Events",
-      "description": "Verified event organizer: Pulse Events."
+      "description": "Verified event organizer: Pulse Events.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "aftrdark",
       "name": "AFTR DARK",
       "email": "org.aftrdark@ticketflow.local",
       "business_name": "AFTRDARK",
-      "description": "Verified event organizer: AFTRDARK."
+      "description": "Verified event organizer: AFTRDARK.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "jampiano",
       "name": "KIDUS MICHAEL",
       "email": "org.jampiano@ticketflow.local",
       "business_name": "JAMPIANO",
-      "description": "Verified event organizer: JAMPIANO."
+      "description": "Verified event organizer: JAMPIANO.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "miella-events",
       "name": "Efrata Sheferaw",
       "email": "org.miella-events@ticketflow.local",
       "business_name": "Miella Events",
-      "description": "Verified event organizer: Miella Events."
+      "description": "Verified event organizer: Miella Events.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "wada-entertainment",
       "name": "Oliyad Girma Leta",
       "email": "org.wada-entertainment@ticketflow.local",
       "business_name": "WADA Entertainment",
-      "description": "Verified event organizer: WADA Entertainment."
+      "description": "Verified event organizer: WADA Entertainment.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "meta-events",
       "name": "Euodian Samuel",
       "email": "org.meta-events@ticketflow.local",
       "business_name": "Meta Events",
-      "description": "Verified event organizer: Meta Events."
+      "description": "Verified event organizer: Meta Events.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "diara-advertisement-marketing-agency",
       "name": "Eyob Tesfay Gebremeskel",
       "email": "org.diara-advertisement-marketing-agency@ticketflow.local",
       "business_name": "DIARA ADVERTISEMENT & MARKETING AGENCY",
-      "description": "Verified event organizer: DIARA ADVERTISEMENT & MARKETING AGENCY."
+      "description": "Verified event organizer: DIARA ADVERTISEMENT & MARKETING AGENCY.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "nexus-event-presents",
       "name": "NEXUS EVENTS",
       "email": "org.nexus-event-presents@ticketflow.local",
       "business_name": "Nexus Event Presents",
-      "description": "Verified event organizer: Nexus Event Presents."
+      "description": "Verified event organizer: Nexus Event Presents.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "valeria-events",
       "name": "Hermella Mebratu",
       "email": "org.valeria-events@ticketflow.local",
       "business_name": "Valeria Events",
-      "description": "Verified event organizer: Valeria Events."
+      "description": "Verified event organizer: Valeria Events.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "adhd",
       "name": "Senai Motley",
       "email": "org.adhd@ticketflow.local",
       "business_name": "ADHD",
-      "description": "Verified event organizer: ADHD."
+      "description": "Verified event organizer: ADHD.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "davino-sounds",
       "name": "Dawit Fasil",
       "email": "org.davino-sounds@ticketflow.local",
       "business_name": "Davino sounds",
-      "description": "Verified event organizer: Davino sounds."
+      "description": "Verified event organizer: Davino sounds.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "videobet-cinema",
       "name": "Fanuel Girma",
       "email": "org.videobet-cinema@ticketflow.local",
       "business_name": "Videobet Cinema",
-      "description": "Verified event organizer: Videobet Cinema."
+      "description": "Verified event organizer: Videobet Cinema.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "mignot-special-events",
       "name": "Tadele Biyadglegne",
       "email": "org.mignot-special-events@ticketflow.local",
       "business_name": "MIGNOT SPECIAL EVENTS",
-      "description": "Verified event organizer: MIGNOT SPECIAL EVENTS."
+      "description": "Verified event organizer: MIGNOT SPECIAL EVENTS.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "evangadi",
       "name": "Milkyas Areba",
       "email": "org.evangadi@ticketflow.local",
       "business_name": "Evangadi",
-      "description": "Verified event organizer: Evangadi."
+      "description": "Verified event organizer: Evangadi.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "dutty-tunes",
       "name": "Tekeste wolday",
       "email": "org.dutty-tunes@ticketflow.local",
       "business_name": "DUTTY TUNES",
-      "description": "Verified event organizer: DUTTY TUNES."
+      "description": "Verified event organizer: DUTTY TUNES.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "wub-society",
       "name": "Etsubdink Andarge",
       "email": "org.wub-society@ticketflow.local",
       "business_name": "Wub Society",
-      "description": "Verified event organizer: Wub Society."
+      "description": "Verified event organizer: Wub Society.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "venture-addis",
       "name": "Natnael Girma",
       "email": "org.venture-addis@ticketflow.local",
       "business_name": "Venture Addis",
-      "description": "Verified event organizer: Venture Addis."
+      "description": "Verified event organizer: Venture Addis.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "dnkuan-events",
       "name": "Habtamu Abebe",
       "email": "org.dnkuan-events@ticketflow.local",
       "business_name": "Dnkuan Events",
-      "description": "Verified event organizer: Dnkuan Events."
+      "description": "Verified event organizer: Dnkuan Events.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "birara-genet-charitable-organization",
       "name": "Meseret tefera",
       "email": "org.birara-genet-charitable-organization@ticketflow.local",
       "business_name": "Birara Genet Charitable Organization",
-      "description": "Verified event organizer: Birara Genet Charitable Organization."
+      "description": "Verified event organizer: Birara Genet Charitable Organization.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "afroheatet",
       "name": "Yabsera G/Yohanse",
       "email": "org.afroheatet@ticketflow.local",
       "business_name": "Afroheat.Et",
-      "description": "Verified event organizer: Afroheat.Et."
+      "description": "Verified event organizer: Afroheat.Et.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "studio-11",
       "name": "Yeabsira Behailu",
       "email": "org.studio-11@ticketflow.local",
       "business_name": "Studio 11",
-      "description": "Verified event organizer: Studio 11."
+      "description": "Verified event organizer: Studio 11.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "dagi-promotion-bubbly-entertainment",
       "name": "Dagmawi Tadesse",
       "email": "org.dagi-promotion-bubbly-entertainment@ticketflow.local",
       "business_name": "Dagi Promotion & Bubbly Entertainment",
-      "description": "Verified event organizer: Dagi Promotion & Bubbly Entertainment."
+      "description": "Verified event organizer: Dagi Promotion & Bubbly Entertainment.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "urban-addis",
       "name": "Urban Addis Events",
       "email": "org.urban-addis@ticketflow.local",
       "business_name": "Urban Addis",
-      "description": "Verified event organizer: Urban Addis."
+      "description": "Verified event organizer: Urban Addis.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "dasamba-events",
       "name": "Besufkad Admasu",
       "email": "org.dasamba-events@ticketflow.local",
       "business_name": "Dasamba Events",
-      "description": "Verified event organizer: Dasamba Events."
+      "description": "Verified event organizer: Dasamba Events.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "bole-burners",
       "name": "Senait Araya",
       "email": "org.bole-burners@ticketflow.local",
       "business_name": "Bole Burners",
-      "description": "Verified event organizer: Bole Burners."
+      "description": "Verified event organizer: Bole Burners.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "kebelezero",
       "name": "Robel Yohannes",
       "email": "org.kebelezero@ticketflow.local",
       "business_name": "Kebelezero",
-      "description": "Verified event organizer: Kebelezero."
+      "description": "Verified event organizer: Kebelezero.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "dari-trading-plc",
       "name": "Alexander Gebremeskel",
       "email": "org.dari-trading-plc@ticketflow.local",
       "business_name": "Dari Trading Plc",
-      "description": "Verified event organizer: Dari Trading Plc."
+      "description": "Verified event organizer: Dari Trading Plc.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "sabadoor-events",
       "name": "Abenezer Markos",
       "email": "org.sabadoor-events@ticketflow.local",
       "business_name": "Sabadoor Events",
-      "description": "Verified event organizer: Sabadoor Events."
+      "description": "Verified event organizer: Sabadoor Events.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "why-not-pictures",
       "name": "Abel Engedayehu Lema",
       "email": "org.why-not-pictures@ticketflow.local",
       "business_name": "Why Not Pictures",
-      "description": "Verified event organizer: Why Not Pictures."
+      "description": "Verified event organizer: Why Not Pictures.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "arada-media-and-entertainment",
       "name": "Yafet Tesfai",
       "email": "org.arada-media-and-entertainment@ticketflow.local",
       "business_name": "Arada Media And Entertainment",
-      "description": "Verified event organizer: Arada Media And Entertainment."
+      "description": "Verified event organizer: Arada Media And Entertainment.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "selam-fisseha",
       "name": "Selam Fisseha",
       "email": "org.selam-fisseha@ticketflow.local",
       "business_name": "Selam Fisseha",
-      "description": "Verified event organizer: Selam Fisseha."
+      "description": "Verified event organizer: Selam Fisseha.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "golden-group-hospitality",
       "name": "Eden Mulubrhan",
       "email": "org.golden-group-hospitality@ticketflow.local",
       "business_name": "Golden Group Hospitality",
-      "description": "Verified event organizer: Golden Group Hospitality."
+      "description": "Verified event organizer: Golden Group Hospitality.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "amapiano-worldwide",
       "name": "Kaleb Sheleme",
       "email": "org.amapiano-worldwide@ticketflow.local",
       "business_name": "Amapiano Worldwide",
-      "description": "Verified event organizer: Amapiano Worldwide."
+      "description": "Verified event organizer: Amapiano Worldwide.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "ethiopia-skate",
       "name": "Ethiopia Skate",
       "email": "org.ethiopia-skate@ticketflow.local",
       "business_name": "Ethiopia Skate",
-      "description": "Verified event organizer: Ethiopia Skate."
+      "description": "Verified event organizer: Ethiopia Skate.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "mebreq-trading-plc",
       "name": "Nahom Getu",
       "email": "org.mebreq-trading-plc@ticketflow.local",
       "business_name": "Mebreq Trading PLC",
-      "description": "Verified event organizer: Mebreq Trading PLC."
+      "description": "Verified event organizer: Mebreq Trading PLC.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "on-a-rebel-creatives-plc",
       "name": "Maranata W/Mariyam",
       "email": "org.on-a-rebel-creatives-plc@ticketflow.local",
       "business_name": "On A Rebel Creatives Plc",
-      "description": "Verified event organizer: On A Rebel Creatives Plc."
+      "description": "Verified event organizer: On A Rebel Creatives Plc.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "solace-entertainment-plc",
       "name": "Ermias Yilma",
       "email": "org.solace-entertainment-plc@ticketflow.local",
       "business_name": "Solace Entertainment PLC",
-      "description": "Verified event organizer: Solace Entertainment PLC."
+      "description": "Verified event organizer: Solace Entertainment PLC.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "yolo",
       "name": "Dagmawi mesfin",
       "email": "org.yolo@ticketflow.local",
       "business_name": "YOLO",
-      "description": "Verified event organizer: YOLO."
+      "description": "Verified event organizer: YOLO.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "hager-beqel",
       "name": "Naod Baye",
       "email": "org.hager-beqel@ticketflow.local",
       "business_name": "Hager Beqel",
-      "description": "Verified event organizer: Hager Beqel."
+      "description": "Verified event organizer: Hager Beqel.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "balchut-creatives",
       "name": "Abel Kibebew",
       "email": "org.balchut-creatives@ticketflow.local",
       "business_name": "Balchut Creatives",
-      "description": "Verified event organizer: Balchut Creatives."
+      "description": "Verified event organizer: Balchut Creatives.",
+      "approval_status": "approved",
+      "rejection_reason": ""
     },
     {
       "key": "warka-events",
       "name": "KIDUS FIKADU",
       "email": "org.warka-events@ticketflow.local",
       "business_name": "Warka Events",
-      "description": "Verified event organizer: Warka Events."
+      "description": "Verified event organizer: Warka Events.",
+      "approval_status": "approved",
+      "rejection_reason": ""
+    },
+    {
+      "key": "addis-horizon-events",
+      "name": "Dawit Hailu",
+      "email": "org.addis-horizon-events@ticketflow.local",
+      "business_name": "Addis Horizon Events",
+      "description": "Concerts and cultural showcases across Addis Ababa.",
+      "approval_status": "pending",
+      "rejection_reason": ""
+    },
+    {
+      "key": "rift-valley-festivals",
+      "name": "Hanna Tadesse",
+      "email": "org.rift-valley-festivals@ticketflow.local",
+      "business_name": "Rift Valley Festivals PLC",
+      "description": "Outdoor lakefront music and food festivals.",
+      "approval_status": "pending",
+      "rejection_reason": ""
+    },
+    {
+      "key": "blue-nile-expos",
+      "name": "Samuel Girma",
+      "email": "org.blue-nile-expos@ticketflow.local",
+      "business_name": "Blue Nile Expos",
+      "description": "Trade expos and technology summits.",
+      "approval_status": "rejected",
+      "rejection_reason": "Missing valid business license and TIN documentation."
     }
   ],
   "events": [
@@ -657,8 +816,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/8q23euqEqfnDcnj97",
-      "start_at": "2026-11-28T19:00:00+03:00",
-      "end_at": "2026-11-29T03:00:00+03:00",
+      "start_at": "2026-12-10T19:00:00+03:00",
+      "end_at": "2026-12-11T03:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "techachill.jpeg",
@@ -691,8 +850,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "",
-      "start_at": "2026-11-29T01:00:00+03:00",
-      "end_at": "2026-11-30T12:00:00+03:00",
+      "start_at": "2026-12-11T01:00:00+03:00",
+      "end_at": "2026-12-11T12:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "mirror-painting.jpeg",
@@ -765,8 +924,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/Z2QyV4YLmM6HR1vUA?g_st=ic",
-      "start_at": "2026-11-26T17:00:00+03:00",
-      "end_at": "2026-11-26T20:30:00+03:00",
+      "start_at": "2026-12-13T17:00:00+03:00",
+      "end_at": "2026-12-13T20:30:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "game-nights.jpeg",
@@ -797,8 +956,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/xMuzWhJMhY7Ehd4u9?g_st=ic",
-      "start_at": "2026-11-27T22:00:00+03:00",
-      "end_at": "2026-11-28T04:00:00+03:00",
+      "start_at": "2026-12-14T22:00:00+03:00",
+      "end_at": "2026-12-15T04:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "monkey-business.jpeg",
@@ -830,8 +989,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/VEzvG44LDgzbUfZ56?g_st=ic",
-      "start_at": "2026-11-21T18:00:00+03:00",
-      "end_at": "2026-11-22T01:00:00+03:00",
+      "start_at": "2026-12-15T18:00:00+03:00",
+      "end_at": "2026-12-16T01:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "",
@@ -870,8 +1029,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/SstRs2Sph43hWxZCA?g_st=ic",
-      "start_at": "2026-11-22T12:00:00+03:00",
-      "end_at": "2026-11-22T20:30:00+03:00",
+      "start_at": "2026-12-16T12:00:00+03:00",
+      "end_at": "2026-12-16T20:30:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "",
@@ -902,8 +1061,8 @@
       "city": "Addis abeba",
       "country": "Ethiopia",
       "location_url": "",
-      "start_at": "2026-11-22T12:00:00+03:00",
-      "end_at": "2026-11-22T23:54:00+03:00",
+      "start_at": "2026-12-17T12:00:00+03:00",
+      "end_at": "2026-12-17T23:54:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "item-2.jpeg",
@@ -934,8 +1093,8 @@
       "city": "Addis Ababa Ethiopia",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/hrqc58SsBJkBoudbA",
-      "start_at": "2026-11-28T19:20:00+03:00",
-      "end_at": "2026-11-29T18:00:00+03:00",
+      "start_at": "2026-12-18T19:20:00+03:00",
+      "end_at": "2026-12-19T18:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "ctrl-ep-03.jpeg",
@@ -966,8 +1125,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "",
-      "start_at": "2026-11-19T18:00:00+03:00",
-      "end_at": "2026-11-19T21:00:00+03:00",
+      "start_at": "2026-12-19T18:00:00+03:00",
+      "end_at": "2026-12-19T21:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "hager-soul-2.jpeg",
@@ -1000,8 +1159,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/Vma3obSMPnFchSHP7",
-      "start_at": "2026-11-21T17:00:00+03:00",
-      "end_at": "2026-11-22T02:00:00+03:00",
+      "start_at": "2026-12-20T17:00:00+03:00",
+      "end_at": "2026-12-21T02:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "zuret.png",
@@ -1036,8 +1195,8 @@
       "city": "addis ababa",
       "country": "Ethiopia",
       "location_url": "",
-      "start_at": "2026-11-14T18:00:00+03:00",
-      "end_at": "2026-11-15T00:00:00+03:00",
+      "start_at": "2026-12-21T18:00:00+03:00",
+      "end_at": "2026-12-22T00:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "feta-society.jpeg",
@@ -1066,8 +1225,8 @@
       "city": "Addis Abeba",
       "country": "ethiopia",
       "location_url": "",
-      "start_at": "2026-11-26T19:00:00+03:00",
-      "end_at": "2026-11-26T21:00:00+03:00",
+      "start_at": "2026-12-22T19:00:00+03:00",
+      "end_at": "2026-12-22T21:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "deep-listening-sewa-detox.jpeg",
@@ -1096,8 +1255,8 @@
       "city": "ADDIS ABEBA",
       "country": "ETHIOPIA",
       "location_url": "https://maps.apple.com/place?address=Bole,%20Ethiopia&coordinate=9.005634,38.820229&name=The%20Venue%20Warehouse%20%7C%20Jackros&place-id=I9DA5B6A48BA6D2A9&map=explore",
-      "start_at": "2026-11-28T15:14:00+03:00",
-      "end_at": "2026-11-29T03:15:00+03:00",
+      "start_at": "2026-12-23T15:14:00+03:00",
+      "end_at": "2026-12-24T03:15:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "on-on-episode-19.jpeg",
@@ -1132,8 +1291,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/Y6tAhJhMQYWr84Ar5?g_st=ic",
-      "start_at": "2026-11-12T17:00:00+03:00",
-      "end_at": "2026-11-12T21:00:00+03:00",
+      "start_at": "2026-12-24T17:00:00+03:00",
+      "end_at": "2026-12-24T21:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "game-night.jpeg",
@@ -1164,8 +1323,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/8b9DEpTkjCnov1A39?g_st=ic",
-      "start_at": "2026-11-14T18:00:00+03:00",
-      "end_at": "2026-11-15T02:00:00+03:00",
+      "start_at": "2026-12-25T18:00:00+03:00",
+      "end_at": "2026-12-26T02:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "maadcity-ep-iv.jpeg",
@@ -1196,8 +1355,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/LJvm81uVLe9DThUs9",
-      "start_at": "2026-11-14T16:00:00+03:00",
-      "end_at": "2026-11-15T03:00:00+03:00",
+      "start_at": "2026-12-26T16:00:00+03:00",
+      "end_at": "2026-12-27T03:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "jubilation-africa.jpeg",
@@ -1246,8 +1405,8 @@
       "city": "Langano",
       "country": "Ethiopia",
       "location_url": "",
-      "start_at": "2026-11-20T10:00:00+03:00",
-      "end_at": "2026-11-22T10:00:00+03:00",
+      "start_at": "2026-12-27T10:00:00+03:00",
+      "end_at": "2026-12-28T10:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "camping-to-coast.jpeg",
@@ -1287,8 +1446,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/goj18Jn37GfCfBL57",
-      "start_at": "2026-11-07T17:00:00+03:00",
-      "end_at": "2026-11-08T23:00:00+03:00",
+      "start_at": "2026-12-28T17:00:00+03:00",
+      "end_at": "2026-12-28T23:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "by-fili.png",
@@ -1319,8 +1478,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/NyVorQ6sGAx938LD6?g_st=ic",
-      "start_at": "2026-11-07T18:00:00+03:00",
-      "end_at": "2026-11-08T02:00:00+03:00",
+      "start_at": "2026-12-29T18:00:00+03:00",
+      "end_at": "2026-12-30T02:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "the-lab.jpeg",
@@ -1359,8 +1518,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/rQFcu5aXb8AGwszN9?g_st=ic",
-      "start_at": "2026-10-28T17:00:00+03:00",
-      "end_at": "2026-10-30T21:30:00+03:00",
+      "start_at": "2026-12-30T17:00:00+03:00",
+      "end_at": "2026-12-30T21:30:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "game-nights-2.jpeg",
@@ -1391,8 +1550,8 @@
       "city": "Addis Abeba",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/Pu82Qx6RBHFNrDM6A",
-      "start_at": "2026-11-05T19:00:00+03:00",
-      "end_at": "2026-11-05T21:00:00+03:00",
+      "start_at": "2026-12-05T19:00:00+03:00",
+      "end_at": "2026-12-05T21:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "deep-listening-sulaf-aba.jpeg",
@@ -1423,8 +1582,8 @@
       "city": "Addis Ababa, Ethiopia",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/U2478zZgxXQJFjxN8",
-      "start_at": "2026-10-31T18:00:00+03:00",
-      "end_at": "2026-11-01T04:00:00+03:00",
+      "start_at": "2026-12-06T18:00:00+03:00",
+      "end_at": "2026-12-07T04:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "jambo-fest.jpeg",
@@ -1455,8 +1614,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "",
-      "start_at": "2026-10-29T18:00:00+03:00",
-      "end_at": "2026-10-29T21:00:00+03:00",
+      "start_at": "2026-12-07T18:00:00+03:00",
+      "end_at": "2026-12-07T21:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "hager-soul-3.jpeg",
@@ -1489,8 +1648,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/6zoL6NikLJRHpZmdA?g_st=ic",
-      "start_at": "2026-10-31T19:00:00+03:00",
-      "end_at": "2026-11-01T02:00:00+03:00",
+      "start_at": "2026-12-08T19:00:00+03:00",
+      "end_at": "2026-12-09T02:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "caribbean-afronight-ed-5.jpeg",
@@ -1527,8 +1686,8 @@
       "city": "Addis Ababa, Ethiopia",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/NogazG325Qn7qWtZ9",
-      "start_at": "2026-10-25T11:18:00+03:00",
-      "end_at": "2026-10-25T22:00:00+03:00",
+      "start_at": "2026-12-09T11:18:00+03:00",
+      "end_at": "2026-12-09T22:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "addis-sundays.jpeg",
@@ -1564,8 +1723,8 @@
       "city": "Addis Abab",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/Yia2s2WFUEahsrp37?g_st=ic",
-      "start_at": "2026-10-30T21:00:00+03:00",
-      "end_at": "2026-10-31T04:00:00+03:00",
+      "start_at": "2026-12-10T21:00:00+03:00",
+      "end_at": "2026-12-11T04:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "monkey-business-halloween-edition.jpeg",
@@ -1598,8 +1757,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://share.google/bywSYEMCHej29Ma5f",
-      "start_at": "2026-10-31T19:00:00+03:00",
-      "end_at": "2026-11-02T01:00:00+03:00",
+      "start_at": "2026-12-11T19:00:00+03:00",
+      "end_at": "2026-12-12T01:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "friends-halloween-rave.jpeg",
@@ -1630,8 +1789,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://maps.google.com/?q=Sambusa-Ga%204%20kilo%20Eri%20Bekentu,%20Addis%20Ababa&ftid=0x164b85001fdc998f:0x2e3f1dcc19b24ec5&entry=gps&shh=CAE&lucs=,94297699,94231188,94280568,100821555,47071704,100809208,94218641,94282134,100835699,94286869,100820247,100822504,100838877,121816461&g_st=ic",
-      "start_at": "2026-10-25T01:00:00+03:00",
-      "end_at": "2026-10-26T05:00:00+03:00",
+      "start_at": "2026-12-12T01:00:00+03:00",
+      "end_at": "2026-12-12T05:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "sparkle-of-hope-x-hoh.jpeg",
@@ -1662,8 +1821,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/cJDzbfN7tYb3RB5F9",
-      "start_at": "2026-10-24T16:00:00+03:00",
-      "end_at": "2026-10-25T04:00:00+03:00",
+      "start_at": "2026-12-13T16:00:00+03:00",
+      "end_at": "2026-12-14T04:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "zoya.png",
@@ -1696,8 +1855,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "https://maps.app.goo.gl/k8cShuekzguWXEei7",
-      "start_at": "2026-10-24T19:00:00+03:00",
-      "end_at": "2026-10-25T01:00:00+03:00",
+      "start_at": "2026-12-14T19:00:00+03:00",
+      "end_at": "2026-12-15T01:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "casaddis-vol4-a-2000s-rnb-hiphop-fest.png",
@@ -1733,8 +1892,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "",
-      "start_at": "2026-10-31T12:00:00+03:00",
-      "end_at": "2026-11-01T08:30:00+03:00",
+      "start_at": "2026-12-15T12:00:00+03:00",
+      "end_at": "2026-12-16T08:30:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "halloween-night-by-pulse-events.jpeg",
@@ -1767,8 +1926,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "",
-      "start_at": "2026-10-31T17:00:00+03:00",
-      "end_at": "2026-11-01T03:00:00+03:00",
+      "start_at": "2026-12-16T17:00:00+03:00",
+      "end_at": "2026-12-17T03:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "aftrdark-et-halloweekend.png",
@@ -1803,8 +1962,8 @@
       "city": "Addis ababa",
       "country": "Ethiopia",
       "location_url": "",
-      "start_at": "2026-10-17T17:00:00+03:00",
-      "end_at": "2026-10-18T03:00:00+03:00",
+      "start_at": "2026-12-17T17:00:00+03:00",
+      "end_at": "2026-12-18T03:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "jampiano.jpeg",
@@ -1843,8 +2002,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "",
-      "start_at": "2026-10-24T06:00:00+03:00",
-      "end_at": "2026-10-25T01:00:00+03:00",
+      "start_at": "2026-12-18T06:00:00+03:00",
+      "end_at": "2026-12-19T01:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "avenida-desperados.jpeg",
@@ -1889,8 +2048,8 @@
       "city": "Addis Abeba",
       "country": "Ethiopia",
       "location_url": "",
-      "start_at": "2026-10-15T19:00:00+03:00",
-      "end_at": "2026-10-15T21:00:00+03:00",
+      "start_at": "2026-12-19T19:00:00+03:00",
+      "end_at": "2026-12-19T21:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "deep-listening-lodu-wine-honey.jpeg",
@@ -1919,8 +2078,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "",
-      "start_at": "2026-10-03T04:00:00+03:00",
-      "end_at": "2026-10-04T06:00:00+03:00",
+      "start_at": "2026-12-20T04:00:00+03:00",
+      "end_at": "2026-12-20T06:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "irrecha-after-party-vol2.jpeg",
@@ -1953,8 +2112,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "",
-      "start_at": "2026-10-10T17:00:00+03:00",
-      "end_at": "2026-10-11T01:00:00+03:00",
+      "start_at": "2026-12-21T17:00:00+03:00",
+      "end_at": "2026-12-22T01:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "the-exstacy-vol-2-y2k-version.jpeg",
@@ -1999,8 +2158,8 @@
       "city": "Addis Ababa",
       "country": "Ethiopia",
       "location_url": "",
-      "start_at": "2026-11-07T13:00:00+03:00",
-      "end_at": "2026-11-08T02:00:00+03:00",
+      "start_at": "2026-12-22T13:00:00+03:00",
+      "end_at": "2026-12-23T02:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "afrodelix-v12.jpeg",
@@ -2044,8 +2203,8 @@
       "city": "Addis Abeba",
       "country": "Ethiopia",
       "location_url": "",
-      "start_at": "2026-10-01T19:00:00+03:00",
-      "end_at": "2026-10-01T21:00:00+03:00",
+      "start_at": "2026-12-23T19:00:00+03:00",
+      "end_at": "2026-12-23T21:00:00+03:00",
       "timezone": "Africa/Addis_Ababa",
       "currency": "ETB",
       "cover_filename": "deep-listening-mereba-the-jungle-is-the-only-way-out.jpeg",

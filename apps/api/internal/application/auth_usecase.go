@@ -265,8 +265,15 @@ func (a *authUseCase) UpdateMe(ctx context.Context, userID uuid.UUID, in UpdateM
 		return nil, err
 	}
 
-	user.Name = strings.TrimSpace(in.Name)
-	user.Phone = in.Phone
+	if strings.TrimSpace(in.Name) != "" {
+		user.Name = strings.TrimSpace(in.Name)
+	}
+	if in.Phone != nil {
+		user.Phone = in.Phone
+	}
+	if in.PreferredLocale != nil && (*in.PreferredLocale == "en" || *in.PreferredLocale == "am") {
+		user.PreferredLocale = *in.PreferredLocale
+	}
 	if err := a.userRepo.Update(ctx, user); err != nil {
 		return nil, err
 	}

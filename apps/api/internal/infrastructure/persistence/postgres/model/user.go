@@ -19,6 +19,7 @@ type UserModel struct {
 	Status             string         `gorm:"type:varchar(20);not null;default:active"`
 	OrganizerID        *uuid.UUID     `gorm:"type:uuid;index"`
 	MustChangePassword bool           `gorm:"not null;default:false"`
+	PreferredLocale    string         `gorm:"type:varchar(10);not null;default:'en'"`
 	LastLoginAt        *time.Time     `gorm:"type:timestamptz"`
 	CreatedAt          time.Time      `gorm:"not null"`
 	UpdatedAt          time.Time      `gorm:"not null"`
@@ -51,6 +52,7 @@ func (m *UserModel) ToDomain() *domain.User {
 		Status:             domain.UserStatus(m.Status),
 		OrganizerID:        m.OrganizerID,
 		MustChangePassword: m.MustChangePassword,
+		PreferredLocale:    m.PreferredLocale,
 		LastLoginAt:        m.LastLoginAt,
 		CreatedAt:          m.CreatedAt,
 		UpdatedAt:          m.UpdatedAt,
@@ -74,6 +76,11 @@ func FromDomainUser(u *domain.User) *UserModel {
 		status = string(domain.UserStatusActive)
 	}
 
+	locale := u.PreferredLocale
+	if locale == "" {
+		locale = "en"
+	}
+
 	return &UserModel{
 		ID:                 u.ID,
 		Name:               u.Name,
@@ -84,6 +91,7 @@ func FromDomainUser(u *domain.User) *UserModel {
 		Status:             status,
 		OrganizerID:        u.OrganizerID,
 		MustChangePassword: u.MustChangePassword,
+		PreferredLocale:    locale,
 		LastLoginAt:        u.LastLoginAt,
 		CreatedAt:          u.CreatedAt,
 		UpdatedAt:          u.UpdatedAt,

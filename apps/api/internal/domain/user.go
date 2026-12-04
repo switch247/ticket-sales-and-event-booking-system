@@ -54,6 +54,7 @@ type User struct {
 	Status             UserStatus
 	OrganizerID        *uuid.UUID // set for POS and scanner accounts
 	MustChangePassword bool
+	PreferredLocale    string
 	LastLoginAt        *time.Time
 	CreatedAt          time.Time
 	UpdatedAt          time.Time

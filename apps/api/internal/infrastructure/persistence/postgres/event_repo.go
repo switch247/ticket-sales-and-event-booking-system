@@ -113,7 +113,14 @@ func (r *eventRepo) ListPublished(ctx context.Context, filter domain.EventFilter
 		return nil, 0, fmt.Errorf("failed to count events: %w", err)
 	}
 
-	order := "start_at ASC"
+	order := "CASE WHEN end_at > NOW() THEN 0 ELSE 1 END ASC, CASE WHEN end_at > NOW() THEN start_at END ASC, start_at DESC"
+	switch strings.ToLower(strings.TrimSpace(filter.Sort)) {
+	case "featured":
+		order = "CASE WHEN end_at > NOW() THEN 0 ELSE 1 END ASC, CASE WHEN is_featured = true AND (featured_until IS NULL OR featured_until > NOW()) THEN 0 ELSE 1 END ASC, CASE WHEN end_at > NOW() THEN start_at END ASC, start_at DESC"
+	case "trending":
+		order = "CASE WHEN end_at > NOW() THEN 0 ELSE 1 END ASC, popularity_score DESC, CASE WHEN end_at > NOW() THEN start_at END ASC, start_at DESC"
+	}
+
 	var rows []model.EventModel
 	if err := query.Order(order).
 		Offset((filter.Page - 1) * filter.Limit).
@@ -123,9 +130,38 @@ func (r *eventRepo) ListPublished(ctx context.Context, filter domain.EventFilter
 	}
 
 	events := make([]*domain.Event, 0, len(rows))
+	eventIDs := make([]uuid.UUID, 0, len(rows))
 	for i := range rows {
-		events = append(events, rows[i].ToDomain())
+		ev := rows[i].ToDomain()
+		events = append(events, ev)
+		eventIDs = append(eventIDs, ev.ID)
 	}
+
+	if len(eventIDs) > 0 {
+		type trendRow struct {
+			EventID string `gorm:"column:event_id"`
+			Qty     int64  `gorm:"column:qty"`
+		}
+		var trends []trendRow
+		if err := r.db.WithContext(ctx).Raw(`
+			SELECT bi.event_id::text AS event_id, COALESCE(SUM(bi.quantity), 0) AS qty
+			FROM booking_items bi
+			JOIN bookings b ON b.id = bi.booking_id
+			WHERE bi.event_id IN ? AND b.status = 'paid' AND b.created_at >= NOW() - INTERVAL '7 days'
+			GROUP BY bi.event_id
+		`, eventIDs).Scan(&trends).Error; err == nil {
+			trendMap := make(map[string]int64, len(trends))
+			for _, tr := range trends {
+				trendMap[tr.EventID] = tr.Qty
+			}
+			for _, ev := range events {
+				if trendMap[ev.ID.String()] >= 3 {
+					ev.IsTrending = true
+				}
+			}
+		}
+	}
+
 	return events, total, nil
 }
 

@@ -183,6 +183,10 @@ func main() {
 	defer reaperCancel()
 	go expirationReaper.Start(reaperCtx)
 
+	// Background worker: computes popularity scores and marks top upcoming events as trending.
+	trendingWorker := application.NewTrendingWorker(dbConn.DB, 10*time.Minute)
+	go trendingWorker.Start(reaperCtx)
+
 	var uploadHandler *handler.UploadHandler
 	storageService, storageErr := storage.NewMinIOStorage(cfg.Storage)
 	if storageErr != nil {

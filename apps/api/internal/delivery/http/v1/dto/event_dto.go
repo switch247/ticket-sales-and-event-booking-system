@@ -25,7 +25,10 @@ type EventResponse struct {
 	Currency      string               `json:"currency"`
 	CoverImageURL *string              `json:"cover_image_url,omitempty"`
 	IsFeatured    bool                 `json:"is_featured"`
-	IsTrending    bool                 `json:"is_trending"`
+	FeaturedUntil   *time.Time           `json:"featured_until,omitempty"`
+	IsTrending      bool                 `json:"is_trending"`
+	PopularityScore int64                `json:"popularity_score"`
+	IsExpired       bool                 `json:"is_expired"`
 	MinAge        int                  `json:"min_age"`
 	Tags          []string             `json:"tags,omitempty"`
 	ShortCode     *string              `json:"short_code,omitempty"`
@@ -42,6 +45,7 @@ func ToEventResponse(e *domain.Event) EventResponse {
 	if e == nil {
 		return EventResponse{}
 	}
+	now := time.Now().UTC()
 	return EventResponse{
 		ID:            e.ID,
 		OrganizerID:   e.OrganizerID,
@@ -58,8 +62,11 @@ func ToEventResponse(e *domain.Event) EventResponse {
 		Timezone:      e.Timezone,
 		Currency:      e.Currency,
 		CoverImageURL: e.CoverImageURL,
-		IsFeatured:    e.IsFeatured,
-		IsTrending:    e.IsTrending,
+		IsFeatured:    e.IsActivelyFeatured(now),
+		FeaturedUntil:   e.FeaturedUntil,
+		IsTrending:      e.IsTrending,
+		PopularityScore: e.PopularityScore,
+		IsExpired:       e.IsExpired(now),
 		MinAge:        e.MinAge,
 		Tags:          e.Tags,
 		ShortCode:     e.ShortCode,
@@ -113,6 +120,13 @@ type EventFilterRequest struct {
 	Category string `form:"category"`
 	From     string `form:"from"`
 	To       string `form:"to"`
+	Sort     string `form:"sort"`
 	Page     int    `form:"page"`
 	Limit    int    `form:"limit"`
+}
+
+// FeatureEventRequest sets or clears an event's time-limited featured status.
+type FeatureEventRequest struct {
+	IsFeatured    bool `json:"is_featured"`
+	DurationHours int  `json:"duration_hours"`
 }

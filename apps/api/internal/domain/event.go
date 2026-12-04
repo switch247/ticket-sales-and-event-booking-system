@@ -54,8 +54,10 @@ type Event struct {
 	Currency      string // settlement currency for the event (e.g. ETB, USD, EUR)
 	CoverImageURL *string
 	IsFeatured    bool
-	IsTrending    bool
-	MinAge        int
+	FeaturedUntil   *time.Time
+	IsTrending      bool
+	PopularityScore int64
+	MinAge          int
 	Tags          []string
 	ShortCode     *string
 	Status        EventStatus
@@ -76,12 +78,26 @@ func (e *Event) IsSellable(now time.Time) bool {
 	return e.Status == EventPublished && now.Before(e.EndAt)
 }
 
+// IsExpired reports whether the event end time has passed.
+func (e *Event) IsExpired(now time.Time) bool {
+	return !now.Before(e.EndAt)
+}
+
+// IsActivelyFeatured reports whether the event is currently featured (unexpired).
+func (e *Event) IsActivelyFeatured(now time.Time) bool {
+	if !e.IsFeatured {
+		return false
+	}
+	return e.FeaturedUntil == nil || e.FeaturedUntil.After(now)
+}
+
 // EventFilter is the public catalog query.
 type EventFilter struct {
 	Search   string
 	Category EventCategory
 	From     *time.Time
 	To       *time.Time
+	Sort     string
 	Page     int
 	Limit    int
 }

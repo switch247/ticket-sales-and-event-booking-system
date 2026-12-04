@@ -2,16 +2,45 @@ package worker
 
 import (
 	"bytes"
+	"embed"
 	"html/template"
-	"path/filepath"
+	"path"
+	"strings"
 )
 
-// renderTemplate renders a named template with the given data.
+//go:embed templates
+var templateFS embed.FS
+
+// renderTemplate renders a named English email template with the given data.
 func renderTemplate(name string, data any) (string, error) {
-	tmpl, err := template.ParseFiles(filepath.Join("templates", name+".html"))
+	return renderTemplateWithLocale("en", name, data)
+}
+
+// renderTemplateWithLocale renders a localized email template from templates/<locale>/<name>.html,
+// falling back to templates/en/<name>.html when the requested locale is missing.
+func renderTemplateWithLocale(locale, name string, data any) (string, error) {
+	loc := strings.ToLower(strings.TrimSpace(locale))
+	if loc == "" {
+		loc = "en"
+	}
+
+	candidates := []string{
+		path.Join("templates", loc, name+".html"),
+		path.Join("templates", "en", name+".html"),
+	}
+
+	var tmpl *template.Template
+	var err error
+	for _, p := range candidates {
+		tmpl, err = template.ParseFS(templateFS, p)
+		if err == nil {
+			break
+		}
+	}
 	if err != nil {
 		return "", err
 	}
+
 	var buf bytes.Buffer
 	if err := tmpl.Execute(&buf, data); err != nil {
 		return "", err

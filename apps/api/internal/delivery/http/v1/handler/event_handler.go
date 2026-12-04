@@ -175,6 +175,35 @@ func (h *EventHandler) AdminCancel(c *gin.Context) {
 	response.OK(c, dto.ToEventResponse(event))
 }
 
+// AdminSetFeatured sets or clears time-limited featured status on an event.
+func (h *EventHandler) AdminSetFeatured(c *gin.Context) {
+	eventID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid event id", "id must be a UUID")
+		return
+	}
+	var req dto.FeatureEventRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid request payload", err.Error())
+		return
+	}
+	var featuredUntil *time.Time
+	if req.IsFeatured {
+		hours := req.DurationHours
+		if hours <= 0 {
+			hours = 168 // default 7 days
+		}
+		t := time.Now().UTC().Add(time.Duration(hours) * time.Hour)
+		featuredUntil = &t
+	}
+	event, err := h.eventUC.AdminSetFeatured(c.Request.Context(), eventID, req.IsFeatured, featuredUntil)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToEventResponse(event))
+}
+
 // Get returns an event by ID (public).
 func (h *EventHandler) Get(c *gin.Context) {
 	eventID, err := uuid.Parse(c.Param("id"))
@@ -327,6 +356,7 @@ func (h *EventHandler) ListPublished(c *gin.Context) {
 		Category: category,
 		From:     from,
 		To:       to,
+		Sort:     strings.TrimSpace(req.Sort),
 		Page:     page,
 		Limit:    limit,
 	})

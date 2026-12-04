@@ -42,8 +42,9 @@ type ChangePasswordRequest struct {
 
 // UpdateProfileRequest holds user profile update attributes.
 type UpdateProfileRequest struct {
-	Name  string  `json:"name" binding:"required,min=2,max=150"`
-	Phone *string `json:"phone" binding:"omitempty,max=30"`
+	Name            string  `json:"name" binding:"omitempty,min=2,max=150"`
+	Phone           *string `json:"phone" binding:"omitempty,max=30"`
+	PreferredLocale *string `json:"preferred_locale" binding:"omitempty,oneof=en am"`
 }
 
 // UserResponse represents safe user details exposed to clients.
@@ -56,6 +57,7 @@ type UserResponse struct {
 	Status             domain.UserStatus `json:"status"`
 	OrganizerID        *uuid.UUID        `json:"organizer_id,omitempty"`
 	MustChangePassword bool              `json:"must_change_password"`
+	PreferredLocale    string            `json:"preferred_locale"`
 	CreatedAt          time.Time         `json:"created_at"`
 }
 
@@ -71,6 +73,10 @@ func ToUserResponse(u *domain.User) UserResponse {
 	if u == nil {
 		return UserResponse{}
 	}
+	locale := u.PreferredLocale
+	if locale == "" {
+		locale = "en"
+	}
 	return UserResponse{
 		ID:                 u.ID,
 		Name:               u.Name,
@@ -80,6 +86,7 @@ func ToUserResponse(u *domain.User) UserResponse {
 		Status:             u.Status,
 		OrganizerID:        u.OrganizerID,
 		MustChangePassword: u.MustChangePassword,
+		PreferredLocale:    locale,
 		CreatedAt:          u.CreatedAt,
 	}
 }

@@ -87,6 +87,7 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		adminGroup.POST("/organizers/:id/reject", handlers.Organizer.Reject)
 		if handlers.Event != nil {
 			adminGroup.POST("/events/:id/cancel", handlers.Event.AdminCancel)
+			adminGroup.POST("/events/:id/feature", handlers.Event.AdminSetFeatured)
 		}
 	}
 

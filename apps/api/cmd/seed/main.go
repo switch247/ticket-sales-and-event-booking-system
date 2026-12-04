@@ -40,11 +40,13 @@ const demoPassword = "Password123!"
 
 type catalogSeedPayload struct {
 	Organizers []struct {
-		Key          string `json:"key"`
-		Name         string `json:"name"`
-		Email        string `json:"email"`
-		BusinessName string `json:"business_name"`
-		Description  string `json:"description"`
+		Key             string `json:"key"`
+		Name            string `json:"name"`
+		Email           string `json:"email"`
+		BusinessName    string `json:"business_name"`
+		Description     string `json:"description"`
+		ApprovalStatus  string `json:"approval_status"`
+		RejectionReason string `json:"rejection_reason"`
 	} `json:"organizers"`
 	Events []struct {
 		OrganizerKey  string   `json:"organizer_key"`
@@ -130,7 +132,8 @@ func main() {
 		log.Fatal().Err(err).Msg("failed to seed attendee")
 	}
 	_ = attendee
-	if _, err := ensureUser(ctx, dbConn.DB, hash, "Meron Kassahun", "attendee2@ticketflow.local", domain.RoleAttendee, nil); err != nil {
+	attendee2, err := ensureUser(ctx, dbConn.DB, hash, "Meron Kassahun", "attendee2@ticketflow.local", domain.RoleAttendee, nil)
+	if err != nil {
 		log.Fatal().Err(err).Msg("failed to seed second attendee")
 	}
 	posUser, err := ensureUser(ctx, dbConn.DB, hash, "Bole Ticket Desk", "pos@ticketflow.local", domain.RolePOS, &profileID)
@@ -143,18 +146,29 @@ func main() {
 	}
 
 	now := time.Now().UTC()
+	dec14 := time.Date(2026, 12, 14, 15, 0, 0, 0, time.UTC)
+	if !dec14.After(now) {
+		dec14 = now.AddDate(0, 0, 7)
+	}
+	featuredEnd := now.Add(7 * 24 * time.Hour)
 	musicEventID, err := ensureEvent(ctx, dbConn.DB, profileID, organizer.ID, eventSeed{
-		Title:       "Addis Music Festival 2026",
-		Slug:        "addis-music-festival-2026",
-		Description: "A full-day celebration of Ethiopian and East African music at Millennium Hall.",
-		Category:    domain.CategoryConcert,
-		Venue:       "Millennium Hall, Addis Ababa",
-		StartAt:     now.AddDate(0, 1, 10),
-		EndAt:       now.AddDate(0, 1, 10).Add(8 * time.Hour),
-		Status:      domain.EventPublished,
+		Title:         "Addis Music Festival 2026",
+		Slug:          "addis-music-festival-2026",
+		Description:   "A full-day celebration of Ethiopian and East African music at Millennium Hall.",
+		Category:      domain.CategoryConcert,
+		Venue:         "Millennium Hall, Addis Ababa",
+		StartAt:       dec14,
+		EndAt:         dec14.Add(8 * time.Hour),
+		IsFeatured:    true,
+		FeaturedUntil: &featuredEnd,
+		Status:        domain.EventPublished,
 	})
 	if err != nil {
 		log.Fatal().Err(err).Msg("failed to seed music event")
+	}
+	dec22 := time.Date(2026, 12, 22, 6, 0, 0, 0, time.UTC)
+	if !dec22.After(now) {
+		dec22 = now.AddDate(0, 0, 14)
 	}
 	confEventID, err := ensureEvent(ctx, dbConn.DB, profileID, organizer.ID, eventSeed{
 		Title:       "East Africa Tech Conference",
@@ -162,12 +176,43 @@ func main() {
 		Description: "Two days of engineering talks, workshops, and hiring across East Africa.",
 		Category:    domain.CategoryConference,
 		Venue:       "Skylight Hotel, Addis Ababa",
-		StartAt:     now.AddDate(0, 2, 3),
-		EndAt:       now.AddDate(0, 2, 5),
+		StartAt:     dec22,
+		EndAt:       dec22.Add(48 * time.Hour),
 		Status:      domain.EventPublished,
 	})
 	if err != nil {
 		log.Fatal().Err(err).Msg("failed to seed conference event")
+	}
+	dec18 := time.Date(2026, 12, 18, 17, 0, 0, 0, time.UTC)
+	if !dec18.After(now) {
+		dec18 = now.AddDate(0, 0, 10)
+	}
+	soldOutEventID, err := ensureEvent(ctx, dbConn.DB, profileID, organizer.ID, eventSeed{
+		Title:       "Addis Jazz Rooftop Night",
+		Slug:        "addis-jazz-rooftop-night-2026",
+		Description: "Intimate rooftop jazz session with limited VIP seating.",
+		Category:    domain.CategoryConcert,
+		Venue:       "Hyatt Regency Rooftop, Addis Ababa",
+		StartAt:     dec18,
+		EndAt:       dec18.Add(5 * time.Hour),
+		Status:      domain.EventPublished,
+	})
+	if err != nil {
+		log.Fatal().Err(err).Msg("failed to seed sold-out event")
+	}
+	nov20 := time.Date(2026, 11, 20, 16, 0, 0, 0, time.UTC)
+	expiredEventID, err := ensureEvent(ctx, dbConn.DB, profileID, organizer.ID, eventSeed{
+		Title:       "Autumn Acoustic Showcase",
+		Slug:        "autumn-acoustic-showcase-2026",
+		Description: "Past showcase retained in catalog to demonstrate expired event state.",
+		Category:    domain.CategoryConcert,
+		Venue:       "Fendika Cultural Center, Addis Ababa",
+		StartAt:     nov20,
+		EndAt:       nov20.Add(4 * time.Hour),
+		Status:      domain.EventPublished,
+	})
+	if err != nil {
+		log.Fatal().Err(err).Msg("failed to seed expired event")
 	}
 	if _, err := ensureEvent(ctx, dbConn.DB, profileID, organizer.ID, eventSeed{
 		Title:       "Street Photography Workshop",
@@ -175,8 +220,8 @@ func main() {
 		Description: "Draft event used to demonstrate the organizer publishing workflow.",
 		Category:    domain.CategoryWorkshop,
 		Venue:       "Meskel Square, Addis Ababa",
-		StartAt:     now.AddDate(0, 3, 1),
-		EndAt:       now.AddDate(0, 3, 1).Add(4 * time.Hour),
+		StartAt:     now.AddDate(0, 1, 15),
+		EndAt:       now.AddDate(0, 1, 15).Add(4 * time.Hour),
 		Status:      domain.EventDraft,
 	}); err != nil {
 		log.Fatal().Err(err).Msg("failed to seed draft event")
@@ -187,6 +232,8 @@ func main() {
 		{EventID: musicEventID, Name: "VIP", PriceMinor: 200000, Quantity: 100, MaxPerOrder: 4, Description: "Front-stage access and lounge"},
 		{EventID: confEventID, Name: "Early Bird", PriceMinor: 120000, Quantity: 150, MaxPerOrder: 5, Description: "Limited early pricing"},
 		{EventID: confEventID, Name: "Regular", PriceMinor: 180000, Quantity: 300, MaxPerOrder: 6, Description: "Standard conference pass"},
+		{EventID: soldOutEventID, Name: "Rooftop VIP", PriceMinor: 250000, Quantity: 10, MaxPerOrder: 10, Description: "Limited rooftop seating"},
+		{EventID: expiredEventID, Name: "General Entry", PriceMinor: 50000, Quantity: 120, MaxPerOrder: 4, Description: "Evening entry"},
 	}
 	for _, tt := range ticketTypes {
 		if err := ensureTicketType(ctx, dbConn.DB, tt, now); err != nil {
@@ -207,12 +254,26 @@ func main() {
 		log.Fatal().Err(err).Msg("failed to assign scanner to conference")
 	}
 
+	if err := ensureAssignment(ctx, dbConn.DB, soldOutEventID, posUser.ID, domain.RolePOS, organizer.ID); err != nil {
+		log.Fatal().Err(err).Msg("failed to assign POS to sold-out event")
+	}
+	if err := ensureAssignment(ctx, dbConn.DB, soldOutEventID, scannerUser.ID, domain.RoleScanner, organizer.ID); err != nil {
+		log.Fatal().Err(err).Msg("failed to assign scanner to sold-out event")
+	}
+
 	if err := dbConn.DB.Exec(`
 		INSERT INTO organizer_balances (organizer_id, currency)
 		VALUES (?, ?)
 		ON CONFLICT (organizer_id) DO NOTHING
 	`, profileID, cfg.Platform.Currency).Error; err != nil {
 		log.Fatal().Err(err).Msg("failed to seed organizer balance")
+	}
+
+	if err := ensureAssignment(ctx, dbConn.DB, soldOutEventID, posUser.ID, domain.RolePOS, organizer.ID); err != nil {
+		log.Fatal().Err(err).Msg("failed to assign POS to sold-out event")
+	}
+	if err := ensureAssignment(ctx, dbConn.DB, soldOutEventID, scannerUser.ID, domain.RoleScanner, organizer.ID); err != nil {
+		log.Fatal().Err(err).Msg("failed to assign scanner to sold-out event")
 	}
 
 	if err := dbConn.DB.Exec(`
@@ -278,10 +339,22 @@ func main() {
 		}); err != nil {
 			log.Warn().Err(err).Msg("failed to seed default organizer payout account")
 		}
+		if _, err := financeUC.CreatePayoutAccount(ctx, organizer.ID, application.CreatePayoutAccountInput{
+			AccountType:   domain.PayoutAccountTypeWallet,
+			Label:         "Abebe Telebirr Merchant",
+			AccountName:   "Abebe Events PLC",
+			AccountNumber: "+251911223344",
+			Institution:   "telebirr",
+			IsDefault:     false,
+		}); err != nil {
+			log.Warn().Err(err).Msg("failed to seed wallet organizer payout account")
+		}
+		existingAccs, _ = financeUC.ListPayoutAccounts(ctx, organizer.ID)
 	}
 
 	musicRegularID, foundRegular, _ := lookupUUID(ctx, dbConn.DB, `SELECT id::text FROM ticket_types WHERE event_id = ? AND name = 'Regular'`, musicEventID)
 	if foundRegular {
+		// 1. Online paid booking (valid tickets)
 		onlineKey := "seed-online-booking-1"
 		b, err := bookingUC.CreateBooking(ctx, &attendee.ID, application.CreateBookingInput{
 			EventID:        musicEventID,
@@ -299,14 +372,157 @@ func main() {
 			})
 		}
 
+		// 2. Online paid booking with checked-in (used) ticket + check_ins row
+		checkedKey := "seed-online-booking-used"
+		bUsed, err := bookingUC.CreateBooking(ctx, &attendee.ID, application.CreateBookingInput{
+			EventID:        musicEventID,
+			TicketTypeID:   musicRegularID,
+			Quantity:       2,
+			IdempotencyKey: &checkedKey,
+			CustomerName:   &attendee.Name,
+		})
+		if err == nil && bUsed.Status == domain.BookingPending {
+			payUsedKey := "seed-online-pay-used"
+			paid, payErr := bookingUC.PayBooking(ctx, bUsed.ID, attendee.ID, domain.RoleAttendee, application.PayBookingInput{
+				Method:         domain.PaymentOnline,
+				Provider:       "cbebirr",
+				IdempotencyKey: &payUsedKey,
+			})
+			if payErr == nil {
+				var qrTok string
+				if err := dbConn.DB.Raw(`SELECT qr_token FROM tickets WHERE booking_id = ? LIMIT 1`, paid.ID).Scan(&qrTok).Error; err == nil && qrTok != "" {
+					_, _ = bookingUC.CheckInTicketWithRole(ctx, qrTok, scannerUser.ID, domain.RoleScanner)
+				}
+			}
+		}
+
+		// 3. POS cash sale (valid ticket)
 		posKey := "seed-pos-sale-1"
 		walkIn := "Dawit Walk-in"
 		_, _ = bookingUC.CreatePOSSale(ctx, posUser.ID, domain.RolePOS, application.CreatePOSSaleInput{
 			EventID:        musicEventID,
 			TicketTypeID:   musicRegularID,
-			Quantity:       1,
+			Quantity:       2,
 			IdempotencyKey: &posKey,
 			CustomerName:   &walkIn,
+		})
+	}
+
+	confEarlyID, foundConfEarly, _ := lookupUUID(ctx, dbConn.DB, `SELECT id::text FROM ticket_types WHERE event_id = ? AND name = 'Early Bird'`, confEventID)
+	if foundConfEarly {
+		// 4. Online paid + refunded booking (with approved refund request + reversal ledger)
+		refundKey := "seed-online-booking-refunded"
+		bRef, err := bookingUC.CreateBooking(ctx, &attendee.ID, application.CreateBookingInput{
+			EventID:        confEventID,
+			TicketTypeID:   confEarlyID,
+			Quantity:       1,
+			IdempotencyKey: &refundKey,
+			CustomerName:   &attendee.Name,
+		})
+		if err == nil && bRef.Status == domain.BookingPending {
+			payRefKey := "seed-online-pay-refunded"
+			if _, payErr := bookingUC.PayBooking(ctx, bRef.ID, attendee.ID, domain.RoleAttendee, application.PayBookingInput{
+				Method:         domain.PaymentOnline,
+				Provider:       "chapa",
+				IdempotencyKey: &payRefKey,
+			}); payErr == nil {
+				if rr, rrErr := bookingUC.RequestRefund(ctx, attendee.ID, bRef.ID); rrErr == nil {
+					note := "Schedule conflict refund approved"
+					_, _ = financeUC.ApproveRefundRequest(ctx, organizer.ID, rr.ID, &note)
+				}
+			}
+		}
+
+		// 5. Pending online booking (ready for checkout retry)
+		pendingKey := "seed-online-booking-pending"
+		_, _ = bookingUC.CreateBooking(ctx, &attendee.ID, application.CreateBookingInput{
+			EventID:        confEventID,
+			TicketTypeID:   confEarlyID,
+			Quantity:       1,
+			IdempotencyKey: &pendingKey,
+			CustomerName:   &attendee.Name,
+		})
+
+		// 6. Expired online booking
+		expKey := "seed-online-booking-expired"
+		if bExp, err := bookingUC.CreateBooking(ctx, &attendee.ID, application.CreateBookingInput{
+			EventID:        confEventID,
+			TicketTypeID:   confEarlyID,
+			Quantity:       1,
+			IdempotencyKey: &expKey,
+			CustomerName:   &attendee.Name,
+		}); err == nil && bExp.Status == domain.BookingPending {
+			_ = dbConn.DB.Exec(`UPDATE bookings SET status = 'expired', expires_at = NOW() - INTERVAL '2 hours' WHERE id = ?`, bExp.ID).Error
+		}
+
+		// 7. POS cash sale on conference + checked in
+		posConfKey := "seed-pos-sale-conf-used"
+		if bPOS2, err := bookingUC.CreatePOSSale(ctx, posUser.ID, domain.RolePOS, application.CreatePOSSaleInput{
+			EventID:        confEventID,
+			TicketTypeID:   confEarlyID,
+			Quantity:       1,
+			IdempotencyKey: &posConfKey,
+			CustomerName:   &attendee2.Name,
+		}); err == nil {
+			var qrTok string
+			if err := dbConn.DB.Raw(`SELECT qr_token FROM tickets WHERE booking_id = ? LIMIT 1`, bPOS2.ID).Scan(&qrTok).Error; err == nil && qrTok != "" {
+				_, _ = bookingUC.CheckInTicketWithRole(ctx, qrTok, scannerUser.ID, domain.RoleScanner)
+			}
+		}
+	}
+
+	// 8. Sold-out event: attendee2 purchases all 10 VIP seats
+	rooftopVIPID, foundRooftop, _ := lookupUUID(ctx, dbConn.DB, `SELECT id::text FROM ticket_types WHERE event_id = ? AND name = 'Rooftop VIP'`, soldOutEventID)
+	if foundRooftop {
+		soldOutKey := "seed-sold-out-rooftop"
+		if bSO, err := bookingUC.CreateBooking(ctx, &attendee2.ID, application.CreateBookingInput{
+			EventID:        soldOutEventID,
+			TicketTypeID:   rooftopVIPID,
+			Quantity:       10,
+			IdempotencyKey: &soldOutKey,
+			CustomerName:   &attendee2.Name,
+		}); err == nil && bSO.Status == domain.BookingPending {
+			paySOKey := "seed-sold-out-rooftop-pay"
+			_, _ = bookingUC.PayBooking(ctx, bSO.ID, attendee2.ID, domain.RoleAttendee, application.PayBookingInput{
+				Method:         domain.PaymentOnline,
+				Provider:       "telebirr",
+				IdempotencyKey: &paySOKey,
+			})
+		}
+	}
+
+	// 9. Organizer payout history (1 approved, 1 pending, 1 rejected)
+	var payoutCount int64
+	_ = dbConn.DB.Raw(`SELECT COUNT(*) FROM payout_requests WHERE organizer_id = ?`, profileID).Scan(&payoutCount).Error
+	if payoutCount == 0 && len(existingAccs) > 0 {
+		adminActorID := organizer.ID
+		if lookedUpAdmin, foundAdmin, _ := lookupUUID(ctx, dbConn.DB, `SELECT id::text FROM users WHERE role = 'admin' LIMIT 1`); foundAdmin {
+			adminActorID = lookedUpAdmin
+		}
+		accID := existingAccs[0].ID
+		pKey1 := "seed-payout-approved-1"
+		if p1, err := financeUC.CreatePayoutRequest(ctx, organizer.ID, application.CreatePayoutRequestInput{
+			PayoutAccountID: accID,
+			AmountMinor:     50000,
+			IdempotencyKey:  &pKey1,
+		}); err == nil {
+			note1 := "Settled via CBE transfer"
+			_, _ = financeUC.ApprovePayoutRequest(ctx, adminActorID, p1.ID, &note1)
+		}
+		pKey2 := "seed-payout-rejected-1"
+		if p2, err := financeUC.CreatePayoutRequest(ctx, organizer.ID, application.CreatePayoutRequestInput{
+			PayoutAccountID: accID,
+			AmountMinor:     25000,
+			IdempotencyKey:  &pKey2,
+		}); err == nil {
+			note2 := "Duplicate monthly settlement request"
+			_, _ = financeUC.RejectPayoutRequest(ctx, adminActorID, p2.ID, &note2)
+		}
+		pKey3 := "seed-payout-pending-1"
+		_, _ = financeUC.CreatePayoutRequest(ctx, organizer.ID, application.CreatePayoutRequestInput{
+			PayoutAccountID: accID,
+			AmountMinor:     30000,
+			IdempotencyKey:  &pKey3,
 		})
 	}
 
@@ -315,6 +531,11 @@ func main() {
 		log.Fatal().Err(err).Msg("failed to seed catalog dataset")
 	}
 	log.Info().Int("organizers", seededOrgs).Int("events", seededEvents).Int("images_uploaded", uploadedImgs).Msg("catalog dataset seeded")
+
+	seedRichSalesAndPayouts(ctx, dbConn.DB, bookingUC, financeUC, organizer.ID, attendee.ID, attendee2.ID, attendee.Name, attendee2.Name, posUser.ID, scannerUser.ID)
+	if err := application.NewTrendingWorker(dbConn.DB, 0).RunOnce(ctx); err != nil {
+		log.Warn().Err(err).Msg("failed to compute initial trending scores")
+	}
 
 	fmt.Println()
 	fmt.Println("============================================================")
@@ -347,6 +568,7 @@ type eventSeed struct {
 	Currency      string
 	CoverImageURL *string
 	IsFeatured    bool
+	FeaturedUntil *time.Time
 	IsTrending    bool
 	MinAge        int
 	Tags          []string
@@ -473,14 +695,14 @@ func ensureEvent(ctx context.Context, db *gorm.DB, organizerID, createdBy uuid.U
 		INSERT INTO events (
 			id, organizer_id, title, slug, description, category, venue,
 			city, country, location_url, start_at, end_at, timezone, currency,
-			cover_image_url, is_featured, is_trending, min_age, tags, short_code,
+			cover_image_url, is_featured, featured_until, is_trending, min_age, tags, short_code,
 			status, published_at, created_by
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?)
 		ON CONFLICT (slug) DO NOTHING
 	`, id, organizerID, seed.Title, seed.Slug, seed.Description, string(seed.Category), seed.Venue,
 		city, country, seed.LocationURL, seed.StartAt, seed.EndAt, tz, currency,
-		seed.CoverImageURL, seed.IsFeatured, seed.IsTrending, seed.MinAge, string(tagsJSON), seed.ShortCode,
+		seed.CoverImageURL, seed.IsFeatured, seed.FeaturedUntil, seed.IsTrending, seed.MinAge, string(tagsJSON), seed.ShortCode,
 		string(seed.Status), publishedAt, createdBy).Error
 	if err != nil {
 		return uuid.Nil, err
@@ -641,6 +863,13 @@ func seedCatalogDataset(ctx context.Context, db *gorm.DB, cfg *config.Config, pa
 		if o.Description != "" {
 			_ = db.WithContext(ctx).Exec(`UPDATE organizer_profiles SET description = COALESCE(NULLIF(description, ''), ?) WHERE id = ?`, o.Description, pID).Error
 		}
+		if o.ApprovalStatus == "pending" || o.ApprovalStatus == "rejected" {
+			var rejReason any
+			if strings.TrimSpace(o.RejectionReason) != "" {
+				rejReason = o.RejectionReason
+			}
+			_ = db.WithContext(ctx).Exec(`UPDATE organizer_profiles SET approval_status = ?, rejection_reason = ?, approved_at = NULL WHERE id = ?`, o.ApprovalStatus, rejReason, pID).Error
+		}
 		orgsByKey[o.Key] = orgRef{userID: u.ID, profileID: pID}
 	}
 
@@ -726,4 +955,164 @@ func seedCatalogDataset(ctx context.Context, db *gorm.DB, cfg *config.Config, pa
 	}
 
 	return len(payload.Organizers), len(payload.Events), uploaded, nil
+}
+
+func seedRichSalesAndPayouts(
+	ctx context.Context,
+	db *gorm.DB,
+	bookingUC application.BookingUseCase,
+	financeUC application.FinanceUseCase,
+	defaultOrgUserID, attendee1ID, attendee2ID uuid.UUID,
+	attendee1Name, attendee2Name string,
+	posUserID, scannerUserID uuid.UUID,
+) {
+	type sellableRow struct {
+		EventID         string `gorm:"column:event_id"`
+		TicketTypeID    string `gorm:"column:ticket_type_id"`
+		OrganizerUserID string `gorm:"column:organizer_user_id"`
+		BusinessName    string `gorm:"column:business_name"`
+	}
+	var rows []sellableRow
+	if err := db.WithContext(ctx).Raw(`
+		SELECT DISTINCT ON (e.id)
+			e.id::text AS event_id,
+			tt.id::text AS ticket_type_id,
+			op.user_id::text AS organizer_user_id,
+			op.business_name AS business_name
+		FROM events e
+		JOIN ticket_types tt ON tt.event_id = e.id
+		JOIN organizer_profiles op ON op.id = e.organizer_id
+		WHERE e.status = 'published'
+		  AND e.end_at > NOW()
+		  AND tt.price_minor > 0
+		  AND (tt.quantity_total - tt.quantity_sold) >= 5
+		ORDER BY e.id, tt.price_minor ASC
+		LIMIT 24
+	`).Scan(&rows).Error; err != nil || len(rows) == 0 {
+		return
+	}
+
+	providers := []string{"telebirr", "cbebirr", "chapa", "amole", "mpesa", "card"}
+	orgUsers := make(map[string]string)
+
+	for i, row := range rows {
+		evID, err1 := uuid.Parse(row.EventID)
+		ttID, err2 := uuid.Parse(row.TicketTypeID)
+		orgUID, err3 := uuid.Parse(row.OrganizerUserID)
+		if err1 != nil || err2 != nil || err3 != nil {
+			continue
+		}
+		orgUsers[row.OrganizerUserID] = row.BusinessName
+
+		buyerID := attendee1ID
+		buyerName := attendee1Name
+		if i%2 == 1 {
+			buyerID = attendee2ID
+			buyerName = attendee2Name
+		}
+
+		// Online paid booking
+		bKey := fmt.Sprintf("seed-rich-online-%d", i+1)
+		qty := 1 + (i % 3)
+		if b, err := bookingUC.CreateBooking(ctx, &buyerID, application.CreateBookingInput{
+			EventID:        evID,
+			TicketTypeID:   ttID,
+			Quantity:       qty,
+			IdempotencyKey: &bKey,
+			CustomerName:   &buyerName,
+		}); err == nil && b.Status == domain.BookingPending {
+			pKey := fmt.Sprintf("seed-rich-pay-%d", i+1)
+			if paid, payErr := bookingUC.PayBooking(ctx, b.ID, buyerID, domain.RoleAttendee, application.PayBookingInput{
+				Method:         domain.PaymentOnline,
+				Provider:       providers[i%len(providers)],
+				IdempotencyKey: &pKey,
+			}); payErr == nil && i%4 == 0 {
+				var qrTok string
+				if err := db.Raw(`SELECT qr_token FROM tickets WHERE booking_id = ? LIMIT 1`, paid.ID).Scan(&qrTok).Error; err == nil && qrTok != "" {
+					// Organizer or assigned scanner can check in
+					actor := orgUID
+					actorRole := domain.RoleOrganizer
+					if orgUID == defaultOrgUserID {
+						actor = scannerUserID
+						actorRole = domain.RoleScanner
+					}
+					_, _ = bookingUC.CheckInTicketWithRole(ctx, qrTok, actor, actorRole)
+				}
+			}
+		}
+
+		// POS cash sale on every 3rd event (organizer-owned POS sale)
+		if i%3 == 0 {
+			posKey := fmt.Sprintf("seed-rich-pos-%d", i+1)
+			walkIn := fmt.Sprintf("Walk-in Guest %d", i+1)
+			actor := orgUID
+			actorRole := domain.RoleOrganizer
+			if orgUID == defaultOrgUserID {
+				actor = posUserID
+				actorRole = domain.RolePOS
+			}
+			_, _ = bookingUC.CreatePOSSale(ctx, actor, actorRole, application.CreatePOSSaleInput{
+				EventID:        evID,
+				TicketTypeID:   ttID,
+				Quantity:       1,
+				IdempotencyKey: &posKey,
+				CustomerName:   &walkIn,
+			})
+		}
+	}
+
+	// Seed 10+ payout requests across active organizers
+	adminActorID := defaultOrgUserID
+	if lookedUpAdmin, foundAdmin, _ := lookupUUID(ctx, db, `SELECT id::text FROM users WHERE role = 'admin' LIMIT 1`); foundAdmin {
+		adminActorID = lookedUpAdmin
+	}
+
+	idx := 0
+	for orgUIDStr, bizName := range orgUsers {
+		if idx >= 8 {
+			break
+		}
+		orgUID, err := uuid.Parse(orgUIDStr)
+		if err != nil {
+			continue
+		}
+		idx++
+
+		accs, _ := financeUC.ListPayoutAccounts(ctx, orgUID)
+		if len(accs) == 0 {
+			acc, err := financeUC.CreatePayoutAccount(ctx, orgUID, application.CreatePayoutAccountInput{
+				AccountType:   domain.PayoutAccountTypeBank,
+				Label:         bizName + " CBE",
+				AccountName:   bizName,
+				AccountNumber: fmt.Sprintf("10009900%04d", idx),
+				Institution:   "cbe",
+				IsDefault:     true,
+			})
+			if err != nil {
+				continue
+			}
+			accs = []*domain.PayoutAccount{acc}
+		}
+		accID := accs[0].ID
+
+		pKey := fmt.Sprintf("seed-rich-payout-%d", idx)
+		pr, err := financeUC.CreatePayoutRequest(ctx, orgUID, application.CreatePayoutRequestInput{
+			PayoutAccountID: accID,
+			AmountMinor:     15000,
+			IdempotencyKey:  &pKey,
+		})
+		if err != nil {
+			continue
+		}
+		switch idx % 3 {
+		case 0:
+			note := "Approved batch settlement"
+			_, _ = financeUC.ApprovePayoutRequest(ctx, adminActorID, pr.ID, &note)
+		case 1:
+			// Leave pending
+		case 2:
+			note := "Bank verification pending document"
+			_, _ = financeUC.RejectPayoutRequest(ctx, adminActorID, pr.ID, &note)
+		}
+	}
 }

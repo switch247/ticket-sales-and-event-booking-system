@@ -49,6 +49,7 @@ type ChangePasswordInput struct {
 
 // UpdateMeInput holds editable profile fields.
 type UpdateMeInput struct {
-	Name  string
-	Phone *string
+	Name            string
+	Phone           *string
+	PreferredLocale *string
 }

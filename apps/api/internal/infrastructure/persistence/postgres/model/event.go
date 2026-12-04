@@ -25,8 +25,10 @@ type EventModel struct {
 	Currency      string     `gorm:"type:char(3);not null;default:'ETB'"`
 	CoverImageURL *string    `gorm:"type:text"`
 	IsFeatured    bool       `gorm:"not null;default:false"`
-	IsTrending    bool       `gorm:"not null;default:false"`
-	MinAge        int        `gorm:"not null;default:0"`
+	FeaturedUntil   *time.Time `gorm:"type:timestamptz"`
+	IsTrending      bool       `gorm:"not null;default:false"`
+	PopularityScore int64      `gorm:"not null;default:0"`
+	MinAge          int        `gorm:"not null;default:0"`
 	Tags          []string   `gorm:"type:jsonb;serializer:json;not null;default:'[]'"`
 	ShortCode     *string    `gorm:"type:varchar(16)"`
 	Status        string     `gorm:"type:varchar(20);not null;default:'draft';index"`
@@ -63,8 +65,10 @@ func (m *EventModel) ToDomain() *domain.Event {
 		Currency:      m.Currency,
 		CoverImageURL: m.CoverImageURL,
 		IsFeatured:    m.IsFeatured,
-		IsTrending:    m.IsTrending,
-		MinAge:        m.MinAge,
+		FeaturedUntil:   m.FeaturedUntil,
+		IsTrending:      m.IsTrending,
+		PopularityScore: m.PopularityScore,
+		MinAge:          m.MinAge,
 		Tags:          m.Tags,
 		ShortCode:     m.ShortCode,
 		Status:        domain.EventStatus(m.Status),
@@ -98,8 +102,10 @@ func FromDomainEvent(e *domain.Event) *EventModel {
 		Currency:      e.Currency,
 		CoverImageURL: e.CoverImageURL,
 		IsFeatured:    e.IsFeatured,
-		IsTrending:    e.IsTrending,
-		MinAge:        e.MinAge,
+		FeaturedUntil:   e.FeaturedUntil,
+		IsTrending:      e.IsTrending,
+		PopularityScore: e.PopularityScore,
+		MinAge:          e.MinAge,
 		Tags:          e.Tags,
 		ShortCode:     e.ShortCode,
 		Status:        string(e.Status),
