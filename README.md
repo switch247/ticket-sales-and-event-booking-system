@@ -150,12 +150,17 @@ npm test
 npm run build
 ```
 
-## Documentation & Known Limitations
+## Documentation & Guides
 
+- **System Architecture:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- **Functional & Technical Spec:** [`docs/SPEC.md`](docs/SPEC.md)
+- **Database Schema & ERD:** [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md)
+- **User Flows & Journeys:** [`docs/USER_FLOWS.md`](docs/USER_FLOWS.md)
+- **Data Flows & Concurrency:** [`docs/DATA_FLOWS.md`](docs/DATA_FLOWS.md)
+- **API & Deployment Guide:** [`docs/API_GUIDE.md`](docs/API_GUIDE.md)
+- **Testing & CI/CD:** [`docs/TESTING_AND_CI.md`](docs/TESTING_AND_CI.md)
+- **Admin & Ops Runbook:** [`docs/ADMIN_AND_OPS_RUNBOOK.md`](docs/ADMIN_AND_OPS_RUNBOOK.md)
 - **OpenAPI Contract:** [`apps/api/docs/openapi.yaml`](apps/api/docs/openapi.yaml)
 - **Migrations:** [`apps/api/migrations/`](apps/api/migrations/)
 - **Known Limitations:**
-  - Payments are simulated (extractable via `PAYMENT_PROVIDER_MODE=http`); live Telebirr/Chapa webhook integration is out of scope for the prototype.
-  - Expired `pending` booking reservations are rejected at payment time; an automated background reaper to release expired inventory is planned as optional item O3.
-  - Camera QR scanning via `html5-qrcode` is optional item O1; the scanner currently accepts pasted/hardware-scanned QR tokens cleanly.
-  - Email delivery uses a pluggable dispatcher (`NoopEmailDispatcher` by default); MailHog SMTP wiring is optional item O4.
+  - Payments are simulated by default (extractable via `PAYMENT_PROVIDER_MODE=http`); live Telebirr/Chapa webhook integration is out of scope for the prototype.
