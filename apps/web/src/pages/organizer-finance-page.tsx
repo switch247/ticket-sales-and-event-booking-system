@@ -8,6 +8,7 @@ import {
   XCircle,
 } from "lucide-react"
 import { useMemo, useState, type FormEvent } from "react"
+import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -35,6 +36,7 @@ import { formatCurrency, formatDateTime } from "@/lib/format"
 import { salesApi } from "@/lib/sales-api"
 
 export function OrganizerFinancePage() {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [refundRef, setRefundRef] = useState("")
   const [refunding, setRefunding] = useState(false)
@@ -207,11 +209,13 @@ export function OrganizerFinancePage() {
     <div className="container space-y-8 py-10">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">
-          Organizer Finance & Payouts
+          {t("orgFinance.title", { defaultValue: "Organizer Finance & Payouts" })}
         </h1>
         <p className="mt-1 text-muted-foreground">
-          Track ticket revenue, platform fees, payout destinations, and ledger
-          postings.
+          {t("orgFinance.subtitle", {
+            defaultValue:
+              "Track ticket revenue, platform fees, payout destinations, and ledger postings.",
+          })}
         </p>
       </div>
 

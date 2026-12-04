@@ -12,7 +12,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PlusCircle,
-  ShieldCheck,
   Smartphone,
   Ticket,
   User,
@@ -24,6 +23,7 @@ import { useState, type ReactNode } from "react"
 
 import { useAuth } from "@/app/auth-context"
 import { LanguageSwitcher } from "@/components/layout/language-switcher"
+import { SidebarUserCard } from "@/components/layout/sidebar-user-card"
 import { ThemeToggle } from "@/components/layout/theme-toggle"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -163,35 +163,13 @@ export function AppShellLayout({ children }: { children: ReactNode }) {
         </Link>
 
         {user ? (
-          isCollapsed ? (
-            <div
-              title={`${user.name} (${user.email}) · ${ROLE_LABELS[role]}`}
-              className="mx-auto grid h-9 w-9 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground"
-            >
-              {user.name.slice(0, 1).toUpperCase()}
-            </div>
-          ) : (
-            <div className="rounded-2xl border bg-muted/40 p-3.5">
-              <div className="flex items-center gap-3">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                  {user.name.slice(0, 1).toUpperCase()}
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">{user.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {user.email}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-3 flex items-center justify-between border-t pt-2.5 text-xs">
-                <span className="text-muted-foreground">{t("dashboard.role")}</span>
-                <Badge className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize">
-                  <ShieldCheck className="mr-1 h-3 w-3" />
-                  {ROLE_LABELS[role]}
-                </Badge>
-              </div>
-            </div>
-          )
+          <SidebarUserCard
+            name={user.name}
+            email={user.email}
+            roleLabel={ROLE_LABELS[role]}
+            collapsed={isCollapsed}
+            tone="light"
+          />
         ) : null}
 
         <nav className="space-y-1">

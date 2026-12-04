@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Loader2, Pencil, Save, Settings } from "lucide-react"
 import { useState, type FormEvent } from "react"
+import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -283,6 +284,7 @@ function AdminSettingsForm({
 }
 
 export function AdminSettingsPage() {
+  const { t } = useTranslation()
   const [isEditing, setIsEditing] = useState(false)
   const settingsQuery = useQuery({
     queryKey: ["admin-settings"],
@@ -297,10 +299,13 @@ export function AdminSettingsPage() {
     <div className="max-w-2xl space-y-6">
       <div>
         <h1 className="font-display text-3xl font-bold tracking-tight">
-          Platform Settings
+          {t("adminSettings.title", { defaultValue: "Platform Settings" })}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Configure platform fees, currency, refund policies, and role permissions.
+          {t("adminSettings.subtitle", {
+            defaultValue:
+              "Configure platform fees, currency, refund policies, and role permissions.",
+          })}
         </p>
       </div>
 
@@ -309,10 +314,15 @@ export function AdminSettingsPage() {
           <div>
             <CardTitle className="font-display flex items-center gap-2 text-lg">
               <Settings className="h-5 w-5 text-primary" />
-              General &amp; Financial Configuration
+              {t("adminSettings.cardTitle", {
+                defaultValue: "General & Financial Configuration",
+              })}
             </CardTitle>
             <CardDescription>
-              Stored in PostgreSQL and applied immediately across the platform.
+              {t("adminSettings.cardDesc", {
+                defaultValue:
+                  "Stored in PostgreSQL and applied immediately across the platform.",
+              })}
             </CardDescription>
           </div>
           {!isEditing ? (
@@ -324,7 +334,7 @@ export function AdminSettingsPage() {
               onClick={() => setIsEditing(true)}
             >
               <Pencil className="h-3.5 w-3.5" />
-              Edit Settings
+              {t("adminSettings.editBtn", { defaultValue: "Edit Settings" })}
             </Button>
           ) : null}
         </CardHeader>

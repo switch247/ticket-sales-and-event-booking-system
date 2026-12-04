@@ -54,10 +54,9 @@ export function AdminOrganizersPage() {
   const queryClient = useQueryClient()
   const [status, setStatus] = useState<OrganizerFilterStatus>("all")
   const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(12)
   const [rejectingId, setRejectingId] = useState<string | null>(null)
   const [reason, setReason] = useState("")
-
-  const limit = 12
 
   const query = useQuery({
     queryKey: ["admin", "organizers", status, page, limit],
@@ -267,6 +266,8 @@ export function AdminOrganizersPage() {
                   limit={limit}
                   total={total}
                   onPageChange={setPage}
+                  onLimitChange={setLimit}
+                  pageSizeOptions={[12, 24, 50, 100]}
                 />
               </>
             )}

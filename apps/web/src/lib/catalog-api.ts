@@ -20,7 +20,9 @@ export type Event = {
   currency: string
   cover_image_url?: string
   is_featured?: boolean
+  featured_until?: string
   is_trending?: boolean
+  is_expired?: boolean
   min_age?: number
   tags?: string[]
   short_code?: string
@@ -44,6 +46,7 @@ export type EventFilterRequest = {
   category?: EventCategory
   from?: string
   to?: string
+  sort?: "date" | "trending" | "featured"
   page?: number
   limit?: number
 }
@@ -179,6 +182,7 @@ export const catalogApi = {
     if (filter.category) params.set("category", filter.category)
     if (filter.from) params.set("from", filter.from)
     if (filter.to) params.set("to", filter.to)
+    if (filter.sort) params.set("sort", filter.sort)
     if (filter.page) params.set("page", String(filter.page))
     if (filter.limit) params.set("limit", String(filter.limit))
     const res = await apiFetchWithMeta<Event[] | EventListResponse>(
@@ -221,12 +225,23 @@ export const catalogApi = {
     return apiFetch<Event>(`/admin/events/${id}/cancel`, { method: "POST" })
   },
 
+  adminSetFeatured(id: string, isFeatured: boolean, durationHours = 168) {
+    return apiFetch<Event>(`/admin/events/${id}/feature`, {
+      method: "POST",
+      body: JSON.stringify({
+        is_featured: isFeatured,
+        duration_hours: durationHours,
+      }),
+    })
+  },
+
   async listByOrganizer(filter: EventFilterRequest = {}) {
     const params = new URLSearchParams()
     if (filter.search) params.set("search", filter.search)
     if (filter.category) params.set("category", filter.category)
     if (filter.from) params.set("from", filter.from)
     if (filter.to) params.set("to", filter.to)
+    if (filter.sort) params.set("sort", filter.sort)
     if (filter.page) params.set("page", String(filter.page))
     if (filter.limit) params.set("limit", String(filter.limit))
     const res = await apiFetchWithMeta<Event[] | EventListResponse>(

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
 import { useAuth } from "@/app/auth-context"
@@ -14,14 +15,16 @@ import { financeApi, type AdminUser } from "@/lib/finance-api"
 const ROLES: Role[] = ["attendee", "organizer", "pos", "scanner", "admin"]
 
 export function AdminUsersPage() {
+  const { t } = useTranslation()
   const { user: currentUser } = useAuth()
   const queryClient = useQueryClient()
   const [roleFilter, setRoleFilter] = useState<string>("")
   const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(20)
 
   const usersQuery = useQuery({
-    queryKey: ["admin-users", roleFilter, page],
-    queryFn: () => financeApi.listAdminUsers(roleFilter || undefined, page, 25),
+    queryKey: ["admin-users", roleFilter, page, limit],
+    queryFn: () => financeApi.listAdminUsers(roleFilter || undefined, page, limit),
   })
 
   const updateUserMutation = useMutation({
@@ -134,17 +137,20 @@ export function AdminUsersPage() {
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-3xl font-bold tracking-tight">
-          Platform Users
+          {t("adminUsers.title", { defaultValue: "Platform Users" })}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Manage attendees, organizers, POS/scanner staff, and administrator accounts.
+          {t("adminUsers.subtitle", {
+            defaultValue:
+              "Manage attendees, organizers, POS/scanner staff, and administrator accounts.",
+          })}
         </p>
       </div>
 
       <Card className="rounded-2xl">
         <CardHeader className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <CardTitle className="font-display text-lg">
-            Users ({total})
+            {t("adminUsers.directory", { defaultValue: "Users" })} ({total})
           </CardTitle>
           <div className="flex flex-wrap gap-1.5">
             {["", ...ROLES].map((r) => (
@@ -173,9 +179,10 @@ export function AdminUsersPage() {
           />
           <Pagination
             page={page}
-            limit={25}
+            limit={limit}
             total={total}
             onPageChange={setPage}
+            onLimitChange={setLimit}
           />
         </CardContent>
       </Card>

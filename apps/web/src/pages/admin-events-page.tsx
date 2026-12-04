@@ -1,24 +1,47 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, Star } from "lucide-react"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
 
 import { DataTable, type DataColumn } from "@/components/data/data-table"
 import { Pagination } from "@/components/data/pagination"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import type { Event } from "@/lib/catalog-api"
+import { catalogApi, type Event } from "@/lib/catalog-api"
 import { financeApi } from "@/lib/finance-api"
 import { formatDateTime } from "@/lib/format"
 
 export function AdminEventsPage() {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
   const [status, setStatus] = useState("")
   const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(20)
 
   const eventsQuery = useQuery({
-    queryKey: ["admin-events", status, page],
-    queryFn: () => financeApi.listAdminEvents(status || undefined, page, 20),
+    queryKey: ["admin-events", status, page, limit],
+    queryFn: () => financeApi.listAdminEvents(status || undefined, page, limit),
+  })
+
+  const featureMutation = useMutation({
+    mutationFn: ({ id, isFeatured }: { id: string; isFeatured: boolean }) =>
+      catalogApi.adminSetFeatured(id, isFeatured, 168),
+    onSuccess: async (_, vars) => {
+      toast.success(
+        vars.isFeatured
+          ? "Event featured for 7 days"
+          : "Removed from featured events",
+      )
+      await queryClient.invalidateQueries({ queryKey: ["admin-events"] })
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to update featured status",
+      )
+    },
   })
 
   const events = eventsQuery.data?.data ?? []
@@ -57,18 +80,30 @@ export function AdminEventsPage() {
       key: "status",
       header: "Status",
       render: (ev) => (
-        <Badge
-          variant={
-            ev.status === "published"
-              ? "default"
-              : ev.status === "cancelled"
-                ? "destructive"
-                : "secondary"
-          }
-          className="rounded-full capitalize"
-        >
-          {ev.status}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge
+            variant={
+              ev.status === "published"
+                ? "default"
+                : ev.status === "cancelled"
+                  ? "destructive"
+                  : "secondary"
+            }
+            className="rounded-full capitalize"
+          >
+            {ev.status}
+          </Badge>
+          {ev.is_featured ? (
+            <Badge className="rounded-full bg-amber-400/90 text-zinc-950">
+              Featured
+            </Badge>
+          ) : null}
+          {ev.is_expired ? (
+            <Badge variant="outline" className="rounded-full">
+              Expired
+            </Badge>
+          ) : null}
+        </div>
       ),
     },
     {
@@ -76,12 +111,34 @@ export function AdminEventsPage() {
       header: "",
       className: "text-right",
       render: (ev) => (
-        <Button asChild size="sm" variant="outline" className="rounded-full">
-          <Link to="/admin/events/$eventId" params={{ eventId: ev.id }}>
-            Inspect
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </Button>
+        <div className="flex justify-end gap-1.5">
+          {ev.status === "published" && !ev.is_expired ? (
+            <Button
+              size="sm"
+              variant={ev.is_featured ? "default" : "outline"}
+              className="rounded-full"
+              disabled={featureMutation.isPending}
+              onClick={() =>
+                featureMutation.mutate({
+                  id: ev.id,
+                  isFeatured: !ev.is_featured,
+                })
+              }
+              title={
+                ev.is_featured ? "Unfeature event" : "Feature event for 7 days"
+              }
+            >
+              <Star className="h-3.5 w-3.5" />
+              {ev.is_featured ? "Featured" : "Feature"}
+            </Button>
+          ) : null}
+          <Button asChild size="sm" variant="outline" className="rounded-full">
+            <Link to="/admin/events/$eventId" params={{ eventId: ev.id }}>
+              Inspect
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </Button>
+        </div>
       ),
     },
   ]
@@ -90,17 +147,19 @@ export function AdminEventsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-3xl font-bold tracking-tight">
-          All Events
+          {t("adminEvents.title", { defaultValue: "All Events" })}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Browse and moderate every event across the platform.
+          {t("adminEvents.subtitle", {
+            defaultValue: "Browse and moderate every event across the platform.",
+          })}
         </p>
       </div>
 
       <Card className="rounded-2xl">
         <CardHeader className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <CardTitle className="font-display text-lg">
-            Event Directory ({total})
+            {t("adminEvents.directory", { defaultValue: "Event Directory" })} ({total})
           </CardTitle>
           <div className="flex flex-wrap gap-1.5">
             {["", "published", "draft", "cancelled"].map((st) => (
@@ -129,9 +188,10 @@ export function AdminEventsPage() {
           />
           <Pagination
             page={page}
-            limit={20}
+            limit={limit}
             total={total}
             onPageChange={setPage}
+            onLimitChange={setLimit}
           />
         </CardContent>
       </Card>

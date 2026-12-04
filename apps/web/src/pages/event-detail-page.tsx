@@ -40,6 +40,7 @@ export function EventDetailPage() {
   const eventId = params.eventId ?? ""
 
   const [selectedTierId, setSelectedTierId] = useState<string>("")
+  const [now] = useState(() => Date.now())
   const [quantities, setQuantities] = useState<Record<string, number>>({})
 
   const eventQuery = useQuery({
@@ -185,7 +186,11 @@ export function EventDetailPage() {
   const selectedMax = selectedTier
     ? Math.max(1, Math.min(selectedTier.max_per_order, selectedTier.remaining))
     : 1
+  const isExpired =
+    Boolean(event.is_expired) ||
+    new Date(event.end_at).getTime() <= now
   const selectedSoldOut =
+    isExpired ||
     !selectedTier ||
     selectedTier.remaining <= 0 ||
     event.status !== "published"
@@ -354,6 +359,11 @@ export function EventDetailPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              {isExpired ? (
+                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-sm text-amber-700 dark:text-amber-300">
+                  This event has ended. Ticket sales are closed.
+                </div>
+              ) : null}
               {ticketTypes.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   {event.status === "published"
@@ -476,11 +486,13 @@ export function EventDetailPage() {
                         ) : (
                           <ShoppingBag className="h-4 w-4" />
                         )}
-                        {selectedSoldOut
-                          ? "Unavailable"
-                          : user
-                            ? `Buy Ticket — ${formatCurrency(selectedTier.price_minor * selectedQty, selectedTier.currency)}`
-                            : "Sign in to book"}
+                        {isExpired
+                          ? "Event Ended"
+                          : selectedSoldOut
+                            ? "Unavailable"
+                            : user
+                              ? `Buy Ticket — ${formatCurrency(selectedTier.price_minor * selectedQty, selectedTier.currency)}`
+                              : "Sign in to book"}
                       </Button>
                     </div>
                   ) : null}

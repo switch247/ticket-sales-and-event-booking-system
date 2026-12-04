@@ -81,7 +81,12 @@ export const authApi = {
     return apiFetch<User>("/auth/me")
   },
 
-  updateMe(input: { name?: string; email?: string; phone?: string }) {
+  updateMe(input: {
+    name?: string
+    email?: string
+    phone?: string
+    preferred_locale?: "en" | "am"
+  }) {
     return apiFetch<User>("/auth/me", {
       method: "PUT",
       body: JSON.stringify(input),

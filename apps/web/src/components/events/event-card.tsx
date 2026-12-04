@@ -39,8 +39,16 @@ function formatShortDate(iso: string): string {
 
 export function EventCard({ event }: { event: Event }) {
   const [imgError, setImgError] = useState(false)
+  const [now] = useState(() => Date.now())
   const meta = CATEGORY_META[event.category] ?? CATEGORY_META.other
   const hasImage = Boolean(event.cover_image_url) && !imgError
+  const isExpired =
+    Boolean(event.is_expired) ||
+    (Boolean(event.end_at) && new Date(event.end_at).getTime() <= now)
+  const isFeaturedActive =
+    !isExpired &&
+    Boolean(event.is_featured) &&
+    (!event.featured_until || new Date(event.featured_until).getTime() > now)
 
   return (
     <Link
@@ -55,7 +63,9 @@ export function EventCard({ event }: { event: Event }) {
             alt={event.title}
             loading="lazy"
             onError={() => setImgError(true)}
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+            className={`h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 ${
+              isExpired ? "grayscale opacity-75" : ""
+            }`}
           />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-zinc-800 via-zinc-900 to-black p-6 text-center">
@@ -74,11 +84,24 @@ export function EventCard({ event }: { event: Event }) {
           >
             {meta.label}
           </span>
-          {event.is_featured ? (
-            <span className="rounded-full bg-amber-400/95 px-2.5 py-1 text-[11px] font-bold text-zinc-950 shadow-sm">
-              Featured
+          {isExpired ? (
+            <span className="rounded-full bg-zinc-900/90 px-2.5 py-1 text-[11px] font-bold text-zinc-200 ring-1 ring-white/20 backdrop-blur-sm">
+              Expired
             </span>
-          ) : null}
+          ) : (
+            <>
+              {isFeaturedActive ? (
+                <span className="rounded-full bg-amber-400/95 px-2.5 py-1 text-[11px] font-bold text-zinc-950 shadow-sm">
+                  Featured
+                </span>
+              ) : null}
+              {event.is_trending ? (
+                <span className="rounded-full bg-rose-500/95 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">
+                  Trending
+                </span>
+              ) : null}
+            </>
+          )}
           {event.min_age && event.min_age > 0 ? (
             <span className="rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm">
               {event.min_age}+
@@ -104,9 +127,15 @@ export function EventCard({ event }: { event: Event }) {
       </div>
 
       <div className="flex items-center justify-between px-1 text-sm">
-        <span className="font-semibold text-primary">Tickets available</span>
+        <span
+          className={`font-semibold ${
+            isExpired ? "text-muted-foreground" : "text-primary"
+          }`}
+        >
+          {isExpired ? "Event ended" : "Tickets available"}
+        </span>
         <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors group-hover:text-foreground">
-          Get Tickets
+          {isExpired ? "View recap" : "Get Tickets"}
           <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
         </span>
       </div>

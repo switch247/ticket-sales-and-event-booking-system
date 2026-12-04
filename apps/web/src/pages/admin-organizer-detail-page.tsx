@@ -11,6 +11,7 @@ import {
   XCircle,
 } from "lucide-react"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
 import { DataTable, type DataColumn } from "@/components/data/data-table"
@@ -33,6 +34,7 @@ import { financeApi, type PayoutRequest } from "@/lib/finance-api"
 import { formatCurrency, formatDateTime } from "@/lib/format"
 
 export function AdminOrganizerDetailPage() {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const params = useParams({ strict: false }) as { organizerId?: string }
   const organizerId = params.organizerId ?? ""
@@ -230,7 +232,7 @@ export function AdminOrganizerDetailPage() {
         className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
-        Back to Organizers
+        {t("admin.backToOrganizers", { defaultValue: "Back to Organizers" })}
       </Link>
 
       <Card className="rounded-2xl">

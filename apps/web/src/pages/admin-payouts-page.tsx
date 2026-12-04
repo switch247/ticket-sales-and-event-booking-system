@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { CheckCircle2, Loader2, XCircle } from "lucide-react"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
 import { DataTable, type DataColumn } from "@/components/data/data-table"
@@ -22,16 +23,18 @@ import { financeApi, type PayoutRequest } from "@/lib/finance-api"
 import { formatCurrency, formatDateTime } from "@/lib/format"
 
 export function AdminPayoutsPage() {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [status, setStatus] = useState("pending")
   const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(20)
   const [rejectTarget, setRejectTarget] = useState<PayoutRequest | null>(null)
   const [rejectNotes, setRejectNotes] = useState("")
 
   const payoutsQuery = useQuery({
-    queryKey: ["admin-payouts", status, page],
+    queryKey: ["admin-payouts", status, page, limit],
     queryFn: () =>
-      financeApi.listAdminPayouts(status || undefined, page, 20),
+      financeApi.listAdminPayouts(status || undefined, page, limit),
   })
 
   const approveMutation = useMutation({
@@ -154,17 +157,19 @@ export function AdminPayoutsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-3xl font-bold tracking-tight">
-          Organizer Payouts
+          {t("adminPayouts.title", { defaultValue: "Organizer Payouts" })}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Review, approve, or reject organizer payout requests.
+          {t("adminPayouts.subtitle", {
+            defaultValue: "Review, approve, or reject organizer payout requests.",
+          })}
         </p>
       </div>
 
       <Card className="rounded-2xl">
         <CardHeader className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <CardTitle className="font-display text-lg">
-            Payout Requests ({total})
+            {t("adminPayouts.requests", { defaultValue: "Payout Requests" })} ({total})
           </CardTitle>
           <div className="flex flex-wrap gap-1.5">
             {["pending", "approved", "rejected", "cancelled", ""].map((st) => (
@@ -193,9 +198,10 @@ export function AdminPayoutsPage() {
           />
           <Pagination
             page={page}
-            limit={20}
+            limit={limit}
             total={total}
             onPageChange={setPage}
+            onLimitChange={setLimit}
           />
         </CardContent>
       </Card>

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { Download } from "lucide-react"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 
 import { DataTable, type DataColumn } from "@/components/data/data-table"
 import { Pagination } from "@/components/data/pagination"
@@ -12,18 +13,20 @@ import { formatCurrency, formatDateTime } from "@/lib/format"
 import type { Booking } from "@/lib/sales-api"
 
 export function AdminSalesPage() {
+  const { t } = useTranslation()
   const [channel, setChannel] = useState("")
   const [status, setStatus] = useState("")
   const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(20)
 
   const salesQuery = useQuery({
-    queryKey: ["admin-sales", channel, status, page],
+    queryKey: ["admin-sales", channel, status, page, limit],
     queryFn: () =>
       financeApi.listAdminSales({
         channel: channel || undefined,
         status: status || undefined,
         page,
-        limit: 20,
+        limit,
       }),
   })
 
@@ -91,17 +94,20 @@ export function AdminSalesPage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="font-display text-3xl font-bold tracking-tight">
-            Platform Sales
+            {t("adminSales.title", { defaultValue: "Platform Sales" })}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Monitor online and point-of-sale ticket transactions across all events.
+            {t("adminSales.subtitle", {
+              defaultValue:
+                "Monitor online and point-of-sale ticket transactions across all events.",
+            })}
           </p>
         </div>
 
         <Button asChild variant="outline" className="w-fit rounded-full">
           <a href="/api/v1/admin/reports/sales.csv" download="sales.csv">
             <Download className="h-4 w-4" />
-            Export CSV
+            {t("adminSales.exportCsv", { defaultValue: "Export CSV" })}
           </a>
         </Button>
       </div>
@@ -109,7 +115,7 @@ export function AdminSalesPage() {
       <Card className="rounded-2xl">
         <CardHeader className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <CardTitle className="font-display text-lg">
-            All Bookings ({total})
+            {t("adminSales.bookings", { defaultValue: "All Bookings" })} ({total})
           </CardTitle>
           <div className="flex flex-wrap gap-2">
             {["", "online", "pos"].map((ch) => (
@@ -152,9 +158,10 @@ export function AdminSalesPage() {
           />
           <Pagination
             page={page}
-            limit={20}
+            limit={limit}
             total={total}
             onPageChange={setPage}
+            onLimitChange={setLimit}
           />
         </CardContent>
       </Card>

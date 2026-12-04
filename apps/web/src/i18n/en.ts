@@ -380,5 +380,67 @@ export default {
       securityDesc: "Keep your tickets and account private.",
       password: "Password",
     },
+    notFound: {
+      title: "Page not found",
+      desc: "The page you are looking for does not exist or has moved.",
+      backHome: "Back home",
+    },
+    adminFinance: {
+      eyebrow: "Treasury & Audit",
+      title: "Financial Reports & Ledger",
+      subtitle:
+        "Double-entry ledger transactions, organizer liabilities, and platform reconciliation.",
+      refresh: "Re-verify",
+      exportCsv: "Export Sales CSV",
+      reconciledOk: "All double-entry ledger accounts balanced",
+      reconciledWarn: "Ledger reconciliation mismatch detected",
+      grossVolume: "Gross Sales Volume",
+      platformRevenue: "Platform Fee Revenue",
+      ledgerPayable: "Organizer Ledger Payable",
+      pendingPayouts: "Pending Payouts",
+      ledgerTitle: "Platform Ledger Entries",
+      ledgerDesc:
+        "Immutable credit and debit entries posted across sales, fees, refunds, and payouts.",
+      empty: "No ledger entries yet",
+      kind: "Transaction",
+      account: "Ledger Account",
+      description: "Description",
+      amount: "Amount",
+      date: "Posted",
+    },
+    adminEvents: {
+      title: "All Events",
+      subtitle: "Browse and moderate every event across the platform.",
+      directory: "Event Directory",
+    },
+    adminSales: {
+      title: "Platform Sales",
+      subtitle: "Monitor all online and POS ticket transactions across events.",
+      exportCsv: "Export CSV",
+      bookings: "Bookings",
+    },
+    adminUsers: {
+      title: "Users",
+      subtitle: "Manage user roles and account status across the platform.",
+      directory: "User Directory",
+    },
+    adminPayouts: {
+      title: "Payout Requests",
+      subtitle: "Review and settle organizer withdrawal requests.",
+      requests: "Requests",
+    },
+    adminSettings: {
+      title: "Platform Settings",
+      subtitle:
+        "Configure platform fees, currency, refund policies, and role permissions.",
+      cardTitle: "General & Financial Configuration",
+      cardDesc:
+        "Stored in PostgreSQL and applied immediately across the platform.",
+      editBtn: "Edit Settings",
+    },
+    orgFinance: {
+      title: "Organizer Finance & Payouts",
+      subtitle: "Track balances, ledger entries, payout accounts, and settlements.",
+    },
   },
 }

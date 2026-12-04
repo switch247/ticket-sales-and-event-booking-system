@@ -7,8 +7,11 @@ import {
   ImageOff,
   Loader2,
   MapPin,
+  Star,
   Ticket,
 } from "lucide-react"
+import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
 import { DataTable, type DataColumn } from "@/components/data/data-table"
@@ -25,9 +28,11 @@ import { catalogApi } from "@/lib/catalog-api"
 import { formatCurrency, formatDateTime } from "@/lib/format"
 
 export function AdminEventDetailPage() {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const params = useParams({ strict: false }) as { eventId?: string }
   const eventId = params.eventId ?? ""
+  const [featureHours, setFeatureHours] = useState(168)
 
   const eventQuery = useQuery({
     queryKey: ["admin-event", eventId],
@@ -50,6 +55,25 @@ export function AdminEventDetailPage() {
     },
     onError: (err) => {
       toast.error(err instanceof Error ? err.message : "Failed to cancel event")
+    },
+  })
+
+  const featureMutation = useMutation({
+    mutationFn: (isFeatured: boolean) =>
+      catalogApi.adminSetFeatured(eventId, isFeatured, featureHours),
+    onSuccess: async (_, isFeatured) => {
+      toast.success(
+        isFeatured
+          ? "Event featured for selected duration."
+          : "Event removed from featured.",
+      )
+      await queryClient.invalidateQueries({ queryKey: ["admin-event", eventId] })
+      await queryClient.invalidateQueries({ queryKey: ["admin-events"] })
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to update featured status",
+      )
     },
   })
 
@@ -113,7 +137,7 @@ export function AdminEventDetailPage() {
         className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
-        Back to All Events
+        {t("adminEvents.backToAll", { defaultValue: "Back to All Events" })}
       </Link>
 
       <Card className="rounded-2xl">
@@ -151,7 +175,33 @@ export function AdminEventDetailPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {ev.status === "published" && !ev.is_expired ? (
+              <div className="flex items-center gap-1.5 rounded-full border bg-muted/40 p-1 pl-3">
+                <select
+                  aria-label="Feature duration"
+                  className="bg-transparent text-xs outline-none"
+                  value={featureHours}
+                  onChange={(e) => setFeatureHours(Number(e.target.value))}
+                >
+                  <option value={24}>24 hours</option>
+                  <option value={72}>3 days</option>
+                  <option value={168}>7 days</option>
+                  <option value={336}>14 days</option>
+                  <option value={720}>30 days</option>
+                </select>
+                <Button
+                  size="sm"
+                  variant={ev.is_featured ? "default" : "secondary"}
+                  className="h-7 rounded-full px-3 text-xs"
+                  disabled={featureMutation.isPending}
+                  onClick={() => featureMutation.mutate(!ev.is_featured)}
+                >
+                  <Star className="h-3.5 w-3.5" />
+                  {ev.is_featured ? "Unfeature" : "Feature"}
+                </Button>
+              </div>
+            ) : null}
             <Button asChild variant="outline" size="sm" className="rounded-full">
               <Link to="/events/$eventId" params={{ eventId: ev.id }}>
                 <ExternalLink className="h-3.5 w-3.5" />

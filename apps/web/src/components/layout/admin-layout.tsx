@@ -22,6 +22,7 @@ import { useState, type ReactNode } from "react"
 
 import { useAuth } from "@/app/auth-context"
 import { LanguageSwitcher } from "@/components/layout/language-switcher"
+import { SidebarUserCard } from "@/components/layout/sidebar-user-card"
 import { ThemeToggle } from "@/components/layout/theme-toggle"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -94,27 +95,13 @@ export function AdminLayout({ children }: { children: ReactNode }) {
         </Link>
 
         {user ? (
-          isCollapsed ? (
-            <div
-              title={`${user.name} (${user.email}) · Administrator`}
-              className="mx-auto grid h-9 w-9 place-items-center rounded-full border border-white/15 bg-white/[0.06] text-xs font-bold text-white"
-            >
-              {user.name.slice(0, 1).toUpperCase()}
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
-              <p className="truncate text-sm font-semibold text-white">
-                {user.name}
-              </p>
-              <p className="truncate text-xs text-zinc-400">{user.email}</p>
-              <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5 text-xs">
-                <span className="text-zinc-400">{t("dashboard.role")}</span>
-                <Badge className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">
-                  Administrator
-                </Badge>
-              </div>
-            </div>
-          )
+          <SidebarUserCard
+            name={user.name}
+            email={user.email}
+            roleLabel="Administrator"
+            collapsed={isCollapsed}
+            tone="dark"
+          />
         ) : null}
 
         <nav className="space-y-1">
