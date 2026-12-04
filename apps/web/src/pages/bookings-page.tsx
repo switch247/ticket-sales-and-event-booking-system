@@ -187,16 +187,15 @@ export function BookingsPage() {
             ))}
           </div>
         )}
-      </div>
 
-      {/* Refund Request Dialog */}
-      <Dialog open={refundDialog} onOpenChange={setRefundDialog}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Request Refund</DialogTitle>
-            <DialogDescription>
-              Request a refund for this booking. The platform fee will be retained.
-            </DialogDescription>
+        {/* Refund Request Dialog */}
+        <Dialog open={refundDialog} onOpenChange={setRefundDialog}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Request Refund</DialogTitle>
+              <DialogDescription>
+                Request a refund for this booking. The platform fee will be retained.
+              </DialogDescription>
           </DialogHeader>
           <form className="space-y-4" onSubmit={handleRefundSubmit}>
             <div className="space-y-4">
