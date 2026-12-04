@@ -31,6 +31,7 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -58,6 +59,9 @@ export function OrganizerEventDetailPage() {
   const [salesPage, setSalesPage] = useState(1)
   const [attPage, setAttPage] = useState(1)
   const [assignStaffId, setAssignStaffId] = useState("")
+  const [confirmAction, setConfirmAction] = useState<"publish" | "cancel" | null>(
+    null,
+  )
 
   // Ticket type create/edit dialog
   const [ttDialogOpen, setTtDialogOpen] = useState(false)
@@ -423,7 +427,7 @@ export function OrganizerEventDetailPage() {
                 size="sm"
                 className="rounded-full"
                 disabled={publishMutation.isPending}
-                onClick={() => publishMutation.mutate()}
+                onClick={() => setConfirmAction("publish")}
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Publish
@@ -435,7 +439,7 @@ export function OrganizerEventDetailPage() {
                 variant="destructive"
                 className="rounded-full"
                 disabled={cancelMutation.isPending}
-                onClick={() => cancelMutation.mutate()}
+                onClick={() => setConfirmAction("cancel")}
               >
                 Cancel Event
               </Button>
@@ -791,6 +795,52 @@ export function OrganizerEventDetailPage() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={confirmAction !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmAction(null)
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {confirmAction === "publish" ? "Publish Event" : "Cancel Event"}
+            </DialogTitle>
+            <DialogDescription>
+              {confirmAction === "publish"
+                ? `Publish "${event.title}" so attendees can browse and buy tickets?`
+                : `Cancel "${event.title}"? Ticket sales will stop immediately and this cannot be undone.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setConfirmAction(null)}
+            >
+              Back
+            </Button>
+            <Button
+              type="button"
+              variant={confirmAction === "cancel" ? "destructive" : "default"}
+              disabled={publishMutation.isPending || cancelMutation.isPending}
+              onClick={() => {
+                if (confirmAction === "publish") {
+                  publishMutation.mutate(undefined, {
+                    onSettled: () => setConfirmAction(null),
+                  })
+                } else if (confirmAction === "cancel") {
+                  cancelMutation.mutate(undefined, {
+                    onSettled: () => setConfirmAction(null),
+                  })
+                }
+              }}
+            >
+              {confirmAction === "publish" ? "Confirm Publish" : "Confirm Cancel"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

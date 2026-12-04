@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query"
 import { useSearch } from "@tanstack/react-router"
-import { useTranslation } from "react-i18next"
-import { Search, SlidersHorizontal, X } from "lucide-react"
+import { CalendarDays, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 
 import { Pagination } from "@/components/data/pagination"
 import { EventCard } from "@/components/events/event-card"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -14,18 +15,11 @@ import {
   type EventCategory,
   type EventFilterRequest,
 } from "@/lib/catalog-api"
-
-const CATEGORY_FILTERS: Array<{ label: string; value?: EventCategory }> = [
-  { label: "All Events", value: undefined },
-  { label: "Music", value: "concert" },
-  { label: "Festivals", value: "other" },
-  { label: "Arts & Workshops", value: "workshop" },
-  { label: "Tech & Conf", value: "conference" },
-  { label: "Sports", value: "sports" },
-]
+import { useEventCategories } from "@/lib/constants"
 
 export function EventsPage() {
   const { t } = useTranslation()
+  const categories = useEventCategories()
   const searchParams = useSearch({ strict: false }) as {
     category?: EventCategory
   }
@@ -34,6 +28,7 @@ export function EventsPage() {
     search: "",
     from: undefined,
     to: undefined,
+    sort: "date",
     page: 1,
     limit: 12,
   })
@@ -60,23 +55,69 @@ export function EventsPage() {
   const events = eventsQuery.data?.data ?? []
   const total = eventsQuery.data?.meta?.total ?? 0
 
+  const hasActiveFilters = Boolean(
+    filter.search ||
+      effectiveCategory ||
+      filter.from ||
+      filter.to ||
+      (filter.sort && filter.sort !== "date"),
+  )
+
+  function resetFilters() {
+    setCategoryOverride({
+      forParam: searchParams.category,
+      value: undefined,
+    })
+    setFilter({
+      search: "",
+      from: undefined,
+      to: undefined,
+      sort: "date",
+      page: 1,
+      limit: filter.limit ?? 12,
+    })
+  }
+
   return (
     <div className="container py-10">
-      <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="text-xs font-bold uppercase tracking-widest text-primary">
             {t("footer.explore", { defaultValue: "Explore" })}
           </p>
-          <h1 className="font-display mt-1 text-3xl font-bold tracking-tight sm:text-4xl">
-            {t("events.title")}
-          </h1>
+          <div className="mt-1 flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
+              {t("events.title")}
+            </h1>
+            {!eventsQuery.isLoading ? (
+              <Badge variant="secondary" className="rounded-full px-3 py-1 text-xs">
+                {total} {t("events.title")}
+              </Badge>
+            ) : null}
+          </div>
           <p className="mt-1.5 text-sm text-muted-foreground sm:text-base">
             {t("home.subtitle")}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full sm:w-64">
+        {hasActiveFilters ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="w-fit rounded-full text-muted-foreground hover:text-foreground"
+            onClick={resetFilters}
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            {t("events.clearFilters", { defaultValue: "Clear filters" })}
+          </Button>
+        ) : null}
+      </div>
+
+      {/* Unified Filter & Category Toolbar */}
+      <div className="mt-6 space-y-4 rounded-2xl border bg-card/80 p-4 shadow-sm backdrop-blur">
+        <div className="grid gap-3 md:grid-cols-12">
+          <div className="relative md:col-span-5">
             <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               className="h-10 rounded-full pl-10 pr-9"
@@ -93,7 +134,7 @@ export function EventsPage() {
             {filter.search ? (
               <button
                 type="button"
-                aria-label="Clear search"
+                aria-label={t("events.clearSearch", { defaultValue: "Clear search" })}
                 onClick={() =>
                   setFilter((prev) => ({ ...prev, search: "", page: 1 }))
                 }
@@ -104,67 +145,108 @@ export function EventsPage() {
             ) : null}
           </div>
 
-          <Input
-            type="date"
-            aria-label="From date"
-            className="h-10 w-36 rounded-full"
-            value={filter.from ? filter.from.slice(0, 10) : ""}
-            onChange={(e) =>
-              setFilter((prev) => ({
-                ...prev,
-                from: e.target.value
-                  ? `${e.target.value}T00:00:00Z`
-                  : undefined,
-                page: 1,
-              }))
-            }
-          />
-          <Input
-            type="date"
-            aria-label="To date"
-            className="h-10 w-36 rounded-full"
-            value={filter.to ? filter.to.slice(0, 10) : ""}
-            onChange={(e) =>
-              setFilter((prev) => ({
-                ...prev,
-                to: e.target.value ? `${e.target.value}T23:59:59Z` : undefined,
-                page: 1,
-              }))
-            }
-          />
-        </div>
-      </div>
-
-      {/* Category Pills */}
-      <div className="mt-6 flex flex-wrap items-center gap-2">
-        <span className="mr-1 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          {t("events.category")}:
-        </span>
-        {CATEGORY_FILTERS.map((item) => {
-          const active = effectiveCategory === item.value
-          return (
-            <Button
-              key={item.label}
-              type="button"
-              size="sm"
-              variant={active ? "default" : "outline"}
-              className="rounded-full"
-              onClick={() => {
-                setCategoryOverride({
-                  forParam: searchParams.category,
-                  value: item.value,
-                })
+          <div className="flex flex-wrap items-center gap-2 md:col-span-7 md:justify-end">
+            <div className="relative flex items-center">
+              <CalendarDays className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                type="date"
+                aria-label={t("events.fromDate", { defaultValue: "From date" })}
+                className="h-10 w-36 rounded-full pl-8 text-xs"
+                value={filter.from ? filter.from.slice(0, 10) : ""}
+                onChange={(e) =>
+                  setFilter((prev) => ({
+                    ...prev,
+                    from: e.target.value
+                      ? `${e.target.value}T00:00:00Z`
+                      : undefined,
+                    page: 1,
+                  }))
+                }
+              />
+            </div>
+            <span className="text-xs text-muted-foreground">–</span>
+            <Input
+              type="date"
+              aria-label={t("events.toDate", { defaultValue: "To date" })}
+              className="h-10 w-36 rounded-full text-xs"
+              value={filter.to ? filter.to.slice(0, 10) : ""}
+              onChange={(e) =>
                 setFilter((prev) => ({
                   ...prev,
+                  to: e.target.value ? `${e.target.value}T23:59:59Z` : undefined,
                   page: 1,
                 }))
-              }}
+              }
+            />
+
+            <select
+              aria-label={t("events.sortBy", { defaultValue: "Sort events" })}
+              className="h-10 rounded-full border border-input bg-background px-3.5 text-xs font-medium"
+              value={filter.sort ?? "date"}
+              onChange={(e) =>
+                setFilter((prev) => ({
+                  ...prev,
+                  sort: e.target.value as "date" | "trending" | "featured",
+                  page: 1,
+                }))
+              }
             >
-              {item.label}
-            </Button>
-          )
-        })}
+              <option value="date">
+                {t("events.sortDate", { defaultValue: "Upcoming Date" })}
+              </option>
+              <option value="trending">
+                {t("events.sortTrending", { defaultValue: "Trending" })}
+              </option>
+              <option value="featured">
+                {t("events.sortFeatured", { defaultValue: "Featured First" })}
+              </option>
+            </select>
+          </div>
+        </div>
+
+        {/* Reusable Category Pills */}
+        <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+          <span className="mr-1 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            {t("events.category")}:
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant={!effectiveCategory ? "default" : "outline"}
+            className="h-8 rounded-full text-xs"
+            onClick={() => {
+              setCategoryOverride({
+                forParam: searchParams.category,
+                value: undefined,
+              })
+              setFilter((prev) => ({ ...prev, page: 1 }))
+            }}
+          >
+            {t("events.allEvents", { defaultValue: "All Events" })}
+          </Button>
+          {categories.map((item) => {
+            const active = effectiveCategory === item.value
+            return (
+              <Button
+                key={item.value}
+                type="button"
+                size="sm"
+                variant={active ? "default" : "outline"}
+                className="h-8 rounded-full text-xs"
+                onClick={() => {
+                  setCategoryOverride({
+                    forParam: searchParams.category,
+                    value: item.value,
+                  })
+                  setFilter((prev) => ({ ...prev, page: 1 }))
+                }}
+              >
+                {item.label}
+              </Button>
+            )
+          })}
+        </div>
       </div>
 
       {eventsQuery.isLoading ? (
@@ -178,20 +260,11 @@ export function EventsPage() {
           <p className="font-display text-lg font-semibold">
             {t("events.empty")}
           </p>
-          {(filter.search || filter.category || filter.from || filter.to) ? (
+          {hasActiveFilters ? (
             <Button
               variant="outline"
               className="mt-4 rounded-full"
-              onClick={() =>
-                setFilter({
-                  search: "",
-                  category: undefined,
-                  from: undefined,
-                  to: undefined,
-                  page: 1,
-                  limit: 12,
-                })
-              }
+              onClick={resetFilters}
             >
               {t("scan.reset")}
             </Button>
@@ -212,6 +285,10 @@ export function EventsPage() {
         onPageChange={(nextPage) =>
           setFilter((prev) => ({ ...prev, page: nextPage }))
         }
+        onLimitChange={(nextLimit) =>
+          setFilter((prev) => ({ ...prev, limit: nextLimit, page: 1 }))
+        }
+        pageSizeOptions={[12, 24, 48, 96]}
       />
     </div>
   )

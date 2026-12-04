@@ -1,4 +1,7 @@
+import { useQuery } from "@tanstack/react-query"
+
 import type { EventCategory } from "@/lib/catalog-api"
+import { financeApi } from "@/lib/finance-api"
 
 export const EVENT_CATEGORIES: Array<{
   value: EventCategory
@@ -11,6 +14,24 @@ export const EVENT_CATEGORIES: Array<{
   { value: "sports", label: "Sports", badgeClass: "bg-lime-500/90 text-zinc-950" },
   { value: "other", label: "Festivals & Nightlife", badgeClass: "bg-amber-400/95 text-zinc-950" },
 ]
+
+export function useEventCategories() {
+  const query = useQuery({
+    queryKey: ["public-settings"],
+    queryFn: financeApi.getPublicSettings,
+    staleTime: 60_000,
+  })
+  const remote = query.data?.categories
+  if (!remote || remote.length === 0) return EVENT_CATEGORIES
+  return remote.map((cat) => {
+    const local = EVENT_CATEGORIES.find((c) => c.value === cat.value)
+    return {
+      value: cat.value as EventCategory,
+      label: cat.label || local?.label || cat.value,
+      badgeClass: local?.badgeClass ?? "bg-zinc-600 text-white",
+    }
+  })
+}
 
 export function getCategoryLabel(category: EventCategory): string {
   return EVENT_CATEGORIES.find((c) => c.value === category)?.label ?? category

@@ -262,6 +262,7 @@ export const financeApi = {
       support_email?: string
       payout_account_schema: PayoutAccountSchema
       pos_can_scan: boolean
+      categories?: Array<{ value: string; label: string }>
     }>("/settings/public")
   },
 

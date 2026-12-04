@@ -4,23 +4,37 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   AlertTriangle,
-  ArrowLeft,
-  ArrowRight,
+  MoreHorizontal,
   PlusCircle,
   RefreshCw,
   Ticket,
   XCircle,
 } from "lucide-react"
 import { toast } from "sonner"
+import { Pagination } from "@/components/data/pagination"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select } from "@/components/ui/select"
@@ -109,19 +123,26 @@ export function OrganizerEventsPage() {
 
   const events = eventsQuery.data?.data ?? []
   const total = eventsQuery.data?.meta?.total ?? 0
-  const totalPages = Math.ceil(total / filter.limit)
-  const fromIndex = events.length > 0 ? (filter.page - 1) * filter.limit + 1 : 0
-  const toIndex = Math.min(filter.page * filter.limit, total)
 
   const isOrganizer = user?.role === "organizer"
+  const [confirmAction, setConfirmAction] = useState<{
+    type: "publish" | "cancel"
+    eventId: string
+    title: string
+  } | null>(null)
 
-  async function handlePublish(id: string) {
-    publishMutation.mutate(id)
-  }
-
-  async function handleCancel(id: string) {
-    if (!window.confirm(t("events.cancelConfirm"))) return
-    cancelMutation.mutate(id)
+  function handleConfirmAction() {
+    if (!confirmAction) return
+    const { type, eventId } = confirmAction
+    if (type === "publish") {
+      publishMutation.mutate(eventId, {
+        onSettled: () => setConfirmAction(null),
+      })
+    } else {
+      cancelMutation.mutate(eventId, {
+        onSettled: () => setConfirmAction(null),
+      })
+    }
   }
 
   if (eventsQuery.isLoading) {
@@ -275,42 +296,13 @@ export function OrganizerEventsPage() {
       </Card>
 
       {events.length > 0 ? (
-        <div>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-2">
-            <p className="text-sm text-muted-foreground">
-              {t("events.showingRange", {
-                from: fromIndex,
-                to: toIndex,
-                total,
-              })}
-            </p>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={filter.page === 1}
-                onClick={() => setFilter({ ...filter, page: filter.page - 1 })}
-              >
-                <ArrowLeft className="h-4 w-4" />
-                {t("common.prev")}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={filter.page >= totalPages || totalPages === 0}
-                onClick={() => setFilter({ ...filter, page: filter.page + 1 })}
-              >
-                {t("common.next")}
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-
+        <div className="space-y-4">
           <Card>
             <CardContent className="p-0">
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-12 text-center">#</TableHead>
                     <TableHead className="w-48">{t("events.eventTitle")}</TableHead>
                     <TableHead className="w-32">{t("events.eventCategory")}</TableHead>
                     <TableHead className="w-40">{t("events.eventVenue")}</TableHead>
@@ -318,13 +310,16 @@ export function OrganizerEventsPage() {
                     <TableHead className="w-32">{t("events.eventStatus")}</TableHead>
                     <TableHead className="w-32">{t("events.eventCurrency")}</TableHead>
                     {isOrganizer ? (
-                      <TableHead className="w-44">{t("events.actions")}</TableHead>
+                      <TableHead className="w-36 text-right">{t("events.actions")}</TableHead>
                     ) : null}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {events.map((ev) => (
+                  {events.map((ev, index) => (
                     <TableRow key={ev.id}>
+                      <TableCell className="text-center font-mono text-xs text-muted-foreground">
+                        {(filter.page - 1) * filter.limit + index + 1}
+                      </TableCell>
                       <TableCell className="font-medium">
                         <Link to="/events/$eventId" params={{ eventId: ev.id }}>
                           {ev.title}
@@ -348,59 +343,81 @@ export function OrganizerEventsPage() {
                         {ev.currency}
                       </TableCell>
                       {isOrganizer ? (
-                        <TableCell>
-                          <div className="flex flex-wrap gap-2">
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-2">
                             <Button asChild size="sm" variant="default">
                               <Link
                                 to="/organizer/events/$eventId"
                                 params={{ eventId: ev.id }}
                               >
-                                Manage
+                                {t("events.manage", { defaultValue: "Manage" })}
                               </Link>
                             </Button>
-                            {ev.status !== "cancelled" ? (
-                              <Button asChild size="sm" variant="outline">
-                                <Link
-                                  to="/organizer/events/$eventId/edit"
-                                  params={{ eventId: ev.id }}
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  size="icon"
+                                  variant="outline"
+                                  className="h-8 w-8"
+                                  aria-label={t("events.moreActions", {
+                                    defaultValue: "More actions",
+                                  })}
                                 >
-                                  Edit
-                                </Link>
-                              </Button>
-                            ) : null}
-                            <Button
-                              asChild
-                              size="sm"
-                              variant="outline"
-                            >
-                              <Link to="/organizer/events/$eventId/ticket-types" params={{ eventId: ev.id }}>
-                                {t("events.viewTicketTypes")}
-                              </Link>
-                            </Button>
-                            {ev.status === "draft" ? (
-                              <Button
-                                size="sm"
-                                onClick={() => void handlePublish(ev.id)}
-                                disabled={publishMutation.isPending}
-                              >
-                                {publishMutation.isPending ? (
-                                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                {ev.status !== "cancelled" ? (
+                                  <DropdownMenuItem asChild>
+                                    <Link
+                                      to="/organizer/events/$eventId/edit"
+                                      params={{ eventId: ev.id }}
+                                    >
+                                      {t("common.edit", { defaultValue: "Edit" })}
+                                    </Link>
+                                  </DropdownMenuItem>
                                 ) : null}
-                                {t("events.publishEvent")}
-                              </Button>
-                            ) : ev.status === "published" ? (
-                              <Button
-                                size="sm"
-                                variant="destructive"
-                                onClick={() => void handleCancel(ev.id)}
-                                disabled={cancelMutation.isPending}
-                              >
-                                {cancelMutation.isPending ? (
-                                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                                <DropdownMenuItem asChild>
+                                  <Link
+                                    to="/organizer/events/$eventId/ticket-types"
+                                    params={{ eventId: ev.id }}
+                                  >
+                                    {t("events.viewTicketTypes")}
+                                  </Link>
+                                </DropdownMenuItem>
+                                {ev.status === "draft" ||
+                                ev.status === "published" ? (
+                                  <DropdownMenuSeparator />
                                 ) : null}
-                                {t("events.cancelEvent")}
-                              </Button>
-                            ) : null}
+                                {ev.status === "draft" ? (
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      setConfirmAction({
+                                        type: "publish",
+                                        eventId: ev.id,
+                                        title: ev.title,
+                                      })
+                                    }
+                                  >
+                                    {t("events.publishEvent")}
+                                  </DropdownMenuItem>
+                                ) : null}
+                                {ev.status === "published" ? (
+                                  <DropdownMenuItem
+                                    className="text-destructive focus:text-destructive"
+                                    onClick={() =>
+                                      setConfirmAction({
+                                        type: "cancel",
+                                        eventId: ev.id,
+                                        title: ev.title,
+                                      })
+                                    }
+                                  >
+                                    {t("events.cancelEvent")}
+                                  </DropdownMenuItem>
+                                ) : null}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           </div>
                         </TableCell>
                       ) : null}
@@ -409,32 +426,17 @@ export function OrganizerEventsPage() {
                 </TableBody>
               </Table>
             </CardContent>
-            <CardFooter className="flex items-center justify-between">
-              <p className="text-xs text-muted-foreground">
-                {total} {t("events.noEvents").toLowerCase()}
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={filter.page === 1}
-                  onClick={() => setFilter({ ...filter, page: filter.page - 1 })}
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  {t("common.prev")}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={filter.page >= totalPages || totalPages === 0}
-                  onClick={() => setFilter({ ...filter, page: filter.page + 1 })}
-                >
-                  {t("common.next")}
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </CardFooter>
           </Card>
+
+          <Pagination
+            page={filter.page}
+            limit={filter.limit}
+            total={total}
+            onPageChange={(page) => setFilter((prev) => ({ ...prev, page }))}
+            onLimitChange={(limit) =>
+              setFilter((prev) => ({ ...prev, limit, page: 1 }))
+            }
+          />
         </div>
       ) : (
         <Card>
@@ -455,6 +457,61 @@ export function OrganizerEventsPage() {
           </CardContent>
         </Card>
       )}
+
+      <Dialog
+        open={Boolean(confirmAction)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmAction(null)
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {confirmAction?.type === "publish"
+                ? t("events.confirmPublishTitle", {
+                    defaultValue: "Publish event?",
+                  })
+                : t("events.confirmCancelTitle", {
+                    defaultValue: "Cancel event?",
+                  })}
+            </DialogTitle>
+            <DialogDescription>
+              {confirmAction?.type === "publish"
+                ? t("events.confirmPublishDescription", {
+                    title: confirmAction.title,
+                    defaultValue: `Publishing "${confirmAction.title}" will make it visible to attendees for ticket bookings.`,
+                  })
+                : t("events.confirmCancelDescription", {
+                    title: confirmAction?.title ?? "",
+                    defaultValue: `Cancelling "${confirmAction?.title ?? ""}" will stop ticket sales and notify affected attendees. This cannot be undone.`,
+                  })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmAction(null)}
+              disabled={publishMutation.isPending || cancelMutation.isPending}
+            >
+              {t("common.cancel", { defaultValue: "Cancel" })}
+            </Button>
+            <Button
+              variant={
+                confirmAction?.type === "cancel" ? "destructive" : "default"
+              }
+              onClick={handleConfirmAction}
+              disabled={publishMutation.isPending || cancelMutation.isPending}
+            >
+              {publishMutation.isPending || cancelMutation.isPending ? (
+                <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
+              ) : null}
+              {confirmAction?.type === "publish"
+                ? t("events.publishEvent")
+                : t("events.cancelEvent")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
