@@ -1,39 +1,84 @@
-import { Link } from "@tanstack/react-router"
-import { useTranslation, type UseTranslationResponse } from "react-i18next"
+import { Link, useParams } from "@tanstack/react-router"
+import { useTranslation } from "react-i18next"
 import {
-  Ticket as TicketIcon,
+  AlertCircle,
   CheckCircle2,
+  Download,
   Loader2,
+  Printer,
+  ShieldCheck,
+  Ticket as TicketIcon,
 } from "lucide-react"
+import { QRCodeSVG } from "qrcode.react"
 import { useEffect, useState } from "react"
+import { toast } from "sonner"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { toast } from "sonner"
+import { formatCurrency, formatDateTime } from "@/lib/format"
 import {
   salesApi,
   type Booking,
+  type PaymentProvider,
+  type SimulatedPaymentOutcome,
   type Ticket,
 } from "@/lib/sales-api"
 
+const ONLINE_PROVIDERS: Array<{ value: PaymentProvider; label: string }> = [
+  { value: "telebirr", label: "Telebirr (Simulated)" },
+  { value: "cbebirr", label: "CBE Birr (Simulated)" },
+  { value: "chapa", label: "Chapa (Simulated)" },
+  { value: "amole", label: "Amole (Simulated)" },
+  { value: "mpesa", label: "M-Pesa (Simulated)" },
+  { value: "card", label: "Card (Simulated)" },
+]
+
+const SIMULATED_OUTCOMES: Array<{
+  value: SimulatedPaymentOutcome
+  label: string
+}> = [
+  { value: "succeed", label: "Approve payment (Success)" },
+  { value: "insufficient_funds", label: "Simulate insufficient funds" },
+  { value: "declined", label: "Simulate provider declined" },
+  { value: "timeout", label: "Simulate gateway timeout" },
+]
+
 export function BookingDetailPage() {
-  const { t } = useTranslation() as UseTranslationResponse<"translation", undefined>
-  const searchParams = new URLSearchParams(window.location.search)
-  const bookingId = searchParams.get("bookingId") ?? ""
+  const { t } = useTranslation()
+  const params = useParams({ strict: false }) as { bookingId?: string }
+  const bookingId = params.bookingId ?? ""
 
   const [booking, setBooking] = useState<Booking | null>(null)
   const [loading, setLoading] = useState(true)
   const [paying, setPaying] = useState(false)
+  const [provider, setProvider] = useState<PaymentProvider>("telebirr")
+  const [payerPhone, setPayerPhone] = useState("")
+  const [simulateOutcome, setSimulateOutcome] =
+    useState<SimulatedPaymentOutcome>("succeed")
+  const [lastPaymentError, setLastPaymentError] = useState<string | null>(null)
+
+  async function refreshBooking(id: string) {
+    const result = await salesApi.getBooking(id)
+    setBooking(result)
+  }
 
   useEffect(() => {
     let active = true
     async function loadBooking() {
+      if (!bookingId) {
+        setLoading(false)
+        return
+      }
       try {
         setLoading(true)
         const result = await salesApi.getBooking(bookingId)
@@ -46,50 +91,67 @@ export function BookingDetailPage() {
         if (active) setLoading(false)
       }
     }
-    if (bookingId) {
-      void loadBooking()
-    }
+    void loadBooking()
     return () => {
       active = false
     }
   }, [bookingId, t])
 
-  async function handlePay(method: "online" | "cash") {
+  async function handlePay() {
     if (!booking) return
     setPaying(true)
+    setLastPaymentError(null)
     try {
       const result = await salesApi.payBooking(booking.id, {
-        method,
-        provider: method === "online" ? "simulated" : "cash",
+        method: "online",
+        provider,
+        payer_phone: payerPhone.trim() || undefined,
+        simulate_outcome: simulateOutcome,
+        idempotency_key: `pay-${booking.id}-${Date.now()}`,
       })
       setBooking(result)
       toast.success(t("bookings.paymentSuccess"))
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("common.error"))
+      const msg = err instanceof Error ? err.message : t("common.error")
+      setLastPaymentError(msg)
+      toast.error(msg)
+      try {
+        await refreshBooking(booking.id)
+      } catch {
+        // ignore secondary refresh error
+      }
     } finally {
       setPaying(false)
     }
   }
 
+  function downloadQR(ticket: Ticket) {
+    const svg = document.getElementById(`qr-svg-${ticket.id}`)
+    if (!svg) return
+    const serializer = new XMLSerializer()
+    const source = serializer.serializeToString(svg)
+    const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `${ticket.ticket_number}.svg`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   if (loading) {
     return (
-      <div className="container py-10">
-        <div className="space-y-4">
-          <Skeleton className="h-8 w-48" />
-          <Skeleton className="h-4 w-full max-w-2xl" />
-          <Skeleton className="h-40 w-full" />
-          <Skeleton className="h-28 w-full" />
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-28 w-full" />
-          ))}
-        </div>
+      <div className="container space-y-4 py-10">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-40 w-full" />
       </div>
     )
   }
 
   if (!booking) {
     return (
-      <div className="container py-10 text-center">
+      <div className="container space-y-4 py-10 text-center">
         <h1 className="text-2xl font-semibold">{t("bookings.notFound")}</h1>
         <Button asChild>
           <Link to="/events">{t("events.browse")}</Link>
@@ -99,236 +161,286 @@ export function BookingDetailPage() {
   }
 
   const isPaid = booking.status === "paid"
+  const items = booking.items ?? []
+  const tickets = booking.tickets ?? []
+  const payments = booking.payments ?? []
 
   return (
-    <div className="container py-10">
-      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center mb-6">
+    <div className="container space-y-6 py-10">
+      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center print:hidden">
         <div>
-          <BadgeVariant status={booking.status} t={t} />
-          <h1 className="text-3xl font-bold tracking-tight mt-2">
+          <Badge
+            variant={isPaid ? "default" : "secondary"}
+            className="capitalize"
+          >
+            {booking.status}
+          </Badge>
+          <h1 className="mt-2 font-mono text-3xl font-bold tracking-tight">
             #{booking.reference}
           </h1>
-          <p className="mt-2 text-muted-foreground">
-            {t("bookings.event")} #{booking.event_id}
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t("bookings.event")} · {booking.event_id}
           </p>
         </div>
-        <div className="flex gap-2">
-          {!isPaid && (
-            <div className="flex gap-2">
-              <Button
-                onClick={() => handlePay("online")}
-                disabled={paying}
-                className="w-full md:w-auto"
-              >
-                {paying ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : null}
-                {t("bookings.payOnline")}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => handlePay("cash")}
-                disabled={paying}
-                className="w-full md:w-auto"
-              >
-                {t("bookings.payCash")}
-              </Button>
-            </div>
-          )}
-          {isPaid && (
-            <Button variant="outline" asChild size="sm">
-              <Link to="/events">{t("bookings.backToEvents")}</Link>
+        <div className="flex flex-wrap gap-2">
+          {isPaid ? (
+            <Button variant="outline" onClick={() => window.print()}>
+              <Printer className="h-4 w-4" />
+              Print tickets
             </Button>
-          )}
+          ) : null}
+          <Button variant="outline" asChild>
+            <Link to="/bookings">{t("nav.myBookings")}</Link>
+          </Button>
         </div>
       </div>
 
-      {/* Order summary */}
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("bookings.orderSummary")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            {booking.items.map((item) => (
+      <div className="grid gap-6 lg:grid-cols-5">
+        <Card className="lg:col-span-3">
+          <CardHeader>
+            <CardTitle>{t("bookings.orderSummary")}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {items.map((item) => (
               <div
                 key={item.ticket_type_id}
                 className="flex items-center justify-between border-b pb-3 last:border-0"
               >
-                <div className="flex flex-col gap-1">
+                <div>
                   <p className="font-medium">
-                    Ticket Type #{item.ticket_type_id}
+                    Ticket Type · {item.ticket_type_id.slice(0, 8)}
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    {item.quantity} x {item.unit_price_minor / 100} {booking.currency}
+                    {item.quantity} ×{" "}
+                    {formatCurrency(item.unit_price_minor, booking.currency)}
                   </p>
                 </div>
-                <p className="font-medium">
-                  {item.line_total_minor / 100} {booking.currency}
+                <p className="font-semibold">
+                  {formatCurrency(item.line_total_minor, booking.currency)}
                 </p>
               </div>
             ))}
-            <div className="flex items-center justify-between pt-4 border-t">
-              <span className="font-semibold">{t("bookings.total")}</span>
-              <span className="font-mono font-bold">
-                {booking.total_minor / 100} {booking.currency}
-              </span>
+            <div className="space-y-1 border-t pt-4 text-sm">
+              <div className="flex justify-between text-muted-foreground">
+                <span>Subtotal</span>
+                <span>
+                  {formatCurrency(booking.subtotal_minor, booking.currency)}
+                </span>
+              </div>
+              <div className="flex justify-between text-muted-foreground">
+                <span>Platform fee (included in organizer settlement)</span>
+                <span>
+                  {formatCurrency(booking.platform_fee_minor, booking.currency)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between pt-2 text-base font-bold">
+                <span>{t("bookings.total")}</span>
+                <span className="font-mono">
+                  {formatCurrency(booking.total_minor, booking.currency)}
+                </span>
+              </div>
             </div>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
 
-      {/* Tickets with QR codes */}
-      {isPaid && booking.tickets.length > 0 && (
+        {!isPaid && booking.status === "pending" ? (
+          <Card className="lg:col-span-2 print:hidden">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-primary" />
+                Simulated Payment Checkout
+              </CardTitle>
+              <CardDescription>
+                Choose a simulated Ethiopian payment provider and test outcome.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="provider">Payment Provider</Label>
+                <select
+                  id="provider"
+                  aria-label="Payment Provider"
+                  value={provider}
+                  onChange={(e) =>
+                    setProvider(e.target.value as PaymentProvider)
+                  }
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                >
+                  {ONLINE_PROVIDERS.map((p) => (
+                    <option key={p.value} value={p.value}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="payerPhone">Payer Phone (optional)</Label>
+                <Input
+                  id="payerPhone"
+                  type="tel"
+                  placeholder="+251911234567"
+                  value={payerPhone}
+                  onChange={(e) => setPayerPhone(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="simulateOutcome">Sandbox Outcome</Label>
+                <select
+                  id="simulateOutcome"
+                  aria-label="Sandbox Outcome"
+                  value={simulateOutcome}
+                  onChange={(e) =>
+                    setSimulateOutcome(
+                      e.target.value as SimulatedPaymentOutcome,
+                    )
+                  }
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                >
+                  {SIMULATED_OUTCOMES.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {lastPaymentError ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{lastPaymentError}</span>
+                </div>
+              ) : null}
+
+              <Button
+                onClick={() => void handlePay()}
+                disabled={paying}
+                className="w-full"
+              >
+                {paying ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                Pay {formatCurrency(booking.total_minor, booking.currency)}
+              </Button>
+
+              {booking.expires_at ? (
+                <p className="text-center text-xs text-muted-foreground">
+                  {t("bookings.expiresAt")} {formatDateTime(booking.expires_at)}
+                </p>
+              ) : null}
+            </CardContent>
+          </Card>
+        ) : null}
+      </div>
+
+      {payments.length > 0 ? (
+        <Card className="print:hidden">
+          <CardHeader>
+            <CardTitle className="text-base">Payment Attempts</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            {payments.map((p) => (
+              <div
+                key={p.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
+              >
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant={
+                      p.status === "succeeded" ? "default" : "destructive"
+                    }
+                  >
+                    {p.status}
+                  </Badge>
+                  <span className="font-medium uppercase">{p.provider}</span>
+                  <span className="text-muted-foreground">
+                    ({p.method}) · {formatCurrency(p.amount_minor, p.currency)}
+                  </span>
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  {p.failure_reason ?? formatDateTime(p.created_at)}
+                </span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {isPaid && tickets.length > 0 ? (
         <Card>
           <CardHeader>
-            <CardTitle>
-              <TicketIcon className="h-4 w-4 mr-2" />
-              {t("bookings.tickets")}
+            <CardTitle className="flex items-center gap-2">
+              <TicketIcon className="h-5 w-5" />
+              {t("bookings.tickets")} ({tickets.length})
             </CardTitle>
+            <CardDescription>{t("bookings.ticketInstructions")}</CardDescription>
           </CardHeader>
           <CardContent>
-            <p className="text-sm text-muted-foreground mb-4">
-              {t("bookings.ticketInstructions")}
-            </p>
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {booking.tickets.map((ticket) => (
-                <TicketCard key={ticket.id} ticket={ticket} t={t} />
+              {tickets.map((ticket) => (
+                <Card
+                  key={ticket.id}
+                  className="overflow-hidden border-2 print:break-inside-avoid"
+                >
+                  <CardContent className="space-y-4 p-5">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="font-mono text-xs font-semibold text-muted-foreground">
+                          {ticket.ticket_number}
+                        </p>
+                        <p className="font-mono text-xs text-muted-foreground">
+                          {ticket.qr_token.slice(0, 14)}…
+                        </p>
+                      </div>
+                      <Badge
+                        variant={
+                          ticket.status === "valid" ? "default" : "secondary"
+                        }
+                      >
+                        {ticket.status}
+                      </Badge>
+                    </div>
+
+                    <div className="flex justify-center rounded-xl bg-white p-4">
+                      <QRCodeSVG
+                        id={`qr-svg-${ticket.id}`}
+                        value={ticket.qr_token}
+                        size={168}
+                        level="M"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>
+                        {t("bookings.issued")}:{" "}
+                        {formatDateTime(ticket.issued_at)}
+                      </span>
+                      {ticket.used_at ? (
+                        <span className="inline-flex items-center gap-1 text-primary">
+                          <CheckCircle2 className="h-3 w-3" />
+                          {t("bookings.checkedIn")}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full print:hidden"
+                      onClick={() => downloadQR(ticket)}
+                    >
+                      <Download className="h-4 w-4" />
+                      Download QR
+                    </Button>
+                  </CardContent>
+                </Card>
               ))}
             </div>
           </CardContent>
         </Card>
-      )}
-
-      {!isPaid && booking.expires_at && (
-        <Card className="border-dashed bg-muted/50">
-          <CardContent className="p-4 text-center">
-            <p className="text-sm text-muted-foreground">
-              {t("bookings.expiresAt")}
-              <span className="font-mono">
-                {new Date(booking.expires_at).toLocaleString()}
-              </span>
-            </p>
-          </CardContent>
-        </Card>
-      )}
+      ) : null}
     </div>
-  )
-}
-
-function BadgeVariant({
-  status,
-  t,
-}: {
-  status: string
-  t: UseTranslationResponse<"translation", undefined>["t"]
-}) {
-  const variants: Record<string, string> = {
-    pending: "secondary",
-    paid: "default",
-    cancelled: "destructive",
-    expired: "outline",
-    refunded: "outline",
-  }
-  const labels: Record<string, string> = {
-    pending: t("bookings.statusPending") ?? "Pending",
-    paid: t("bookings.statusPaid") ?? "Paid",
-    cancelled: t("bookings.statusCancelled") ?? "Cancelled",
-    expired: t("bookings.statusExpired") ?? "Expired",
-    refunded: t("bookings.statusRefunded") ?? "Refunded",
-  }
-  return (
-    <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold border-transparent ${
-        variants[status] ?? "secondary"
-      }`}
-    >
-      {labels[status] ?? status}
-    </span>
-  )
-}
-
-function TicketCard({
-  ticket,
-  t,
-}: {
-  ticket: Ticket
-  t: UseTranslationResponse<"translation", undefined>["t"]
-}) {
-  const isUsed = ticket.status === "used"
-  return (
-    <Card
-      key={ticket.id}
-      className="border-lg rounded-2xl overflow-hidden relative group"
-    >
-      <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-black/10 to-transparent pointer-events-none" />
-      <div className="relative p-6">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              {ticket.ticket_number}
-            </p>
-            <p className="font-bold text-xl">
-              {ticket.qr_token.substring(0, 8)}…
-            </p>
-          </div>
-          <BadgeVariant status={ticket.status} t={t} />
-        </div>
-
-        {/* QR Code placeholder - rendered as a visual block */}
-        <div className="flex items-center justify-center h-48 w-full rounded-xl border-2 border-dashed border-primary/30 bg-muted/50 mb-4 relative overflow-hidden">
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="relative">
-              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((row) => (
-                <div key={row} className="flex gap-0.5">
-                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((col) => (
-                    <div
-                      key={col}
-                      className={`h-3 w-3 ${
-                        (row + col) % 3 === 0
-                          ? "bg-primary"
-                          : "bg-muted"
-                      } rounded`}
-                    />
-                  ))}
-                </div>
-              ))}
-            </div>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <TicketIcon className="h-6 w-6 text-primary/60" />
-              <p className="mt-2 text-xs font-medium text-primary/60">
-                {t("bookings.qrCode")}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 text-sm">
-          <div className="flex flex-col gap-1">
-            <span className="text-muted-foreground">
-              {t("bookings.status")}
-            </span>
-            <span className={`font-medium ${isUsed ? "text-destructive" : ""}`}>
-              {ticket.status}
-            </span>
-          </div>
-          <div className="flex flex-col gap-1 text-right">
-            <span className="text-muted-foreground">
-              {t("bookings.issued")}
-            </span>
-            <span className="font-medium">
-              {new Date(ticket.issued_at).toLocaleDateString()}
-            </span>
-          </div>
-        </div>
-
-        {ticket.used_at && (
-          <div className="mt-3 pt-3 border-t border-border/50 flex items-center gap-2 text-xs text-muted-foreground">
-            <CheckCircle2 className="h-3 w-3 text-primary" />
-            <span>{t("bookings.checkedIn")}</span>
-          </div>
-        )}
-      </div>
-    </Card>
   )
 }

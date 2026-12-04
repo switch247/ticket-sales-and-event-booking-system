@@ -1,5 +1,5 @@
 import { apiFetch, apiFetchWithMeta } from "@/lib/api"
-import type { UserRole, UserStatus } from "@/lib/auth-api"
+import type { Role, UserStatus } from "@/lib/auth-api"
 import type { Event } from "@/lib/catalog-api"
 import type { Booking } from "@/lib/sales-api"
 
@@ -162,7 +162,7 @@ export type AdminUser = {
   name: string
   email: string
   phone?: string
-  role: UserRole
+  role: Role
   status: UserStatus
   organizer_id?: string
   created_at: string
@@ -244,6 +244,16 @@ export const financeApi = {
     })
   },
 
+  // Public settings (no auth required)
+  getPublicSettings() {
+    return apiFetch<{
+      default_currency: string
+      platform_fee_bps: number
+      support_email?: string
+      payout_account_schema: PayoutAccountSchema
+    }>("/public/settings")
+  },
+
   // Admin finance & management
   getAdminDashboard() {
     return apiFetch<AdminDashboard>("/admin/dashboard")
@@ -319,10 +329,11 @@ export const financeApi = {
     return apiFetchWithMeta<AdminUser[]>(`/admin/users?${qs.toString()}`)
   },
 
-  updateAdminUser(id: string, input: { role?: UserRole; status?: UserStatus }) {
+  updateAdminUser(id: string, input: { role?: Role; status?: UserStatus }) {
     return apiFetch<AdminUser>(`/admin/users/${id}`, {
       method: "PUT",
       body: JSON.stringify(input),
     })
   },
 }
+

@@ -1,6 +1,10 @@
+import { Link } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
+import { CalendarDays, CreditCard, Ticket } from "lucide-react"
 import { useEffect, useState } from "react"
+import { toast } from "sonner"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -8,15 +12,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { PublicLayout } from "@/components/layout/root-layout"
 import { Skeleton } from "@/components/ui/skeleton"
-import { toast } from "sonner"
-import {
-  CalendarDays,
-  Clock,
-  MapPin,
-  Ticket,
-} from "lucide-react"
+import { formatCurrency, formatDateTime } from "@/lib/format"
 import { salesApi, type Booking, type BookingStatus } from "@/lib/sales-api"
+
+const statusVariant: Record<
+  BookingStatus,
+  "default" | "secondary" | "destructive" | "outline"
+> = {
+  pending: "secondary",
+  paid: "default",
+  cancelled: "destructive",
+  expired: "outline",
+  refunded: "outline",
+}
 
 export function BookingsPage() {
   const { t } = useTranslation()
@@ -30,7 +40,7 @@ export function BookingsPage() {
         setLoading(true)
         const result = await salesApi.listBookings()
         if (!active) return
-        setBookings(result.data ?? [])
+        setBookings(result.items ?? [])
       } catch (err) {
         if (!active) return
         toast.error(err instanceof Error ? err.message : t("common.error"))
@@ -46,105 +56,82 @@ export function BookingsPage() {
 
   if (loading) {
     return (
-      <div className="container py-10">
-        <div className="grid gap-4">
-          {[1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-20" />
-          ))}
-        </div>
+      <div className="space-y-4">
+        {[1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-24 rounded-2xl" />
+        ))}
       </div>
     )
   }
 
   return (
-    <div className="container py-10">
-      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center mb-6">
+    <PublicLayout>
+      <div className="space-y-6">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">
+          <h1 className="font-display text-3xl font-bold tracking-tight">
             {t("bookings.title")}
           </h1>
-          <p className="mt-2 text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             {t("bookings.subtitle")}
           </p>
         </div>
+        <Button asChild variant="outline" className="w-fit rounded-full">
+          <Link to="/events">{t("events.browse")}</Link>
+        </Button>
       </div>
 
       {bookings.length === 0 ? (
-        <div className="mt-10 rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+        <div className="mt-10 space-y-3 rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
           <p>{t("bookings.empty")}</p>
-          <p className="mt-1">{t("common.comingSoon")}</p>
+          <Button asChild size="sm">
+            <Link to="/events">{t("events.browse")}</Link>
+          </Button>
         </div>
       ) : (
         <div className="space-y-4">
           {bookings.map((booking) => (
             <Card key={booking.id} className="overflow-hidden">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                <CardTitle className="font-mono text-base font-semibold">
                   #{booking.reference}
                 </CardTitle>
-                <div className="flex items-center gap-2">
-                  <BadgeStatus status={booking.status} />
-                </div>
+                <Badge variant={statusVariant[booking.status]} className="capitalize">
+                  {booking.status}
+                </Badge>
               </CardHeader>
               <CardContent className="pt-0">
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                  <div className="col-span-2">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <CalendarDays className="h-3 w-3" />
-                      <span>
-                        {new Date(booking.created_at).toLocaleDateString(
-                          undefined,
-                          {
-                            weekday: "short",
-                            year: "numeric",
-                            month: "numeric",
-                            day: "numeric",
-                          },
-                        )}
-                      </span>
-                    </div>
+                <div className="grid gap-3 text-sm text-muted-foreground sm:grid-cols-3">
+                  <div className="flex items-center gap-2">
+                    <CalendarDays className="h-4 w-4" />
+                    <span>
+                      {booking.created_at
+                        ? formatDateTime(booking.created_at)
+                        : "-"}
+                    </span>
                   </div>
-                  <div className="col-span-2">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <MapPin className="h-3 w-3" />
-                      <span className="font-medium">
-                        Event #{booking.event_id}
-                      </span>
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <CreditCard className="h-4 w-4" />
+                    <span className="font-semibold text-foreground">
+                      {formatCurrency(booking.total_minor, booking.currency)}
+                    </span>
                   </div>
-                  <div className="col-span-2">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Clock className="h-3 w-3" />
-                      <span className="font-medium">
-                        {booking.total_minor / 100} {booking.currency}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="col-span-2">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Ticket className="h-3 w-3" />
-                      <span className="font-medium">
-                        {booking.tickets.length} ticket(s)
-                      </span>
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <Ticket className="h-4 w-4" />
+                    <span className="capitalize">{booking.channel}</span>
                   </div>
                 </div>
-                <div className="mt-4 flex justify-end">
+                <div className="mt-4 flex justify-end gap-2">
                   <Button
                     asChild
                     size="sm"
-                    variant="outline"
-                    disabled={booking.status !== "pending"}
+                    variant={booking.status === "pending" ? "default" : "outline"}
                   >
-                    <a
-                      href={`/bookings/${booking.id}`}
-                      onClick={(e) => {
-                        e.preventDefault()
-                        window.location.href = `/bookings/${booking.id}`
-                      }}
-                    >
-                      {t("bookings.viewDetails")}
-                    </a>
+                    <Link to="/bookings/$bookingId" params={{ bookingId: booking.id }}>
+                      {booking.status === "pending"
+                        ? t("bookings.payOnline")
+                        : t("bookings.viewDetails")}
+                    </Link>
                   </Button>
                 </div>
               </CardContent>
@@ -153,31 +140,5 @@ export function BookingsPage() {
         </div>
       )}
     </div>
-  )
-}
-
-function BadgeStatus({ status }: { status: BookingStatus }) {
-  const variants: Record<BookingStatus, string> = {
-    pending: "secondary",
-    paid: "default",
-    cancelled: "destructive",
-    expired: "outline",
-    refunded: "outline",
-  }
-  const labels: Record<BookingStatus, string> = {
-    pending: "Pending",
-    paid: "Paid",
-    cancelled: "Cancelled",
-    expired: "Expired",
-    refunded: "Refunded",
-  }
-  return (
-    <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold border-transparent ${
-        variants[status]
-      }`}
-    >
-      {labels[status]}
-    </span>
   )
 }

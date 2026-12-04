@@ -4,10 +4,9 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Search,
   ShieldCheck,
   Ticket,
-  CreditCard,
-  Smartphone,
 } from "lucide-react"
 
 import { useAuth } from "@/app/auth-context"
@@ -30,59 +29,39 @@ export function SiteHeader() {
   const authenticated = status === "authenticated" && user
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b bg-background/90 backdrop-blur">
+    <header className="sticky top-0 z-40 w-full border-b border-border/60 bg-background/80 backdrop-blur-xl">
       <div className="container flex h-16 items-center justify-between gap-4">
-        <Link to="/" className="flex items-center gap-2 font-semibold">
-          <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-primary-foreground">
+        <Link to="/" className="flex items-center gap-2.5 font-bold">
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
             <Ticket className="h-5 w-5" />
           </span>
-          <span className="text-lg tracking-tight">{appConfig.name}</span>
+          <span className="font-display text-lg tracking-tight">{appConfig.name}</span>
         </Link>
 
-        <nav className="hidden items-center gap-1 md:flex">
-          <Button asChild variant="ghost">
+        <nav className="hidden items-center gap-1 rounded-full border border-border/70 bg-muted/60 p-1 backdrop-blur-md md:flex dark:bg-white/[0.05]">
+          <Button asChild variant="ghost" size="sm" className="rounded-full px-4">
             <Link to="/">{t("nav.home")}</Link>
           </Button>
-          <Button asChild variant="ghost">
+          <Button asChild variant="ghost" size="sm" className="rounded-full px-4">
             <Link to="/events">{t("nav.events")}</Link>
           </Button>
-          {authenticated ? (
-            <>
-              <Button asChild variant="ghost">
-                <Link to="/dashboard">
-                  <LayoutDashboard className="h-4 w-4" />
-                  {t("nav.dashboard")}
-                </Link>
-              </Button>
-              {user.role === "attendee" ? (
-                <Button asChild variant="ghost">
-                  <Link to="/bookings">
-                    <Ticket className="h-4 w-4" />
-                    {t("nav.myBookings")}
-                  </Link>
-                </Button>
-              ) : null}
-              {(user.role === "pos" || user.role === "scanner" || user.role === "organizer" || user.role === "admin") ? (
-                <Button asChild variant="ghost">
-                  <Link to="/pos">
-                    <CreditCard className="h-4 w-4" />
-                    {t("nav.posSales")}
-                  </Link>
-                </Button>
-              ) : null}
-              {(user.role === "scanner" || user.role === "pos") ? (
-                <Button asChild variant="ghost">
-                  <Link to="/scan">
-                    <Smartphone className="h-4 w-4" />
-                    {t("nav.scan")}
-                  </Link>
-                </Button>
-              ) : null}
-            </>
-          ) : null}
+          <Button asChild variant="ghost" size="sm" className="rounded-full px-4">
+            <Link to="/events/create">{t("events.createEvent")}</Link>
+          </Button>
         </nav>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
+          <Button
+            asChild
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+            aria-label={t("events.searchPlaceholder")}
+          >
+            <Link to="/events">
+              <Search className="h-4 w-4" />
+            </Link>
+          </Button>
           <LanguageSwitcher />
           <ThemeToggle />
 
@@ -107,12 +86,29 @@ export function SiteHeader() {
                   </p>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link to="/dashboard">
-                    <LayoutDashboard className="h-4 w-4" />
-                    {t("nav.dashboard")}
-                  </Link>
-                </DropdownMenuItem>
+                {user.role === "attendee" ? (
+                  <>
+                    <DropdownMenuItem asChild>
+                      <Link to="/my-account">
+                        <LayoutDashboard className="h-4 w-4" />
+                        My Account
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link to="/bookings">
+                        <Ticket className="h-4 w-4" />
+                        My Tickets
+                      </Link>
+                    </DropdownMenuItem>
+                  </>
+                ) : (
+                  <DropdownMenuItem asChild>
+                    <Link to={user.role === "admin" ? "/admin" : "/organizer"}>
+                      <LayoutDashboard className="h-4 w-4" />
+                      {user.role === "admin" ? "Admin Console" : "Organizer Hub"}
+                    </Link>
+                  </DropdownMenuItem>
+                )}
                 {user.role === "admin" ? (
                   <DropdownMenuItem asChild>
                     <Link to="/admin/organizers">
@@ -129,14 +125,9 @@ export function SiteHeader() {
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <>
-              <Button asChild variant="ghost" className="hidden sm:inline-flex">
-                <Link to="/login">{t("nav.login")}</Link>
-              </Button>
-              <Button asChild className="hidden sm:inline-flex">
-                <Link to="/register">{t("nav.register")}</Link>
-              </Button>
-            </>
+            <Button asChild size="sm" className="hidden rounded-full px-5 font-semibold shadow-sm sm:inline-flex">
+              <Link to="/login">{t("nav.login")}</Link>
+            </Button>
           )}
 
           <DropdownMenu>
@@ -151,6 +142,9 @@ export function SiteHeader() {
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <Link to="/events">{t("nav.events")}</Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link to="/events/create">{t("events.createEvent")}</Link>
               </DropdownMenuItem>
               {authenticated ? (
                 <>

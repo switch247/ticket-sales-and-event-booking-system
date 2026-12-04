@@ -129,6 +129,27 @@ export type AttendanceRecord = {
   checked_in_at: string
 }
 
+export type RefundRequestResponse = {
+  id: string
+  booking_id: string
+  user_id: string
+  organizer_id: string
+  amount_minor: number
+  currency: string
+  platform_fee_kept_minor: number
+  refund_to_attendee_minor: number
+  status: "pending" | "approved" | "rejected"
+  admin_notes?: string
+  requested_at: string
+  reviewed_by?: string
+  reviewed_at?: string
+  created_at: string
+}
+
+export type RefundReviewRequest = {
+  admin_notes?: string
+}
+
 export const salesApi = {
   createBooking(input: CreateBookingRequest) {
     return apiFetch<Booking>("/bookings", {
@@ -197,5 +218,35 @@ export const salesApi = {
     return apiFetchWithMeta<AttendanceRecord[]>(
       `/events/${eventId}/attendance?page=${page}&limit=${limit}`,
     )
+  },
+
+  refundBooking(id: string) {
+    return apiFetch<Booking>(`/bookings/${id}/refund`, {
+      method: "POST",
+    })
+  },
+
+  requestRefund(id: string) {
+    return apiFetch<RefundRequestResponse>(`/bookings/${id}/refund-request`, {
+      method: "POST",
+    })
+  },
+
+  listRefundRequests(page = 1, limit = 50) {
+    return apiFetchWithMeta<RefundRequestResponse[]>(`/organizer/refund-requests?page=${page}&limit=${limit}`)
+  },
+
+  approveRefundRequest(id: string, notes?: string) {
+    return apiFetch<RefundRequestResponse>(`/organizer/refund-requests/${id}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ admin_notes: notes }),
+    })
+  },
+
+  rejectRefundRequest(id: string, notes?: string) {
+    return apiFetch<RefundRequestResponse>(`/organizer/refund-requests/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ admin_notes: notes }),
+    })
   },
 }

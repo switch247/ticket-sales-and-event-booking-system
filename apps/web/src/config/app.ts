@@ -13,7 +13,7 @@ export const appConfig = {
   name: envValue(import.meta.env.VITE_APP_NAME, "TicketFlow"),
   shortName: envValue(import.meta.env.VITE_APP_NAME, "TicketFlow"),
   description: "Discover events and book tickets in Ethiopia.",
-  apiBaseUrl: envValue(import.meta.env.VITE_API_BASE_URL, "/api/v1"),
+  apiBaseUrl: envValue(import.meta.env.VITE_API_BASE_URL, "http://localhost:8080/api/v1"),
   defaultLocale: envValue(import.meta.env.VITE_DEFAULT_LOCALE, "en") as AppLocale,
   defaultTheme: envValue(import.meta.env.VITE_DEFAULT_THEME, "system") as ThemeMode,
   localeStorageKey: "ticketflow.locale",

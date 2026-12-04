@@ -18,25 +18,37 @@ import { Label } from "@/components/ui/label"
 
 export function LoginPage() {
   const { t } = useTranslation()
-  const { login, status } = useAuth()
+  const { login, status, user } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
-    if (status === "authenticated") {
-      void navigate({ to: "/dashboard" })
+    if (status === "authenticated" && user) {
+      const target =
+        user.role === "admin"
+          ? "/admin"
+          : user.role === "attendee"
+            ? "/my-account"
+            : "/organizer"
+      void navigate({ to: target })
     }
-  }, [status, navigate])
+  }, [status, user, navigate])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setSubmitting(true)
     try {
-      await login({ email, password })
+      const signedIn = await login({ email, password })
       toast.success(t("auth.welcomeBack"))
-      void navigate({ to: "/dashboard" })
+      const target =
+        signedIn.role === "admin"
+          ? "/admin"
+          : signedIn.role === "attendee"
+            ? "/my-account"
+            : "/organizer"
+      void navigate({ to: target })
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Unable to sign in right now.")
     } finally {

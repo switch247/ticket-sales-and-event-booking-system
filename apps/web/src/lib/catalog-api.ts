@@ -14,6 +14,7 @@ export type Event = {
   start_at: string
   end_at: string
   timezone: string
+  currency: string
   cover_image_url?: string
   status: EventStatus
   published_at?: string
@@ -48,6 +49,7 @@ export type CreateEventRequest = {
   start_at: string
   end_at: string
   timezone?: string
+  currency?: string
   cover_image?: string
 }
 
@@ -143,9 +145,27 @@ export type AssignStaffRequest = {
   staff_user_id: string
 }
 
+function normalizeEventList(res: {
+  data: Event[] | EventListResponse
+  meta?: { page?: number; limit?: number; total?: number }
+}): { data: Event[]; meta?: { page?: number; limit?: number; total?: number } } {
+  if (Array.isArray(res.data)) {
+    return { data: res.data, meta: res.meta }
+  }
+  const items = res.data?.items ?? []
+  return {
+    data: items,
+    meta: {
+      page: res.data?.page ?? res.meta?.page,
+      limit: res.data?.limit ?? res.meta?.limit,
+      total: res.data?.total ?? res.meta?.total ?? items.length,
+    },
+  }
+}
+
 export const catalogApi = {
   // Events
-  listPublished(filter: EventFilterRequest) {
+  async listPublished(filter: EventFilterRequest) {
     const params = new URLSearchParams()
     if (filter.search) params.set("search", filter.search)
     if (filter.category) params.set("category", filter.category)
@@ -153,7 +173,10 @@ export const catalogApi = {
     if (filter.to) params.set("to", filter.to)
     if (filter.page) params.set("page", String(filter.page))
     if (filter.limit) params.set("limit", String(filter.limit))
-    return apiFetchWithMeta<Event[]>(`/events?${params.toString()}`)
+    const res = await apiFetchWithMeta<Event[] | EventListResponse>(
+      `/events?${params.toString()}`,
+    )
+    return normalizeEventList(res)
   },
 
   get(id: string) {
@@ -186,13 +209,33 @@ export const catalogApi = {
     return apiFetch<Event>(`/events/${id}/cancel`, { method: "POST" })
   },
 
-  listByOrganizer() {
-    return apiFetchWithMeta<Event[]>(`/events/my`)
+  async listByOrganizer(filter: EventFilterRequest = {}) {
+    const params = new URLSearchParams()
+    if (filter.search) params.set("search", filter.search)
+    if (filter.category) params.set("category", filter.category)
+    if (filter.from) params.set("from", filter.from)
+    if (filter.to) params.set("to", filter.to)
+    if (filter.page) params.set("page", String(filter.page))
+    if (filter.limit) params.set("limit", String(filter.limit))
+    const res = await apiFetchWithMeta<Event[] | EventListResponse>(
+      `/events/my?${params.toString()}`,
+    )
+    return normalizeEventList(res)
+  },
+
+  async listOrganizerEvents(organizerId: string) {
+    const res = await apiFetchWithMeta<Event[] | EventListResponse>(
+      `/admin/organizers/${organizerId}/events`,
+    )
+    return normalizeEventList(res)
   },
 
   // Ticket types
-  listByEvent(eventId: string) {
-    return apiFetch<TicketType[]>(`/events/${eventId}/ticket-types`)
+  async listByEvent(eventId: string) {
+    const res = await apiFetch<TicketType[] | TicketTypeListResponse>(
+      `/events/${eventId}/ticket-types`,
+    )
+    return Array.isArray(res) ? res : (res?.items ?? [])
   },
 
   createTicketType(eventId: string, input: CreateTicketTypeRequest) {
@@ -230,5 +273,29 @@ export const catalogApi = {
       method: "POST",
       body: JSON.stringify(input),
     })
+  },
+
+  async listStaff() {
+    return apiFetch<StaffUser[]>(`/staff`)
+  },
+
+  unassignStaffFromEvent(eventId: string, staffUserId: string) {
+    return apiFetch<void>(`/events/${eventId}/staff/${staffUserId}`, {
+      method: "DELETE",
+    })
+  },
+
+  async listStaffEvents(staffUserId: string) {
+    const res = await apiFetch<string[]>(`/staff/${staffUserId}/events`)
+    return res ?? []
+  },
+
+  async listMyStaffEvents() {
+    const res = await apiFetch<string[]>(`/staff/me/events`)
+    return res ?? []
+  },
+
+  async listMyStaffEventDetails() {
+    return apiFetch<Event[]>(`/staff/me/events/details`)
   },
 }

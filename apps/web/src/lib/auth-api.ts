@@ -91,6 +91,10 @@ export const authApi = {
     )
   },
 
+  getOrganizer(id: string) {
+    return apiFetch<OrganizerProfile>(`/admin/organizers/${id}`)
+  },
+
   approveOrganizer(id: string) {
     return apiFetch<OrganizerProfile>(`/admin/organizers/${id}/approve`, {
       method: "POST",
