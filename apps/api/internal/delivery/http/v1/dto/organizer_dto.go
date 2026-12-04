@@ -15,6 +15,7 @@ type OrganizerProfileResponse struct {
 	BusinessPhone   *string                        `json:"business_phone,omitempty"`
 	TaxID           *string                        `json:"tax_id,omitempty"`
 	Description     *string                        `json:"description,omitempty"`
+	LogoURL         *string                        `json:"logo_url,omitempty"`
 	ApprovalStatus  domain.OrganizerApprovalStatus `json:"approval_status"`
 	RejectionReason *string                        `json:"rejection_reason,omitempty"`
 	ApprovedBy      *uuid.UUID                     `json:"approved_by,omitempty"`
@@ -34,6 +35,7 @@ func ToOrganizerProfileResponse(p *domain.OrganizerProfile) OrganizerProfileResp
 		BusinessPhone:   p.BusinessPhone,
 		TaxID:           p.TaxID,
 		Description:     p.Description,
+		LogoURL:         p.LogoURL,
 		ApprovalStatus:  p.ApprovalStatus,
 		RejectionReason: p.RejectionReason,
 		ApprovedBy:      p.ApprovedBy,

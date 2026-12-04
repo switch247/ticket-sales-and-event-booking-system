@@ -25,6 +25,7 @@ type OrganizerProfile struct {
 	BusinessPhone   *string
 	TaxID           *string
 	Description     *string
+	LogoURL         *string
 	ApprovalStatus  OrganizerApprovalStatus
 	RejectionReason *string
 	ApprovedBy      *uuid.UUID

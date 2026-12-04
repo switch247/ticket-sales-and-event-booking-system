@@ -45,11 +45,19 @@ type Event struct {
 	Description   string
 	Category      EventCategory
 	Venue         string
+	City          string
+	Country       string
+	LocationURL   *string
 	StartAt       time.Time
 	EndAt         time.Time
 	Timezone      string
 	Currency      string // settlement currency for the event (e.g. ETB, USD, EUR)
 	CoverImageURL *string
+	IsFeatured    bool
+	IsTrending    bool
+	MinAge        int
+	Tags          []string
+	ShortCode     *string
 	Status        EventStatus
 	PublishedAt   *time.Time
 	CancelledAt   *time.Time

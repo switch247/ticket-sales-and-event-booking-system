@@ -7,10 +7,18 @@ CREATE TABLE events (
     category VARCHAR(20) NOT NULL DEFAULT 'other'
         CHECK (category IN ('concert', 'conference', 'workshop', 'sports', 'other')),
     venue VARCHAR(255) NOT NULL,
+    city VARCHAR(120) NOT NULL DEFAULT 'Addis Ababa',
+    country VARCHAR(120) NOT NULL DEFAULT 'Ethiopia',
+    location_url TEXT,
     start_at TIMESTAMPTZ NOT NULL,
     end_at TIMESTAMPTZ NOT NULL,
     timezone VARCHAR(64) NOT NULL DEFAULT 'Africa/Addis_Ababa',
     cover_image_url TEXT,
+    is_featured BOOLEAN NOT NULL DEFAULT FALSE,
+    is_trending BOOLEAN NOT NULL DEFAULT FALSE,
+    min_age INTEGER NOT NULL DEFAULT 0,
+    tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+    short_code VARCHAR(16),
     status VARCHAR(20) NOT NULL DEFAULT 'draft'
         CHECK (status IN ('draft', 'published', 'cancelled')),
     published_at TIMESTAMPTZ,

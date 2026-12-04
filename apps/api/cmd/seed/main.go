@@ -6,9 +6,13 @@ package main
 
 import (
 	"context"
+	_ "embed"
+	"encoding/json"
 	"flag"
 	"fmt"
+	"mime"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -18,20 +22,64 @@ import (
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/payment"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres/model"
+	"github.com/brothers-it/ticket-platform/api/internal/worker"
 	"github.com/brothers-it/ticket-platform/api/migrations"
 	"github.com/brothers-it/ticket-platform/api/pkg/config"
 	"github.com/brothers-it/ticket-platform/api/pkg/crypto"
 	"github.com/brothers-it/ticket-platform/api/pkg/logger"
-	"github.com/brothers-it/ticket-platform/api/internal/worker"
 	"github.com/google/uuid"
+	"github.com/minio/minio-go/v7"
+	"github.com/minio/minio-go/v7/pkg/credentials"
 	"gorm.io/gorm"
 )
 
+//go:embed catalog_data.json
+var catalogDataJSON []byte
+
 const demoPassword = "Password123!"
+
+type catalogSeedPayload struct {
+	Organizers []struct {
+		Key          string `json:"key"`
+		Name         string `json:"name"`
+		Email        string `json:"email"`
+		BusinessName string `json:"business_name"`
+		Description  string `json:"description"`
+	} `json:"organizers"`
+	Events []struct {
+		OrganizerKey  string   `json:"organizer_key"`
+		Title         string   `json:"title"`
+		Slug          string   `json:"slug"`
+		Description   string   `json:"description"`
+		Category      string   `json:"category"`
+		Venue         string   `json:"venue"`
+		City          string   `json:"city"`
+		Country       string   `json:"country"`
+		LocationURL   string   `json:"location_url"`
+		StartAt       string   `json:"start_at"`
+		EndAt         string   `json:"end_at"`
+		Timezone      string   `json:"timezone"`
+		Currency      string   `json:"currency"`
+		CoverFilename string   `json:"cover_filename"`
+		IsFeatured    bool     `json:"is_featured"`
+		IsTrending    bool     `json:"is_trending"`
+		MinAge        int      `json:"min_age"`
+		Tags          []string `json:"tags"`
+		ShortCode     string   `json:"short_code"`
+		Status        string   `json:"status"`
+		TicketTypes   []struct {
+			Name          string `json:"name"`
+			Description   string `json:"description"`
+			PriceMinor    int64  `json:"price_minor"`
+			QuantityTotal int    `json:"quantity_total"`
+		} `json:"ticket_types"`
+	} `json:"events"`
+}
 
 func main() {
 	clean := flag.Bool("clean", false, "truncate all domain tables before seeding")
 	force := flag.Bool("force", false, "allow seeding when APP_ENV=production")
+	imagesDir := flag.String("images-dir", "", "optional local directory containing event cover images to upload to MinIO")
 	flag.Parse()
 
 	cfg, err := config.Load()
@@ -262,6 +310,12 @@ func main() {
 		})
 	}
 
+	seededOrgs, seededEvents, uploadedImgs, err := seedCatalogDataset(ctx, dbConn.DB, cfg, hash, *imagesDir, now)
+	if err != nil {
+		log.Fatal().Err(err).Msg("failed to seed catalog dataset")
+	}
+	log.Info().Int("organizers", seededOrgs).Int("events", seededEvents).Int("images_uploaded", uploadedImgs).Msg("catalog dataset seeded")
+
 	fmt.Println()
 	fmt.Println("============================================================")
 	fmt.Println(" DEMO DATA SEEDED")
@@ -279,14 +333,25 @@ func main() {
 }
 
 type eventSeed struct {
-	Title       string
-	Slug        string
-	Description string
-	Category    domain.EventCategory
-	Venue       string
-	StartAt     time.Time
-	EndAt       time.Time
-	Status      domain.EventStatus
+	Title         string
+	Slug          string
+	Description   string
+	Category      domain.EventCategory
+	Venue         string
+	City          string
+	Country       string
+	LocationURL   *string
+	StartAt       time.Time
+	EndAt         time.Time
+	Timezone      string
+	Currency      string
+	CoverImageURL *string
+	IsFeatured    bool
+	IsTrending    bool
+	MinAge        int
+	Tags          []string
+	ShortCode     *string
+	Status        domain.EventStatus
 }
 
 type ticketTypeSeed struct {
@@ -377,6 +442,27 @@ func ensureEvent(ctx context.Context, db *gorm.DB, organizerID, createdBy uuid.U
 		return id, nil
 	}
 
+	city := seed.City
+	if city == "" {
+		city = "Addis Ababa"
+	}
+	country := seed.Country
+	if country == "" {
+		country = "Ethiopia"
+	}
+	tz := seed.Timezone
+	if tz == "" {
+		tz = "Africa/Addis_Ababa"
+	}
+	currency := seed.Currency
+	if currency == "" {
+		currency = "ETB"
+	}
+	tagsJSON, _ := json.Marshal(seed.Tags)
+	if len(seed.Tags) == 0 {
+		tagsJSON = []byte("[]")
+	}
+
 	id = uuid.New()
 	var rawID string
 	var publishedAt any
@@ -384,10 +470,18 @@ func ensureEvent(ctx context.Context, db *gorm.DB, organizerID, createdBy uuid.U
 		publishedAt = time.Now().UTC()
 	}
 	err = db.WithContext(ctx).Exec(`
-		INSERT INTO events (id, organizer_id, title, slug, description, category, venue, start_at, end_at, status, published_at, created_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO events (
+			id, organizer_id, title, slug, description, category, venue,
+			city, country, location_url, start_at, end_at, timezone, currency,
+			cover_image_url, is_featured, is_trending, min_age, tags, short_code,
+			status, published_at, created_by
+		)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?)
 		ON CONFLICT (slug) DO NOTHING
-	`, id, organizerID, seed.Title, seed.Slug, seed.Description, string(seed.Category), seed.Venue, seed.StartAt, seed.EndAt, string(seed.Status), publishedAt, createdBy).Error
+	`, id, organizerID, seed.Title, seed.Slug, seed.Description, string(seed.Category), seed.Venue,
+		city, country, seed.LocationURL, seed.StartAt, seed.EndAt, tz, currency,
+		seed.CoverImageURL, seed.IsFeatured, seed.IsTrending, seed.MinAge, string(tagsJSON), seed.ShortCode,
+		string(seed.Status), publishedAt, createdBy).Error
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -452,4 +546,184 @@ func cleanTables(db *gorm.DB) error {
 		return err
 	}
 	return nil
+}
+
+func resolveImagesDir(flagDir string) string {
+	if strings.TrimSpace(flagDir) != "" {
+		if info, err := os.Stat(flagDir); err == nil && info.IsDir() {
+			return flagDir
+		}
+		return ""
+	}
+	for _, candidate := range []string{
+		".agents/scratch/seed_images",
+		"../../.agents/scratch/seed_images",
+	} {
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return candidate
+		}
+	}
+	return ""
+}
+
+func initMinIOClient(ctx context.Context, cfg *config.Config) *minio.Client {
+	if cfg.Storage.Endpoint == "" {
+		return nil
+	}
+	client, err := minio.New(cfg.Storage.Endpoint, &minio.Options{
+		Creds:  credentials.NewStaticV4(cfg.Storage.AccessKey, cfg.Storage.SecretKey, ""),
+		Secure: cfg.Storage.UseSSL,
+	})
+	if err != nil {
+		return nil
+	}
+	exists, err := client.BucketExists(ctx, cfg.Storage.Bucket)
+	if err != nil {
+		return nil
+	}
+	if !exists {
+		if err := client.MakeBucket(ctx, cfg.Storage.Bucket, minio.MakeBucketOptions{}); err != nil {
+			return nil
+		}
+	}
+	policy := fmt.Sprintf(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::%s/*"]}]}`, cfg.Storage.Bucket)
+	_ = client.SetBucketPolicy(ctx, cfg.Storage.Bucket, policy)
+	return client
+}
+
+func uploadSeedImage(ctx context.Context, client *minio.Client, cfg *config.Config, dir, filename string) (string, error) {
+	if client == nil || dir == "" || filename == "" {
+		return "", nil
+	}
+	fullPath := filepath.Join(dir, filename)
+	if _, err := os.Stat(fullPath); err != nil {
+		return "", nil
+	}
+	objectKey := "events/" + filename
+	contentType := mime.TypeByExtension(filepath.Ext(filename))
+	if contentType == "" {
+		contentType = "image/jpeg"
+	}
+	if _, err := client.FPutObject(ctx, cfg.Storage.Bucket, objectKey, fullPath, minio.PutObjectOptions{ContentType: contentType}); err != nil {
+		return "", err
+	}
+	base := strings.TrimRight(cfg.Storage.PublicURL, "/")
+	if base == "" {
+		scheme := "http"
+		if cfg.Storage.UseSSL {
+			scheme = "https"
+		}
+		base = fmt.Sprintf("%s://%s", scheme, cfg.Storage.Endpoint)
+	}
+	return fmt.Sprintf("%s/%s/%s", base, cfg.Storage.Bucket, objectKey), nil
+}
+
+func seedCatalogDataset(ctx context.Context, db *gorm.DB, cfg *config.Config, passwordHash, imagesFlag string, now time.Time) (int, int, int, error) {
+	var payload catalogSeedPayload
+	if err := json.Unmarshal(catalogDataJSON, &payload); err != nil {
+		return 0, 0, 0, fmt.Errorf("parse embedded catalog_data.json: %w", err)
+	}
+
+	type orgRef struct {
+		userID    uuid.UUID
+		profileID uuid.UUID
+	}
+	orgsByKey := make(map[string]orgRef, len(payload.Organizers))
+	for _, o := range payload.Organizers {
+		u, err := ensureUser(ctx, db, passwordHash, o.Name, o.Email, domain.RoleOrganizer, nil)
+		if err != nil {
+			return 0, 0, 0, fmt.Errorf("seed organizer %s: %w", o.Email, err)
+		}
+		pID, err := ensureOrganizerProfile(ctx, db, u.ID, o.BusinessName)
+		if err != nil {
+			return 0, 0, 0, fmt.Errorf("seed organizer profile %s: %w", o.BusinessName, err)
+		}
+		if o.Description != "" {
+			_ = db.WithContext(ctx).Exec(`UPDATE organizer_profiles SET description = COALESCE(NULLIF(description, ''), ?) WHERE id = ?`, o.Description, pID).Error
+		}
+		orgsByKey[o.Key] = orgRef{userID: u.ID, profileID: pID}
+	}
+
+	resolvedDir := resolveImagesDir(imagesFlag)
+	var minioClient *minio.Client
+	if resolvedDir != "" {
+		minioClient = initMinIOClient(ctx, cfg)
+	}
+
+	uploaded := 0
+	for _, ev := range payload.Events {
+		ref, ok := orgsByKey[ev.OrganizerKey]
+		if !ok {
+			continue
+		}
+		startAt, err := time.Parse(time.RFC3339, ev.StartAt)
+		if err != nil {
+			startAt = now.AddDate(0, 0, 14)
+		}
+		endAt, err := time.Parse(time.RFC3339, ev.EndAt)
+		if err != nil || !endAt.After(startAt) {
+			endAt = startAt.Add(4 * time.Hour)
+		}
+
+		var coverURL *string
+		if minioClient != nil && ev.CoverFilename != "" {
+			if url, upErr := uploadSeedImage(ctx, minioClient, cfg, resolvedDir, ev.CoverFilename); upErr == nil && url != "" {
+				coverURL = &url
+				uploaded++
+			}
+		}
+
+		var locURL *string
+		if strings.TrimSpace(ev.LocationURL) != "" {
+			u := strings.TrimSpace(ev.LocationURL)
+			locURL = &u
+		}
+		var shortCode *string
+		if strings.TrimSpace(ev.ShortCode) != "" {
+			sc := strings.TrimSpace(ev.ShortCode)
+			shortCode = &sc
+		}
+
+		eventID, err := ensureEvent(ctx, db, ref.profileID, ref.userID, eventSeed{
+			Title:         ev.Title,
+			Slug:          ev.Slug,
+			Description:   ev.Description,
+			Category:      domain.EventCategory(ev.Category),
+			Venue:         ev.Venue,
+			City:          ev.City,
+			Country:       ev.Country,
+			LocationURL:   locURL,
+			StartAt:       startAt,
+			EndAt:         endAt,
+			Timezone:      ev.Timezone,
+			Currency:      ev.Currency,
+			CoverImageURL: coverURL,
+			IsFeatured:    ev.IsFeatured,
+			IsTrending:    ev.IsTrending,
+			MinAge:        ev.MinAge,
+			Tags:          ev.Tags,
+			ShortCode:     shortCode,
+			Status:        domain.EventStatus(ev.Status),
+		})
+		if err != nil {
+			return 0, 0, 0, fmt.Errorf("seed event %s: %w", ev.Slug, err)
+		}
+		if coverURL != nil {
+			_ = db.WithContext(ctx).Exec(`UPDATE events SET cover_image_url = ? WHERE id = ? AND (cover_image_url IS NULL OR cover_image_url = '')`, *coverURL, eventID).Error
+		}
+		for _, tt := range ev.TicketTypes {
+			if err := ensureTicketType(ctx, db, ticketTypeSeed{
+				EventID:     eventID,
+				Name:        tt.Name,
+				Description: tt.Description,
+				PriceMinor:  tt.PriceMinor,
+				Quantity:    tt.QuantityTotal,
+				MaxPerOrder: 6,
+			}, now); err != nil {
+				return 0, 0, 0, fmt.Errorf("seed ticket type %s/%s: %w", ev.Slug, tt.Name, err)
+			}
+		}
+	}
+
+	return len(payload.Organizers), len(payload.Events), uploaded, nil
 }

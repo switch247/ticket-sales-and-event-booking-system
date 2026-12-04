@@ -15,6 +15,7 @@ type OrganizerProfileModel struct {
 	BusinessPhone   *string    `gorm:"type:varchar(30)"`
 	TaxID           *string    `gorm:"type:varchar(60)"`
 	Description     *string    `gorm:"type:text"`
+	LogoURL         *string    `gorm:"type:text"`
 	ApprovalStatus  string     `gorm:"type:varchar(20);not null;default:pending;index"`
 	RejectionReason *string    `gorm:"type:text"`
 	ApprovedBy      *uuid.UUID `gorm:"type:uuid"`
@@ -39,6 +40,7 @@ func (m *OrganizerProfileModel) ToDomain() *domain.OrganizerProfile {
 		BusinessPhone:   m.BusinessPhone,
 		TaxID:           m.TaxID,
 		Description:     m.Description,
+		LogoURL:         m.LogoURL,
 		ApprovalStatus:  domain.OrganizerApprovalStatus(m.ApprovalStatus),
 		RejectionReason: m.RejectionReason,
 		ApprovedBy:      m.ApprovedBy,
@@ -64,6 +66,7 @@ func FromDomainOrganizer(o *domain.OrganizerProfile) *OrganizerProfileModel {
 		BusinessPhone:   o.BusinessPhone,
 		TaxID:           o.TaxID,
 		Description:     o.Description,
+		LogoURL:         o.LogoURL,
 		ApprovalStatus:  status,
 		RejectionReason: o.RejectionReason,
 		ApprovedBy:      o.ApprovedBy,

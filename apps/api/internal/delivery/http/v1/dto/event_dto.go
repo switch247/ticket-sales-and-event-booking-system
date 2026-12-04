@@ -16,11 +16,19 @@ type EventResponse struct {
 	Description   string               `json:"description"`
 	Category      domain.EventCategory `json:"category"`
 	Venue         string               `json:"venue"`
+	City          string               `json:"city"`
+	Country       string               `json:"country"`
+	LocationURL   *string              `json:"location_url,omitempty"`
 	StartAt       time.Time            `json:"start_at"`
 	EndAt         time.Time            `json:"end_at"`
 	Timezone      string               `json:"timezone"`
 	Currency      string               `json:"currency"`
 	CoverImageURL *string              `json:"cover_image_url,omitempty"`
+	IsFeatured    bool                 `json:"is_featured"`
+	IsTrending    bool                 `json:"is_trending"`
+	MinAge        int                  `json:"min_age"`
+	Tags          []string             `json:"tags,omitempty"`
+	ShortCode     *string              `json:"short_code,omitempty"`
 	Status        domain.EventStatus   `json:"status"`
 	PublishedAt   *time.Time           `json:"published_at,omitempty"`
 	CancelledAt   *time.Time           `json:"cancelled_at,omitempty"`
@@ -42,11 +50,19 @@ func ToEventResponse(e *domain.Event) EventResponse {
 		Description:   e.Description,
 		Category:      e.Category,
 		Venue:         e.Venue,
+		City:          e.City,
+		Country:       e.Country,
+		LocationURL:   e.LocationURL,
 		StartAt:       e.StartAt,
 		EndAt:         e.EndAt,
 		Timezone:      e.Timezone,
 		Currency:      e.Currency,
 		CoverImageURL: e.CoverImageURL,
+		IsFeatured:    e.IsFeatured,
+		IsTrending:    e.IsTrending,
+		MinAge:        e.MinAge,
+		Tags:          e.Tags,
+		ShortCode:     e.ShortCode,
 		Status:        e.Status,
 		PublishedAt:   e.PublishedAt,
 		CancelledAt:   e.CancelledAt,

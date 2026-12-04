@@ -68,12 +68,22 @@ export function EventCard({ event }: { event: Event }) {
 
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
 
-        <div className="absolute left-3 top-3 flex items-center gap-2">
+        <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
           <span
             className={`rounded-full px-3 py-1 text-xs font-semibold shadow-sm backdrop-blur-sm ${meta.badgeClass}`}
           >
             {meta.label}
           </span>
+          {event.is_featured ? (
+            <span className="rounded-full bg-amber-400/95 px-2.5 py-1 text-[11px] font-bold text-zinc-950 shadow-sm">
+              Featured
+            </span>
+          ) : null}
+          {event.min_age && event.min_age > 0 ? (
+            <span className="rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm">
+              {event.min_age}+
+            </span>
+          ) : null}
         </div>
 
         <div className="absolute inset-x-0 bottom-0 space-y-1.5 p-4">

@@ -11,11 +11,19 @@ export type Event = {
   description: string
   category: EventCategory
   venue: string
+  city?: string
+  country?: string
+  location_url?: string
   start_at: string
   end_at: string
   timezone: string
   currency: string
   cover_image_url?: string
+  is_featured?: boolean
+  is_trending?: boolean
+  min_age?: number
+  tags?: string[]
+  short_code?: string
   status: EventStatus
   published_at?: string
   cancelled_at?: string

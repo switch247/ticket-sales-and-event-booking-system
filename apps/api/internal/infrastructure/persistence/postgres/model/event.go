@@ -16,11 +16,19 @@ type EventModel struct {
 	Description   string     `gorm:"type:text;not null;default:''"`
 	Category      string     `gorm:"type:varchar(20);not null;default:'other'"`
 	Venue         string     `gorm:"type:varchar(255);not null"`
+	City          string     `gorm:"type:varchar(120);not null;default:'Addis Ababa'"`
+	Country       string     `gorm:"type:varchar(120);not null;default:'Ethiopia'"`
+	LocationURL   *string    `gorm:"type:text"`
 	StartAt       time.Time  `gorm:"type:timestamptz;not null"`
 	EndAt         time.Time  `gorm:"type:timestamptz;not null"`
 	Timezone      string     `gorm:"type:varchar(64);not null;default:'Africa/Addis_Ababa'"`
 	Currency      string     `gorm:"type:char(3);not null;default:'ETB'"`
 	CoverImageURL *string    `gorm:"type:text"`
+	IsFeatured    bool       `gorm:"not null;default:false"`
+	IsTrending    bool       `gorm:"not null;default:false"`
+	MinAge        int        `gorm:"not null;default:0"`
+	Tags          []string   `gorm:"type:jsonb;serializer:json;not null;default:'[]'"`
+	ShortCode     *string    `gorm:"type:varchar(16)"`
 	Status        string     `gorm:"type:varchar(20);not null;default:'draft';index"`
 	PublishedAt   *time.Time `gorm:"type:timestamptz"`
 	CancelledAt   *time.Time `gorm:"type:timestamptz"`
@@ -46,11 +54,19 @@ func (m *EventModel) ToDomain() *domain.Event {
 		Description:   m.Description,
 		Category:      domain.EventCategory(m.Category),
 		Venue:         m.Venue,
+		City:          m.City,
+		Country:       m.Country,
+		LocationURL:   m.LocationURL,
 		StartAt:       m.StartAt,
 		EndAt:         m.EndAt,
 		Timezone:      m.Timezone,
 		Currency:      m.Currency,
 		CoverImageURL: m.CoverImageURL,
+		IsFeatured:    m.IsFeatured,
+		IsTrending:    m.IsTrending,
+		MinAge:        m.MinAge,
+		Tags:          m.Tags,
+		ShortCode:     m.ShortCode,
 		Status:        domain.EventStatus(m.Status),
 		PublishedAt:   m.PublishedAt,
 		CancelledAt:   m.CancelledAt,
@@ -73,11 +89,19 @@ func FromDomainEvent(e *domain.Event) *EventModel {
 		Description:   e.Description,
 		Category:      string(e.Category),
 		Venue:         e.Venue,
+		City:          e.City,
+		Country:       e.Country,
+		LocationURL:   e.LocationURL,
 		StartAt:       e.StartAt,
 		EndAt:         e.EndAt,
 		Timezone:      e.Timezone,
 		Currency:      e.Currency,
 		CoverImageURL: e.CoverImageURL,
+		IsFeatured:    e.IsFeatured,
+		IsTrending:    e.IsTrending,
+		MinAge:        e.MinAge,
+		Tags:          e.Tags,
+		ShortCode:     e.ShortCode,
 		Status:        string(e.Status),
 		PublishedAt:   e.PublishedAt,
 		CancelledAt:   e.CancelledAt,
