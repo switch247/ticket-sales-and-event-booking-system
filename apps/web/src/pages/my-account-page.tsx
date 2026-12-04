@@ -7,6 +7,7 @@ import {
   Ticket,
   User,
 } from "lucide-react"
+import { useEffect, useState } from "react"
 
 import { useAuth } from "@/app/auth-context"
 import { Badge } from "@/components/ui/badge"
@@ -18,10 +19,35 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { appConfig } from "@/config/app"
+import { PublicLayout } from "@/components/layout/root-layout"
+import { formatCurrency, formatDateTime } from "@/lib/format"
+import { salesApi, type Booking, type Ticket } from "@/lib/sales-api"
 
 export function MyAccountPage() {
   const { user } = useAuth()
+  const [bookings, setBookings] = useState<Booking[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let active = true
+    async function loadBookings() {
+      try {
+        setLoading(true)
+        const result = await salesApi.listBookings()
+        if (!active) return
+        setBookings(result.items ?? [])
+      } catch (err) {
+        if (!active) return
+        toast.error(err instanceof Error ? err.message : t("common.error"))
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    void loadBookings()
+    return () => {
+      active = false
+    }
+  }, [])
 
   if (!user) return null
 
@@ -31,7 +57,8 @@ export function MyAccountPage() {
   })
 
   return (
-    <div className="space-y-6">
+    <PublicLayout>
+      <div className="space-y-6">
       <div>
         <h1 className="font-display text-3xl font-bold tracking-tight">
           Account
@@ -165,6 +192,7 @@ export function MyAccountPage() {
           {appConfig.supportEmail}
         </a>
       </p>
-    </div>
+      </div>
+    </PublicLayout>
   )
 }
