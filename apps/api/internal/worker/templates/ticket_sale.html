@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Your tickets for {{.EventTitle}}</title>
+</head>
+<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+  <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+    <h1 style="color: #2563eb;">Your tickets are ready!</h1>
+    <p>Hi {{.Name}},</p>
+    <p>Thank you for your purchase. Your tickets for <strong>{{.EventTitle}}</strong> are confirmed.</p>
+    
+    <div style="background-color: #f3f4f6; border-radius: 8px; padding: 20px; margin: 20px 0;">
+      <p style="margin: 0 0 10px 0; font-weight: bold; color: #1f2937;">{{.EventTitle}}</p>
+      <p style="margin: 0 0 5px 0; color: #6b7280; font-size: 14px;">📍 {{.EventVenue}}</p>
+      <p style="margin: 0 0 5px 0; color: #6b7280; font-size: 14px;">📅 {{.EventDate}}</p>
+      <p style="margin: 0; color: #6b7280; font-size: 14px;">🎫 Ticket: {{.TicketNumber}}</p>
+      <p style="margin: 0; color: #6b7280; font-size: 14px;">#{{.BookingReference}}</p>
+      <p style="margin: 0; color: #6b7280; font-size: 14px;">💰 Total: {{.TotalAmount}}</p>
+      <p style="margin: 10px 0 0 0; color: #6b7280; font-size: 14px;">QR Token: <code style="background:#e5e7eb;padding:2px 6px;border-radius:4px;">{{.QRToken}}</code></p>
+    </div>
+    
+    <p style="color: #666; font-size: 14px; margin-top: 40px;">
+      Save this email or print your tickets. Present the QR token at the event entrance for scanning.
+    </p>
+    <p style="color: #666; font-size: 14px;">
+      TicketFlow Support
+    </p>
+  </div>
+</body>
+</html>
