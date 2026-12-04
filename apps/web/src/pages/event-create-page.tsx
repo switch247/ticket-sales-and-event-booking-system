@@ -10,10 +10,12 @@ import {
   Loader2,
   MapPin,
   Ticket,
-  Upload,
 } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
+import { DateTimePicker } from "@/components/shared/date-time-picker"
+import { ImageUploadField } from "@/components/shared/image-upload-field"
+import { TimezoneSelect } from "@/components/shared/timezone-select"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -22,14 +24,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -42,13 +36,13 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import {
   CURRENCY_OPTIONS,
-  EVENT_CATEGORIES,
   EVENT_STEPS,
   getCategoryLabel,
   MAX_DESCRIPTION_LENGTH,
   MIN_DESCRIPTION_LENGTH,
   SLUG_MAX_LENGTH,
   TITLE_MAX_LENGTH,
+  useEventCategories,
 } from "@/lib/constants"
 import { catalogApi, type EventCategory } from "@/lib/catalog-api"
 import { useAuth } from "@/app/auth-context"
@@ -71,13 +65,8 @@ export function EventCreatePage() {
   const queryClient = useQueryClient()
 
   const isOrganizer = user?.role === "organizer"
+  const categories = useEventCategories()
   const [currentStep, setCurrentStep] = useState(1)
-  const [coverImageDialog, setCoverImageDialog] = useState(false)
-  const [coverImageFile, setCoverImageFile] = useState<File | null>(null)
-  const [coverImagePreview, setCoverImagePreview] = useState<string | null>(
-    null,
-  )
-  const [coverImageUrl, setCoverImageUrl] = useState("")
 
   const [form, setForm] = useState<{
     title: string
@@ -139,29 +128,6 @@ export function EventCreatePage() {
     },
   })
 
-  const handleImageInput = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please select an image file (JPG, PNG, or WebP)")
-      return
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("Image must be smaller than 5 MB")
-      return
-    }
-    setCoverImageFile(file)
-    setCoverImagePreview(URL.createObjectURL(file))
-    setCoverImageDialog(false)
-  }
-
-  const handleRemoveCover = () => {
-    setCoverImageFile(null)
-    setCoverImagePreview(null)
-    setCoverImageUrl("")
-    setForm((prev) => ({ ...prev, cover_image: "" }))
-  }
-
   const canGoNext = () => {
     switch (currentStep) {
       case 1:
@@ -195,6 +161,7 @@ export function EventCreatePage() {
 
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault()
+    if (currentStep !== 3) return
     if (!canGoNext()) return
     setSubmitting(true)
     createMutation.mutate(form)
@@ -456,15 +423,14 @@ export function EventCreatePage() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {EVENT_CATEGORIES.map((cat) => (
+                          {categories.map((cat) => (
                             <SelectItem key={cat.value} value={cat.value}>
                               <span className="flex items-center gap-2">
                                 <span
                                   className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${cat.badgeClass}`}
                                 >
-                                  {getCategoryLabel(cat.value)}
+                                  {cat.label}
                                 </span>
-                                <span className="ml-auto">{cat.label}</span>
                               </span>
                             </SelectItem>
                           ))}
@@ -515,16 +481,12 @@ export function EventCreatePage() {
                           required
                         />
                       </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="timezone">{t("events.timezone")}</Label>
-                        <Input
-                          id="timezone"
-                          value={form.timezone}
-                          onChange={(e) =>
-                            setForm({ ...form, timezone: e.target.value })
-                          }
-                        />
-                      </div>
+                      <TimezoneSelect
+                        id="timezone"
+                        label={t("events.timezone")}
+                        value={form.timezone}
+                        onChange={(tz) => setForm({ ...form, timezone: tz })}
+                      />
                       <div className="space-y-2">
                         <Label htmlFor="currency">{t("events.currency")}</Label>
                         <Select
@@ -548,30 +510,20 @@ export function EventCreatePage() {
                     </div>
 
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="space-y-2">
-                        <Label htmlFor="start_at">{t("events.startsAt")}</Label>
-                        <Input
-                          id="start_at"
-                          type="datetime-local"
-                          value={form.start_at}
-                          onChange={(e) =>
-                            setForm({ ...form, start_at: e.target.value })
-                          }
-                          required
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="end_at">{t("events.endsAt")}</Label>
-                        <Input
-                          id="end_at"
-                          type="datetime-local"
-                          value={form.end_at}
-                          onChange={(e) =>
-                            setForm({ ...form, end_at: e.target.value })
-                          }
-                          required
-                        />
-                      </div>
+                      <DateTimePicker
+                        id="start_at"
+                        label={t("events.startsAt")}
+                        value={form.start_at}
+                        onChange={(val) => setForm({ ...form, start_at: val })}
+                        required
+                      />
+                      <DateTimePicker
+                        id="end_at"
+                        label={t("events.endsAt")}
+                        value={form.end_at}
+                        onChange={(val) => setForm({ ...form, end_at: val })}
+                        required
+                      />
                     </div>
                   </div>
                 </>
@@ -585,84 +537,14 @@ export function EventCreatePage() {
                       03 · Cover &amp; Publish
                     </p>
 
-                    {/* Cover Image Upload */}
-                    <div className="space-y-2">
-                      <Label htmlFor="cover_image">{t("events.uploadCover")}</Label>
-                      <div className="flex items-center gap-3">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setCoverImageDialog(true)
-                          }}
-                        >
-                          <Upload className="h-4 w-4 mr-2" />
-                          {t("events.uploadCover")}
-                        </Button>
-                        {coverImageFile && (
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={handleRemoveCover}
-                          >
-                            Remove
-                          </Button>
-                        )}
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {t("events.coverImageDesc")}
-                      </p>
-                    </div>
-
-                    {/* Cover Preview */}
-                    {coverImagePreview || coverImageUrl ? (
-                      <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border bg-zinc-900 shadow-lg">
-                        {coverImagePreview ? (
-                          <img
-                            src={coverImagePreview}
-                            alt="Cover preview"
-                            className="h-full w-full object-cover"
-                          />
-                        ) : coverImageUrl ? (
-                          <img
-                            src={coverImageUrl}
-                            alt="Cover preview"
-                            className="h-full w-full object-cover"
-                          />
-                        ) : null}
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
-                        <div className="absolute left-3 top-3">
-                          <span className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">
-                            {getCategoryLabel(form.category)}
-                          </span>
-                        </div>
-                        <div className="absolute inset-x-0 bottom-0 space-y-1 p-4 text-white">
-                          <h3 className="font-display text-lg font-bold line-clamp-2">
-                            {form.title || "Your Event Title"}
-                          </h3>
-                          <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-white/80">
-                            <span className="inline-flex items-center gap-1">
-                              <CalendarDays className="h-3.5 w-3.5 text-primary" />
-                              {form.start_at
-                                ? new Date(form.start_at).toLocaleDateString(
-                                  "en-US",
-                                  { month: "short", day: "numeric" },
-                                )
-                                : "Date"}
-                            </span>
-                            <span className="inline-flex items-center gap-1 truncate">
-                              <MapPin className="h-3.5 w-3.5 text-primary" />
-                              {form.venue || "Venue"}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border bg-zinc-900 shadow-lg flex flex-col items-center justify-center p-8 text-center text-zinc-400">
-                        <ImagePlus className="mb-2 h-10 w-10 text-primary/70" />
-                        <p className="text-xs">Add a cover image to preview</p>
-                      </div>
-                    )}
+                    <ImageUploadField
+                      label={t("events.uploadCover")}
+                      description={t("events.coverImageDesc")}
+                      value={form.cover_image ?? ""}
+                      onChange={(url) =>
+                        setForm((prev) => ({ ...prev, cover_image: url }))
+                      }
+                    />
 
                     {/* Publish Options */}
                     <div className="grid gap-4 sm:grid-cols-2">
@@ -712,6 +594,7 @@ export function EventCreatePage() {
                 <div className="flex gap-2">
                   {currentStep < 3 ? (
                     <Button
+                      key="next-step"
                       type="button"
                       onClick={handleNext}
                       disabled={!canGoNext()}
@@ -721,6 +604,7 @@ export function EventCreatePage() {
                     </Button>
                   ) : (
                     <Button
+                      key="submit-event"
                       type="submit"
                       disabled={submitting || !canGoNext()}
                       className="bg-primary text-primary-foreground"
@@ -745,16 +629,16 @@ export function EventCreatePage() {
             Live Card Preview
           </p>
           <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border bg-zinc-900 shadow-xl">
-            {coverImagePreview || coverImageUrl ? (
+            {form.cover_image ? (
               <img
-                src={coverImagePreview || coverImageUrl}
+                src={form.cover_image}
                 alt="Preview"
                 className="h-full w-full object-cover"
               />
             ) : (
               <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-zinc-800 via-zinc-900 to-black p-6 text-center text-zinc-400">
                 <ImagePlus className="mb-2 h-10 w-10 text-primary/70" />
-                <p className="text-xs">Add a cover image URL to preview</p>
+                <p className="text-xs">Upload or paste a cover image to preview</p>
               </div>
             )}
             <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
@@ -786,31 +670,6 @@ export function EventCreatePage() {
           </div>
         </div>
       </div>
-
-      {/* Cover Image Upload Dialog */}
-      <Dialog
-        open={coverImageDialog}
-        onOpenChange={setCoverImageDialog}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("events.uploadCover")}</DialogTitle>
-            <DialogDescription>{t("events.coverImageDesc")}</DialogDescription>
-          </DialogHeader>
-          <input
-            id="cover-image-input"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="sr-only"
-            onChange={handleImageInput}
-          />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setCoverImageDialog(false)}>
-              Cancel
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { apiFetch, apiFetchWithMeta } from "@/lib/api"
 
-export type EventCategory = "concert" | "conference" | "workshop" | "sports" | "other"
+export type EventCategory = "concert" | "conference" | "workshop" | "sports" | "festival" | "other"
 export type EventStatus = "draft" | "published" | "cancelled"
 
 export type Event = {
@@ -219,6 +219,10 @@ export const catalogApi = {
 
   cancel(id: string) {
     return apiFetch<Event>(`/events/${id}/cancel`, { method: "POST" })
+  },
+
+  deleteDraft(id: string) {
+    return apiFetch<{ deleted: boolean }>(`/events/${id}`, { method: "DELETE" })
   },
 
   adminCancelEvent(id: string) {

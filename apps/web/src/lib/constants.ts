@@ -12,7 +12,8 @@ export const EVENT_CATEGORIES: Array<{
   { value: "conference", label: "Tech & Conferences", badgeClass: "bg-indigo-500/90 text-white" },
   { value: "workshop", label: "Arts & Workshops", badgeClass: "bg-emerald-500/90 text-white" },
   { value: "sports", label: "Sports", badgeClass: "bg-lime-500/90 text-zinc-950" },
-  { value: "other", label: "Festivals & Nightlife", badgeClass: "bg-amber-400/95 text-zinc-950" },
+  { value: "festival", label: "Festivals & Nightlife", badgeClass: "bg-amber-400/95 text-zinc-950" },
+  { value: "other", label: "Other", badgeClass: "bg-zinc-600 text-white" },
 ]
 
 export function useEventCategories() {
@@ -41,6 +42,18 @@ export const CURRENCY_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "ETB", label: "ETB — Ethiopian Birr" },
   { value: "USD", label: "USD — US Dollar" },
   { value: "EUR", label: "EUR — Euro" },
+]
+
+export const TIMEZONE_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "Africa/Addis_Ababa", label: "Africa/Addis_Ababa (EAT, UTC+3)" },
+  { value: "Africa/Nairobi", label: "Africa/Nairobi (EAT, UTC+3)" },
+  { value: "Africa/Cairo", label: "Africa/Cairo (EET, UTC+2)" },
+  { value: "Africa/Johannesburg", label: "Africa/Johannesburg (SAST, UTC+2)" },
+  { value: "Europe/London", label: "Europe/London (GMT/BST)" },
+  { value: "Europe/Paris", label: "Europe/Paris (CET/CEST)" },
+  { value: "Asia/Dubai", label: "Asia/Dubai (GST, UTC+4)" },
+  { value: "America/New_York", label: "America/New_York (EST/EDT)" },
+  { value: "UTC", label: "UTC (Coordinated Universal Time)" },
 ]
 
 export const EVENT_STEPS: Array<{

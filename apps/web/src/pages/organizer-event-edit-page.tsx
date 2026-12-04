@@ -5,6 +5,9 @@ import { useState, type FormEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
+import { DateTimePicker } from "@/components/shared/date-time-picker"
+import { ImageUploadField } from "@/components/shared/image-upload-field"
+import { TimezoneSelect } from "@/components/shared/timezone-select"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -18,19 +21,13 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { catalogApi, type Event, type EventCategory } from "@/lib/catalog-api"
-
-const CATEGORIES: Array<{ value: EventCategory; label: string }> = [
-  { value: "concert", label: "Music & Concerts" },
-  { value: "other", label: "Festivals & Nightlife" },
-  { value: "workshop", label: "Arts & Workshops" },
-  { value: "conference", label: "Tech & Conferences" },
-  { value: "sports", label: "Sports" },
-]
+import { useEventCategories } from "@/lib/constants"
 
 function EventEditForm({ ev }: { ev: Event }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const categories = useEventCategories()
 
   const [title, setTitle] = useState(ev.title)
   const [description, setDescription] = useState(ev.description)
@@ -53,7 +50,7 @@ function EventEditForm({ ev }: { ev: Event }) {
         start_at: new Date(startAt).toISOString(),
         end_at: new Date(endAt).toISOString(),
         timezone,
-        cover_image: coverImage.trim() || undefined,
+        cover_image: coverImage.trim(),
       }),
     onSuccess: async () => {
       toast.success(t("events.updated"))
@@ -98,7 +95,7 @@ function EventEditForm({ ev }: { ev: Event }) {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {CATEGORIES.map((c) => (
+            {categories.map((c) => (
               <SelectItem key={c.value} value={c.value}>
                 {c.label}
               </SelectItem>
@@ -130,48 +127,39 @@ function EventEditForm({ ev }: { ev: Event }) {
             required
           />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="edit-tz">{t("events.timezone")}</Label>
-          <Input
-            id="edit-tz"
-            value={timezone}
-            onChange={(e) => setTimezone(e.target.value)}
-          />
-        </div>
+        <TimezoneSelect
+          id="edit-tz"
+          label={t("events.timezone")}
+          value={timezone}
+          onChange={setTimezone}
+        />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor="edit-start">{t("events.startsAt")}</Label>
-          <Input
-            id="edit-start"
-            type="datetime-local"
-            value={startAt}
-            onChange={(e) => setStartAt(e.target.value)}
-            required
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="edit-end">{t("events.endsAt")}</Label>
-          <Input
-            id="edit-end"
-            type="datetime-local"
-            value={endAt}
-            onChange={(e) => setEndAt(e.target.value)}
-            required
-          />
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="edit-cover">Cover Image URL</Label>
-        <Input
-          id="edit-cover"
-          type="url"
-          value={coverImage}
-          onChange={(e) => setCoverImage(e.target.value)}
+        <DateTimePicker
+          id="edit-start"
+          label={t("events.startsAt")}
+          value={startAt}
+          onChange={setStartAt}
+          required
+        />
+        <DateTimePicker
+          id="edit-end"
+          label={t("events.endsAt")}
+          value={endAt}
+          onChange={setEndAt}
+          required
         />
       </div>
+
+      <ImageUploadField
+        label={t("events.uploadCover", { defaultValue: "Cover Image" })}
+        description={t("events.coverImageDesc", {
+          defaultValue: "Upload an image to storage or paste a public URL.",
+        })}
+        value={coverImage}
+        onChange={setCoverImage}
+      />
 
       <Button
         type="submit"

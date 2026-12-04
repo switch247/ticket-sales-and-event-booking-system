@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import { DataTable, type DataColumn } from "@/components/data/data-table"
 import { Pagination } from "@/components/data/pagination"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -28,6 +29,7 @@ export function AdminPayoutsPage() {
   const [status, setStatus] = useState("pending")
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(20)
+  const [approveTarget, setApproveTarget] = useState<PayoutRequest | null>(null)
   const [rejectTarget, setRejectTarget] = useState<PayoutRequest | null>(null)
   const [rejectNotes, setRejectNotes] = useState("")
 
@@ -131,7 +133,7 @@ export function AdminPayoutsPage() {
               size="sm"
               className="rounded-full"
               disabled={approveMutation.isPending}
-              onClick={() => approveMutation.mutate(p.id)}
+              onClick={() => setApproveTarget(p)}
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               Approve
@@ -205,6 +207,26 @@ export function AdminPayoutsPage() {
           />
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={Boolean(approveTarget)}
+        onOpenChange={(open) => {
+          if (!open) setApproveTarget(null)
+        }}
+        title="Approve payout request?"
+        description={
+          approveTarget
+            ? `Approve ${formatCurrency(approveTarget.amount_minor, approveTarget.currency)} payout and post the disbursement to the ledger?`
+            : ""
+        }
+        confirmLabel="Approve Payout"
+        loading={approveMutation.isPending}
+        onConfirm={async () => {
+          if (!approveTarget) return
+          await approveMutation.mutateAsync(approveTarget.id)
+          setApproveTarget(null)
+        }}
+      />
 
       <Dialog
         open={Boolean(rejectTarget)}

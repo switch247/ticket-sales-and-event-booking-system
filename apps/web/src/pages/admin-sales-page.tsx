@@ -79,6 +79,31 @@ export function AdminSalesPage() {
       ),
     },
     {
+      key: "attendance",
+      header: "Attendance",
+      render: (b) => {
+        const totalTickets = b.tickets_total ?? 0
+        const checkedIn = b.tickets_checked_in ?? 0
+        if (totalTickets === 0) {
+          return <span className="text-xs text-muted-foreground">—</span>
+        }
+        return (
+          <Badge
+            variant={
+              checkedIn === totalTickets
+                ? "default"
+                : checkedIn > 0
+                  ? "secondary"
+                  : "outline"
+            }
+            className="rounded-full font-mono text-xs"
+          >
+            {checkedIn} / {totalTickets}
+          </Badge>
+        )
+      },
+    },
+    {
       key: "date",
       header: "Date",
       render: (b) => (

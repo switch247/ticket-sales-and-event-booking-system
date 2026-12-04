@@ -24,9 +24,13 @@ const CATEGORY_META: Record<
     label: "Sports",
     badgeClass: "bg-lime-500/90 text-zinc-950",
   },
-  other: {
+  festival: {
     label: "Festivals",
     badgeClass: "bg-amber-400/95 text-zinc-950",
+  },
+  other: {
+    label: "Other",
+    badgeClass: "bg-zinc-600 text-white",
   },
 }
 

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, useParams } from "@tanstack/react-router"
+import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import {
   ArrowLeft,
   CalendarDays,
@@ -19,6 +19,8 @@ import { toast } from "sonner"
 import { DataTable, type DataColumn } from "@/components/data/data-table"
 import { Pagination } from "@/components/data/pagination"
 import { StatCard } from "@/components/data/stat-card"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { DateTimePicker } from "@/components/shared/date-time-picker"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -52,6 +54,7 @@ import {
 export function OrganizerEventDetailPage() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const params = useParams({ strict: false }) as { eventId?: string }
   const eventId = params.eventId ?? ""
 
@@ -59,9 +62,13 @@ export function OrganizerEventDetailPage() {
   const [salesPage, setSalesPage] = useState(1)
   const [attPage, setAttPage] = useState(1)
   const [assignStaffId, setAssignStaffId] = useState("")
-  const [confirmAction, setConfirmAction] = useState<"publish" | "cancel" | null>(
-    null,
-  )
+  const [unassignTarget, setUnassignTarget] = useState<{
+    userId: string
+    label: string
+  } | null>(null)
+  const [confirmAction, setConfirmAction] = useState<
+    "publish" | "cancel" | "delete" | null
+  >(null)
 
   // Ticket type create/edit dialog
   const [ttDialogOpen, setTtDialogOpen] = useState(false)
@@ -142,6 +149,18 @@ export function OrganizerEventDetailPage() {
     },
   })
 
+  const deleteDraftMutation = useMutation({
+    mutationFn: () => catalogApi.deleteDraft(eventId),
+    onSuccess: async () => {
+      toast.success("Draft event deleted.")
+      await queryClient.invalidateQueries({ queryKey: ["organizer-events"] })
+      void navigate({ to: "/organizer/events" })
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : t("common.error"))
+    },
+  })
+
   const saveTTMutation = useMutation({
     mutationFn: async () => {
       const priceMinor = Math.round(Number(ttPriceETB) * 100)
@@ -215,9 +234,14 @@ export function OrganizerEventDetailPage() {
     setTtQty("100")
     setTtMaxOrder("10")
     const now = new Date()
-    const nextMonth = new Date(now.getTime() + 30 * 24 * 3600 * 1000)
-    setTtSaleStart(now.toISOString().slice(0, 16))
-    setTtSaleEnd(nextMonth.toISOString().slice(0, 16))
+    const pad = (n: number) => String(n).padStart(2, "0")
+    const toLocal = (d: Date) =>
+      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+    const defaultEnd = event?.start_at
+      ? toLocal(new Date(event.start_at))
+      : toLocal(new Date(now.getTime() + 30 * 24 * 3600 * 1000))
+    setTtSaleStart(toLocal(now))
+    setTtSaleEnd(defaultEnd)
     setTtDialogOpen(true)
   }
 
@@ -345,6 +369,15 @@ export function OrganizerEventDetailPage() {
       render: (a) => <span>{a.customer_name ?? "Guest"}</span>,
     },
     {
+      key: "scanner",
+      header: "Scanned By",
+      render: (a) => (
+        <span className="text-xs text-muted-foreground">
+          {a.scanner_email ?? a.scanner_name ?? a.scanner_id.slice(0, 8)}
+        </span>
+      ),
+    },
+    {
       key: "checked_in_at",
       header: "Checked In",
       render: (a) => (
@@ -431,6 +464,18 @@ export function OrganizerEventDetailPage() {
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Publish
+              </Button>
+            ) : null}
+            {event.status === "draft" ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                disabled={deleteDraftMutation.isPending}
+                onClick={() => setConfirmAction("delete")}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete Draft
               </Button>
             ) : null}
             {event.status !== "cancelled" ? (
@@ -609,7 +654,12 @@ export function OrganizerEventDetailPage() {
                           variant="ghost"
                           className="text-destructive"
                           disabled={unassignMutation.isPending}
-                          onClick={() => unassignMutation.mutate(a.user_id)}
+                          onClick={() =>
+                            setUnassignTarget({
+                              userId: a.user_id,
+                              label: member?.name ?? member?.email ?? a.user_id,
+                            })
+                          }
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -757,27 +807,21 @@ export function OrganizerEventDetailPage() {
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-2">
-                <Label htmlFor="tt-start">Sale Starts</Label>
-                <Input
-                  id="tt-start"
-                  type="datetime-local"
-                  value={ttSaleStart}
-                  onChange={(e) => setTtSaleStart(e.target.value)}
-                  required={!editingTT}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="tt-end">Sale Ends</Label>
-                <Input
-                  id="tt-end"
-                  type="datetime-local"
-                  value={ttSaleEnd}
-                  onChange={(e) => setTtSaleEnd(e.target.value)}
-                  required={!editingTT}
-                />
-              </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <DateTimePicker
+                id="tt-start"
+                label="Sale Starts"
+                value={ttSaleStart}
+                onChange={setTtSaleStart}
+                required={!editingTT}
+              />
+              <DateTimePicker
+                id="tt-end"
+                label="Sale Ends"
+                value={ttSaleEnd}
+                onChange={setTtSaleEnd}
+                required={!editingTT}
+              />
             </div>
             <DialogFooter>
               <Button
@@ -806,12 +850,18 @@ export function OrganizerEventDetailPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {confirmAction === "publish" ? "Publish Event" : "Cancel Event"}
+              {confirmAction === "publish"
+                ? "Publish Event"
+                : confirmAction === "delete"
+                  ? "Delete Draft Event"
+                  : "Cancel Event"}
             </DialogTitle>
             <DialogDescription>
               {confirmAction === "publish"
                 ? `Publish "${event.title}" so attendees can browse and buy tickets?`
-                : `Cancel "${event.title}"? Ticket sales will stop immediately and this cannot be undone.`}
+                : confirmAction === "delete"
+                  ? `Permanently delete draft "${event.title}"? This draft and its ticket types will be removed and cannot be undone.`
+                  : `Cancel "${event.title}"? Ticket sales will stop immediately and this cannot be undone.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -824,8 +874,12 @@ export function OrganizerEventDetailPage() {
             </Button>
             <Button
               type="button"
-              variant={confirmAction === "cancel" ? "destructive" : "default"}
-              disabled={publishMutation.isPending || cancelMutation.isPending}
+              variant={confirmAction === "publish" ? "default" : "destructive"}
+              disabled={
+                publishMutation.isPending ||
+                cancelMutation.isPending ||
+                deleteDraftMutation.isPending
+              }
               onClick={() => {
                 if (confirmAction === "publish") {
                   publishMutation.mutate(undefined, {
@@ -835,14 +889,42 @@ export function OrganizerEventDetailPage() {
                   cancelMutation.mutate(undefined, {
                     onSettled: () => setConfirmAction(null),
                   })
+                } else if (confirmAction === "delete") {
+                  deleteDraftMutation.mutate(undefined, {
+                    onSettled: () => setConfirmAction(null),
+                  })
                 }
               }}
             >
-              {confirmAction === "publish" ? "Confirm Publish" : "Confirm Cancel"}
+              {confirmAction === "publish"
+                ? "Confirm Publish"
+                : confirmAction === "delete"
+                  ? "Confirm Delete"
+                  : "Confirm Cancel"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ConfirmDialog
+        open={Boolean(unassignTarget)}
+        onOpenChange={(open) => {
+          if (!open) setUnassignTarget(null)
+        }}
+        title="Unassign staff member?"
+        description={
+          unassignTarget
+            ? `Remove ${unassignTarget.label} from this event's assigned staff?`
+            : ""
+        }
+        confirmLabel="Unassign"
+        variant="destructive"
+        loading={unassignMutation.isPending}
+        onConfirm={async () => {
+          if (!unassignTarget) return
+          await unassignMutation.mutateAsync(unassignTarget.userId)
+          setUnassignTarget(null)
+        }}
+      />
     </div>
   )
 }

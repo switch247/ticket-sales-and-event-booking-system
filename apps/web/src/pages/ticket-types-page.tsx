@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react"
 import { toast } from "sonner"
 
 import { useAuth } from "@/app/auth-context"
+import { DateTimePicker } from "@/components/shared/date-time-picker"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -28,6 +29,11 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { catalogApi, type TicketType } from "@/lib/catalog-api"
 import { formatCurrency } from "@/lib/format"
 
+function toLocalDateTimeValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 export function TicketTypesPage() {
   const { t } = useTranslation()
   const { user } = useAuth()
@@ -36,15 +42,15 @@ export function TicketTypesPage() {
   const searchParams = new URLSearchParams(window.location.search)
   const eventId = params.eventId ?? searchParams.get("eventId") ?? ""
 
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => ({
     name: "",
     description: "",
     price_etb: "500",
     quantity_total: "100",
-    sale_start: "",
+    sale_start: toLocalDateTimeValue(new Date()),
     sale_end: "",
     max_per_order: "10",
-  })
+  }))
 
   const [editingTT, setEditingTT] = useState<TicketType | null>(null)
   const [editName, setEditName] = useState("")
@@ -54,6 +60,18 @@ export function TicketTypesPage() {
   const [editMaxOrder, setEditMaxOrder] = useState("10")
 
   const isOrganizer = user?.role === "organizer"
+
+  const eventQuery = useQuery({
+    queryKey: ["organizer-event", eventId],
+    queryFn: () => catalogApi.get(eventId),
+    enabled: Boolean(eventId),
+  })
+
+  const effectiveSaleEnd =
+    form.sale_end ||
+    (eventQuery.data?.start_at
+      ? toLocalDateTimeValue(new Date(eventQuery.data.start_at))
+      : "")
 
   const ticketTypesQuery = useQuery({
     queryKey: ["event-ticket-types", eventId],
@@ -69,7 +87,7 @@ export function TicketTypesPage() {
         price_minor: Math.round(Number(form.price_etb) * 100),
         quantity_total: Number(form.quantity_total),
         sale_start: new Date(form.sale_start).toISOString(),
-        sale_end: new Date(form.sale_end).toISOString(),
+        sale_end: new Date(effectiveSaleEnd).toISOString(),
         max_per_order: Number(form.max_per_order) || 10,
       }),
     onSuccess: async () => {
@@ -79,7 +97,7 @@ export function TicketTypesPage() {
         description: "",
         price_etb: "500",
         quantity_total: "100",
-        sale_start: "",
+        sale_start: toLocalDateTimeValue(new Date()),
         sale_end: "",
         max_per_order: "10",
       })
@@ -230,31 +248,21 @@ export function TicketTypesPage() {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-2">
-                  <Label htmlFor="sale_start">{t("events.saleStartsAt")}</Label>
-                  <Input
-                    id="sale_start"
-                    type="datetime-local"
-                    value={form.sale_start}
-                    onChange={(e) =>
-                      setForm({ ...form, sale_start: e.target.value })
-                    }
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="sale_end">{t("events.saleEndsAt")}</Label>
-                  <Input
-                    id="sale_end"
-                    type="datetime-local"
-                    value={form.sale_end}
-                    onChange={(e) =>
-                      setForm({ ...form, sale_end: e.target.value })
-                    }
-                    required
-                  />
-                </div>
+              <div className="grid grid-cols-1 gap-3">
+                <DateTimePicker
+                  id="sale_start"
+                  label={t("events.saleStartsAt")}
+                  value={form.sale_start}
+                  onChange={(val) => setForm({ ...form, sale_start: val })}
+                  required
+                />
+                <DateTimePicker
+                  id="sale_end"
+                  label={t("events.saleEndsAt")}
+                  value={effectiveSaleEnd}
+                  onChange={(val) => setForm({ ...form, sale_end: val })}
+                  required
+                />
               </div>
               <Button
                 type="submit"

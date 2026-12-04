@@ -1,17 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import {
-  Building2,
-  Loader2,
-  Plus,
-  Trash2,
-  Wallet,
-  XCircle,
-} from "lucide-react"
-import { useMemo, useState, type FormEvent } from "react"
+import { BookOpen, QrCode, Wallet } from "lucide-react"
+import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
 
-import { Badge } from "@/components/ui/badge"
+import { AddPayoutAccountModal } from "@/components/finance/add-payout-account-modal"
+import { OrganizerAccountsTab } from "@/components/finance/organizer-accounts-tab"
+import { OrganizerLedgerTab } from "@/components/finance/organizer-ledger-tab"
+import { OrganizerPayoutsTab } from "@/components/finance/organizer-payouts-tab"
+import { RefundBookingModal } from "@/components/finance/refund-booking-modal"
+import { RequestPayoutModal } from "@/components/finance/request-payout-modal"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -20,67 +17,68 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   financeApi,
   type LedgerEntry,
   type OrganizerBalance,
   type PayoutAccount,
   type PayoutAccountSchema,
-  type PayoutAccountType,
   type PayoutRequest,
 } from "@/lib/finance-api"
-import { formatCurrency, formatDateTime } from "@/lib/format"
-import { salesApi } from "@/lib/sales-api"
+import { formatCurrency } from "@/lib/format"
 
 export function OrganizerFinancePage() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [refundRef, setRefundRef] = useState("")
-  const [refunding, setRefunding] = useState(false)
-
-  const [accountType, setAccountType] = useState<PayoutAccountType>("bank")
-  const [label, setLabel] = useState("")
-  const [accountName, setAccountName] = useState("")
-  const [accountNumber, setAccountNumber] = useState("")
-  const [institutionCode, setInstitutionCode] = useState("")
-  const [savingAccount, setSavingAccount] = useState(false)
 
   const [selectedAccountId, setSelectedAccountId] = useState("")
-  const [amountETB, setAmountETB] = useState("")
-  const [requestingPayout, setRequestingPayout] = useState(false)
+  const [payoutPage, setPayoutPage] = useState(1)
+  const [payoutLimit, setPayoutLimit] = useState(10)
+  const [ledgerPage, setLedgerPage] = useState(1)
+  const [ledgerLimit, setLedgerLimit] = useState(15)
 
-  const financeQuery = useQuery({
-    queryKey: ["organizer-finance"],
+  const [refundModalOpen, setRefundModalOpen] = useState(false)
+  const [requestPayoutModalOpen, setRequestPayoutModalOpen] = useState(false)
+  const [addAccountModalOpen, setAddAccountModalOpen] = useState(false)
+
+  const summaryQuery = useQuery({
+    queryKey: ["organizer-finance-summary"],
     queryFn: async () => {
-      const [balRes, schemaRes, accRes, payRes, ledRes] = await Promise.all([
+      const [balRes, schemaRes, accRes] = await Promise.all([
         financeApi.getOrganizerBalance(),
         financeApi.getPayoutSchema(),
         financeApi.listPayoutAccounts(),
-        financeApi.listOrganizerPayouts(1, 20),
-        financeApi.listOrganizerLedger(1, 25),
       ])
       return {
         balance: balRes,
         schema: schemaRes.payout_account_schema ?? {},
         accounts: accRes ?? [],
-        payouts: payRes.data ?? [],
-        ledger: ledRes.data ?? [],
       }
     },
   })
 
-  const balance: OrganizerBalance | null = financeQuery.data?.balance ?? null
-  const schema: PayoutAccountSchema = financeQuery.data?.schema ?? {}
+  const payoutsQuery = useQuery({
+    queryKey: ["organizer-finance-payouts", payoutPage, payoutLimit],
+    queryFn: () => financeApi.listOrganizerPayouts(payoutPage, payoutLimit),
+  })
+
+  const ledgerQuery = useQuery({
+    queryKey: ["organizer-finance-ledger", ledgerPage, ledgerLimit],
+    queryFn: () => financeApi.listOrganizerLedger(ledgerPage, ledgerLimit),
+  })
+
+  const balance: OrganizerBalance | null = summaryQuery.data?.balance ?? null
+  const schema: PayoutAccountSchema = summaryQuery.data?.schema ?? {}
   const accounts: PayoutAccount[] = useMemo(
-    () => financeQuery.data?.accounts ?? [],
-    [financeQuery.data?.accounts],
+    () => summaryQuery.data?.accounts ?? [],
+    [summaryQuery.data?.accounts],
   )
-  const payouts: PayoutRequest[] = financeQuery.data?.payouts ?? []
-  const ledger: LedgerEntry[] = financeQuery.data?.ledger ?? []
-  const loading = financeQuery.isLoading
+  const payouts: PayoutRequest[] = payoutsQuery.data?.data ?? []
+  const payoutsTotal = payoutsQuery.data?.meta?.total ?? payouts.length
+  const ledger: LedgerEntry[] = ledgerQuery.data?.data ?? []
+  const ledgerTotal = ledgerQuery.data?.meta?.total ?? ledger.length
 
   const effectiveSelectedAccountId =
     selectedAccountId ||
@@ -88,109 +86,18 @@ export function OrganizerFinancePage() {
     ""
 
   const triggerRefresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ["organizer-finance"] })
+    void queryClient.invalidateQueries({
+      queryKey: ["organizer-finance-summary"],
+    })
+    void queryClient.invalidateQueries({
+      queryKey: ["organizer-finance-payouts"],
+    })
+    void queryClient.invalidateQueries({
+      queryKey: ["organizer-finance-ledger"],
+    })
   }
 
-  const institutions =
-    accountType === "wallet" ? (schema.wallets ?? []) : (schema.banks ?? [])
-
-  async function handleAddAccount(e: FormEvent) {
-    e.preventDefault()
-    if (!institutionCode) {
-      toast.error("Please select a bank or wallet provider")
-      return
-    }
-    setSavingAccount(true)
-    try {
-      const created = await financeApi.createPayoutAccount({
-        account_type: accountType,
-        label,
-        account_name: accountName,
-        account_number: accountNumber,
-        institution_code: institutionCode,
-        is_default: accounts.length === 0,
-      })
-      toast.success("Payout account added")
-      setLabel("")
-      setAccountName("")
-      setAccountNumber("")
-      setInstitutionCode("")
-      setSelectedAccountId(created.id)
-      triggerRefresh()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add account")
-    } finally {
-      setSavingAccount(false)
-    }
-  }
-
-  async function handleDeactivateAccount(id: string) {
-    try {
-      await financeApi.deactivatePayoutAccount(id)
-      toast.success("Payout account removed")
-      triggerRefresh()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to remove")
-    }
-  }
-
-  async function handleRequestPayout(e: FormEvent) {
-    e.preventDefault()
-    const amountMinor = Math.round(Number(amountETB) * 100)
-    if (!effectiveSelectedAccountId || !Number.isFinite(amountMinor) || amountMinor <= 0) {
-      toast.error("Select an account and enter a valid positive amount")
-      return
-    }
-    setRequestingPayout(true)
-    try {
-      await financeApi.createPayoutRequest({
-        payout_account_id: effectiveSelectedAccountId,
-        amount_minor: amountMinor,
-        idempotency_key: `payout-${effectiveSelectedAccountId}-${Date.now()}`,
-      })
-      toast.success("Payout request submitted")
-      setAmountETB("")
-      triggerRefresh()
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Failed to submit payout request",
-      )
-    } finally {
-      setRequestingPayout(false)
-    }
-  }
-
-  async function handleCancelPayout(id: string) {
-    try {
-      await financeApi.cancelPayoutRequest(id)
-      toast.success("Payout request cancelled and funds released")
-      triggerRefresh()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to cancel")
-    }
-  }
-
-  async function handleRefundBooking(e: FormEvent) {
-    e.preventDefault()
-    const ref = refundRef.trim()
-    if (!ref) {
-      toast.error("Enter a booking reference")
-      return
-    }
-    setRefunding(true)
-    try {
-      await salesApi.refundBooking(ref)
-      toast.success(`Booking ${ref} refunded`)
-      setRefundRef("")
-      triggerRefresh()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Refund failed")
-    } finally {
-      setRefunding(false)
-    }
-  }
-
-  if (loading && !balance) {
+  if (summaryQuery.isLoading && !balance) {
     return (
       <div className="container space-y-4 py-10">
         <Skeleton className="h-8 w-56" />
@@ -206,17 +113,29 @@ export function OrganizerFinancePage() {
   const currency = balance?.currency ?? "ETB"
 
   return (
-    <div className="container space-y-8 py-10">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">
-          {t("orgFinance.title", { defaultValue: "Organizer Finance & Payouts" })}
-        </h1>
-        <p className="mt-1 text-muted-foreground">
-          {t("orgFinance.subtitle", {
-            defaultValue:
-              "Track ticket revenue, platform fees, payout destinations, and ledger postings.",
-          })}
-        </p>
+    <div className="container space-y-6 py-10">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">
+            {t("orgFinance.title", {
+              defaultValue: "Organizer Finance & Payouts",
+            })}
+          </h1>
+          <p className="mt-1 text-muted-foreground">
+            {t("orgFinance.subtitle", {
+              defaultValue:
+                "Track ticket revenue, platform fees, payout destinations, and ledger postings.",
+            })}
+          </p>
+        </div>
+
+        <Button
+          variant="outline"
+          onClick={() => setRefundModalOpen(true)}
+        >
+          <QrCode className="mr-2 h-4 w-4" />
+          {t("orgFinance.refundBooking", { defaultValue: "Refund Booking" })}
+        </Button>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -267,350 +186,90 @@ export function OrganizerFinancePage() {
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Refund a Booking</CardTitle>
-          <CardDescription>
-            Reverse a paid booking for one of your events. Tickets are marked
-            refunded, inventory is restored, and the ledger is posted.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleRefundBooking} className="space-y-3 max-w-md">
-            <div className="space-y-2">
-              <Label htmlFor="refund-ref">Booking Reference</Label>
-              <Input
-                id="refund-ref"
-                placeholder="e.g. TFAB12CD"
-                value={refundRef}
-                onChange={(e) => setRefundRef(e.target.value)}
-              />
-            </div>
-            <Button
-              type="submit"
-              disabled={refunding || !refundRef.trim()}
-              className="w-full"
-            >
-              {refunding ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : null}
-              Refund Booking
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+      <Tabs defaultValue="payouts" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="payouts" className="gap-1.5">
+            <Wallet className="h-4 w-4" />
+            {t("orgFinance.tabPayouts", { defaultValue: "Payouts" })}
+          </TabsTrigger>
+          <TabsTrigger value="accounts">
+            {t("orgFinance.tabAccounts", {
+              defaultValue: `Payout Accounts (${accounts.length})`,
+            })}
+          </TabsTrigger>
+          <TabsTrigger value="ledger" className="gap-1.5">
+            <BookOpen className="h-4 w-4" />
+            {t("orgFinance.tabLedger", { defaultValue: "Ledger" })}
+          </TabsTrigger>
+        </TabsList>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Request Payout</CardTitle>
-            <CardDescription>
-              Withdraw from your available balance to a saved Ethiopian bank or
-              mobile wallet.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form
-              onSubmit={(e) => void handleRequestPayout(e)}
-              className="space-y-4"
-            >
-              <div className="space-y-2">
-                <Label htmlFor="payout-account">Destination Account</Label>
-                <select
-                  id="payout-account"
-                  aria-label="Destination Account"
-                  value={selectedAccountId}
-                  onChange={(e) => setSelectedAccountId(e.target.value)}
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                >
-                  <option value="">Select payout account</option>
-                  {accounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.label} — {acc.bank_name ?? acc.bank_code} (••••
-                      {acc.account_number_last4})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="payout-amount">Amount ({currency})</Label>
-                <Input
-                  id="payout-amount"
-                  type="number"
-                  step="0.01"
-                  min="1"
-                  placeholder="1000.00"
-                  value={amountETB}
-                  onChange={(e) => setAmountETB(e.target.value)}
-                />
-              </div>
-              <Button
-                type="submit"
-                disabled={requestingPayout || accounts.length === 0}
-                className="w-full"
-              >
-                {requestingPayout ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : null}
-                Submit Payout Request
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+        <TabsContent value="payouts">
+          <OrganizerPayoutsTab
+            payouts={payouts}
+            total={payoutsTotal}
+            page={payoutPage}
+            limit={payoutLimit}
+            onPageChange={setPayoutPage}
+            onLimitChange={(nextLimit) => {
+              setPayoutLimit(nextLimit)
+              setPayoutPage(1)
+            }}
+            onRefresh={triggerRefresh}
+            onOpenRequestPayout={() => setRequestPayoutModalOpen(true)}
+          />
+        </TabsContent>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Add Payout Account</CardTitle>
-            <CardDescription>
-              Supported institutions are loaded from platform configuration.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form
-              onSubmit={(e) => void handleAddAccount(e)}
-              className="space-y-3"
-            >
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={accountType === "bank" ? "default" : "outline"}
-                  onClick={() => {
-                    setAccountType("bank")
-                    setInstitutionCode("")
-                  }}
-                >
-                  <Building2 className="h-4 w-4" />
-                  Bank Account
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={accountType === "wallet" ? "default" : "outline"}
-                  onClick={() => {
-                    setAccountType("wallet")
-                    setInstitutionCode("")
-                  }}
-                >
-                  <Wallet className="h-4 w-4" />
-                  Mobile Wallet
-                </Button>
-              </div>
+        <TabsContent value="accounts">
+          <OrganizerAccountsTab
+            accounts={accounts}
+            onOpenAddAccount={() => setAddAccountModalOpen(true)}
+            onRefresh={triggerRefresh}
+          />
+        </TabsContent>
 
-              <div className="space-y-1">
-                <Label htmlFor="institution-code">
-                  {accountType === "wallet" ? "Wallet Provider" : "Bank"}
-                </Label>
-                <select
-                  id="institution-code"
-                  aria-label="Institution"
-                  value={institutionCode}
-                  onChange={(e) => setInstitutionCode(e.target.value)}
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  required
-                >
-                  <option value="">Select institution</option>
-                  {institutions.map((inst) => (
-                    <option key={inst.code} value={inst.code}>
-                      {inst.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+        <TabsContent value="ledger">
+          <OrganizerLedgerTab
+            entries={ledger}
+            total={ledgerTotal}
+            page={ledgerPage}
+            limit={ledgerLimit}
+            onPageChange={setLedgerPage}
+            onLimitChange={(nextLimit) => {
+              setLedgerLimit(nextLimit)
+              setLedgerPage(1)
+            }}
+          />
+        </TabsContent>
+      </Tabs>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label htmlFor="acc-label">Label</Label>
-                  <Input
-                    id="acc-label"
-                    placeholder="Primary CBE"
-                    value={label}
-                    onChange={(e) => setLabel(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="acc-name">Account Holder Name</Label>
-                  <Input
-                    id="acc-name"
-                    placeholder="Abebe Events PLC"
-                    value={accountName}
-                    onChange={(e) => setAccountName(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
+      <RefundBookingModal
+        open={refundModalOpen}
+        onOpenChange={setRefundModalOpen}
+        onRefunded={triggerRefresh}
+      />
 
-              <div className="space-y-1">
-                <Label htmlFor="acc-number">
-                  {accountType === "wallet"
-                    ? "Wallet Phone / ID"
-                    : "Bank Account Number"}
-                </Label>
-                <Input
-                  id="acc-number"
-                  placeholder={
-                    accountType === "wallet" ? "+251911223344" : "1000123456789"
-                  }
-                  value={accountNumber}
-                  onChange={(e) => setAccountNumber(e.target.value)}
-                  required
-                />
-              </div>
+      <RequestPayoutModal
+        open={requestPayoutModalOpen}
+        onOpenChange={setRequestPayoutModalOpen}
+        currency={currency}
+        availableMinor={balance?.available_minor ?? 0}
+        accounts={accounts}
+        selectedAccountId={effectiveSelectedAccountId}
+        onSelectAccountId={setSelectedAccountId}
+        onSubmitted={triggerRefresh}
+        onOpenAddAccount={() => setAddAccountModalOpen(true)}
+      />
 
-              <Button type="submit" disabled={savingAccount} className="w-full">
-                {savingAccount ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Plus className="h-4 w-4" />
-                )}
-                Save Payout Account
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Saved Payout Accounts</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {accounts.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No payout accounts configured yet.
-            </p>
-          ) : (
-            accounts.map((acc) => (
-              <div
-                key={acc.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
-              >
-                <div>
-                  <span className="font-semibold">{acc.label}</span>
-                  <span className="ml-2 text-muted-foreground">
-                    {acc.bank_name ?? acc.bank_code} · {acc.account_name} · ••••
-                    {acc.account_number_last4}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="capitalize">
-                    {acc.account_type}
-                  </Badge>
-                  {acc.is_default ? <Badge>Default</Badge> : null}
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    aria-label="Remove account"
-                    onClick={() => void handleDeactivateAccount(acc.id)}
-                  >
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
-                </div>
-              </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Payout Requests</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {payouts.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No payout requests submitted yet.
-            </p>
-          ) : (
-            payouts.map((req) => (
-              <div
-                key={req.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
-              >
-                <div>
-                  <span className="font-semibold">
-                    {formatCurrency(req.amount_minor, req.currency)}
-                  </span>
-                  <span className="ml-2 text-xs text-muted-foreground">
-                    Requested {formatDateTime(req.requested_at)}
-                  </span>
-                  {req.admin_notes ? (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Admin note: {req.admin_notes}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge
-                    variant={
-                      req.status === "approved"
-                        ? "default"
-                        : req.status === "rejected"
-                          ? "destructive"
-                          : "secondary"
-                    }
-                    className="capitalize"
-                  >
-                    {req.status}
-                  </Badge>
-                  {req.status === "pending" ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => void handleCancelPayout(req.id)}
-                    >
-                      <XCircle className="h-3.5 w-3.5" />
-                      Cancel
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Ledger Entries</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 text-sm">
-          {ledger.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No ledger postings yet.
-            </p>
-          ) : (
-            ledger.map((entry) => (
-              <div
-                key={entry.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
-              >
-                <div>
-                  <Badge variant="outline" className="mr-2 capitalize">
-                    {entry.transaction_kind}
-                  </Badge>
-                  <span className="font-medium">{entry.description}</span>
-                  <span className="ml-2 text-xs text-muted-foreground">
-                    {formatDateTime(entry.created_at)}
-                  </span>
-                </div>
-                <span
-                  className={`font-mono font-semibold ${
-                    entry.amount_minor >= 0
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-destructive"
-                  }`}
-                >
-                  {entry.amount_minor >= 0 ? "+" : ""}
-                  {formatCurrency(entry.amount_minor, entry.currency)}
-                </span>
-              </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
+      <AddPayoutAccountModal
+        open={addAccountModalOpen}
+        onOpenChange={setAddAccountModalOpen}
+        schema={schema}
+        hasExistingAccounts={accounts.length > 0}
+        onCreated={(accountId) => {
+          setSelectedAccountId(accountId)
+          triggerRefresh()
+        }}
+      />
     </div>
   )
 }
-

@@ -34,7 +34,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { catalogApi } from "@/lib/catalog-api"
 import { financeApi } from "@/lib/finance-api"
-import { formatCurrency, formatDateTime } from "@/lib/format"
+import { formatCount, formatCurrency, formatDateTime } from "@/lib/format"
 import { salesApi } from "@/lib/sales-api"
 
 export function DashboardPage() {
@@ -149,25 +149,25 @@ export function DashboardPage() {
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <StatCard
                 label="Total Events"
-                value={orgDash.events_total}
-                hint={`${orgDash.events_published} published`}
+                value={formatCount(orgDash.events_total)}
+                hint={`${formatCount(orgDash.events_published)} published`}
                 icon={CalendarDays}
               />
               <StatCard
                 label="Tickets Sold"
-                value={orgDash.tickets_sold}
-                hint={`${orgDash.tickets_checked_in} checked in`}
+                value={formatCount(orgDash.tickets_sold)}
+                hint={`${formatCount(orgDash.tickets_checked_in)} checked in`}
                 icon={Ticket}
               />
               <StatCard
                 label="Online Sales"
-                value={orgDash.online_bookings_count}
+                value={formatCount(orgDash.online_bookings_count)}
                 hint="Online bookings"
                 icon={TrendingUp}
               />
               <StatCard
                 label="POS Sales"
-                value={orgDash.pos_bookings_count}
+                value={formatCount(orgDash.pos_bookings_count)}
                 hint="Cash gate sales"
                 icon={CreditCard}
               />
@@ -195,13 +195,13 @@ export function DashboardPage() {
               />
               <StatCard
                 label="Pending Payouts"
-                value={orgDash.pending_payouts_count}
+                value={formatCount(orgDash.pending_payouts_count)}
                 hint={formatCurrency(orgDash.pending_payouts_minor, orgDash.currency)}
                 icon={Clock3}
               />
               <StatCard
                 label="Approved Payouts"
-                value={orgDash.approved_payouts_count}
+                value={formatCount(orgDash.approved_payouts_count)}
                 hint={formatCurrency(orgDash.approved_payouts_minor, orgDash.currency)}
                 icon={Wallet}
               />

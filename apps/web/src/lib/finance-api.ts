@@ -281,6 +281,23 @@ export const financeApi = {
     )
   },
 
+  listOrganizerSales(params?: {
+    channel?: string
+    status?: string
+    event_id?: string
+    page?: number
+    limit?: number
+  }) {
+    const qs = new URLSearchParams({
+      page: String(params?.page ?? 1),
+      limit: String(params?.limit ?? 25),
+    })
+    if (params?.channel) qs.set("channel", params.channel)
+    if (params?.status) qs.set("status", params.status)
+    if (params?.event_id) qs.set("event_id", params.event_id)
+    return apiFetchWithMeta<Booking[]>(`/organizer/sales?${qs.toString()}`)
+  },
+
   // Admin finance & management
   getAdminDashboard() {
     return apiFetch<AdminDashboard>("/admin/dashboard")

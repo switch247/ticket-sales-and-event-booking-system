@@ -41,6 +41,7 @@ import { OrganizerEventEditPage } from "@/pages/organizer-event-edit-page"
 import { OrganizerEventsPage } from "@/pages/organizer-events-page"
 import { OrganizerFinancePage } from "@/pages/organizer-finance-page"
 import { OrganizerMyAccountPage } from "@/pages/organizer-my-account-page"
+import { OrganizerSalesPage } from "@/pages/organizer-sales-page"
 import { POSPage } from "@/pages/pos-page"
 import { RegisterPage } from "@/pages/register-page"
 import { ScanPage } from "@/pages/scan-page"
@@ -235,6 +236,18 @@ const organizerFinanceRoute = createRoute({
   ),
 })
 
+const organizerSalesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/organizer/sales",
+  component: () => (
+    <RequireAuth role="organizer">
+      <AppShellLayout>
+        <OrganizerSalesPage />
+      </AppShellLayout>
+    </RequireAuth>
+  ),
+})
+
 const organizerStaffRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/organizer/staff",
@@ -263,7 +276,7 @@ const organizerScanRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/organizer/scan",
   component: () => (
-    <RequireAuth role={["scanner", "pos"] as const}>
+    <RequireAuth role={["organizer", "scanner", "pos"] as const}>
       <AppShellLayout>
         <ScanPage />
       </AppShellLayout>
@@ -472,6 +485,7 @@ const routeTree = rootRoute.addChildren([
   organizerEventEditRoute,
   organizerTicketTypesRoute,
   organizerFinanceRoute,
+  organizerSalesRoute,
   organizerStaffRoute,
   organizerPosRoute,
   organizerScanRoute,

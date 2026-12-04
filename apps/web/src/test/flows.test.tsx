@@ -340,6 +340,7 @@ describe("Frontend core flows (P11-P12)", () => {
     renderWithRole(<OrganizerFinancePage />, "organizer")
 
     await screen.findByText("Organizer Finance & Payouts")
+    await user.click(screen.getByRole("button", { name: /Request Payout/i }))
     await user.type(screen.getByLabelText(/Amount/i), "1500")
     await user.click(
       screen.getByRole("button", { name: /Submit Payout Request/i }),

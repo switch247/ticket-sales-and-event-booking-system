@@ -8,13 +8,13 @@ import {
   Search,
   Smartphone,
   Users,
-  Video,
   WifiOff,
 } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 
 import { useAuth } from "@/app/auth-context"
+import { QrCameraScanner } from "@/components/finance/qr-camera-scanner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -24,13 +24,13 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { catalogApi } from "@/lib/catalog-api"
 import { formatDateTime } from "@/lib/format"
 import {
   getPendingValidations,
   removePendingValidation,
   savePendingValidation,
 } from "@/lib/offline"
-import { Html5Qrcode } from "html5-qrcode"
 import {
   salesApi,
   type AttendanceRecord,
@@ -44,12 +44,9 @@ export function ScanPage() {
   const [qrToken, setQrToken] = useState("")
   const [scanning, setScanning] = useState(false)
   const [result, setResult] = useState<ValidateTicketResponse | null>(null)
-  const [cameraActive, setCameraActive] = useState(false)
-  const [cameraError, setCameraError] = useState<string | null>(null)
+  const [selectedEventId, setSelectedEventId] = useState("")
   const [offline, setOffline] = useState(!navigator.onLine)
   const [pendingCount, setPendingCount] = useState(0)
-
-  const scannerRef = useRef<Html5Qrcode | null>(null)
 
   const isScanner =
     user?.role === "scanner" ||
@@ -57,10 +54,31 @@ export function ScanPage() {
     user?.role === "admin" ||
     user?.role === "organizer"
 
-  const eventId = result?.booking.event_id
+  const assignedEventsQuery = useQuery({
+    queryKey: ["scanner-assigned-events", user?.role],
+    queryFn: async () => {
+      if (user?.role === "organizer") {
+        const res = await catalogApi.listByOrganizer({ page: 1, limit: 100 })
+        return res.data ?? []
+      }
+      return catalogApi.listMyStaffEventDetails()
+    },
+    enabled:
+      user?.role === "scanner" ||
+      user?.role === "pos" ||
+      user?.role === "organizer",
+    retry: false,
+  })
+  const assignedEvents = assignedEventsQuery.data ?? []
+
+  const eventId =
+    result?.booking.event_id ||
+    selectedEventId ||
+    assignedEvents[0]?.id ||
+    ""
   const attendanceQuery = useQuery({
     queryKey: ["event-attendance", eventId],
-    queryFn: () => salesApi.listEventAttendance(eventId!, 1, 25),
+    queryFn: () => salesApi.listEventAttendance(eventId, 1, 25),
     enabled: Boolean(eventId),
     retry: false,
   })
@@ -194,65 +212,6 @@ export function ScanPage() {
     }
   }
 
-  async function startCamera() {
-    setCameraError(null)
-    setScanning(true)
-    try {
-      const cameras = await Html5Qrcode.getCameras()
-      if (!cameras || cameras.length === 0) {
-        throw new Error("No camera found")
-      }
-      // Prefer the rear/environment camera for scanning.
-      const back = cameras.find(
-        (c: { id: string; label?: string }) =>
-          /back|rear|environment/i.test(c.label || ""),
-      ) ?? cameras[0]
-      const reader = document.createElement("div")
-      reader.id = "qr-reader"
-      const container = document.getElementById("qr-camera-container")
-      if (container) container.innerHTML = ""
-      const el = document.getElementById("qr-reader")
-      if (el) el.innerHTML = ""
-
-      scannerRef.current = new Html5Qrcode("qr-reader")
-      await scannerRef.current.start(back.id, {
-        fps: 10,
-        qrbox: 250,
-      },
-      (decodedText: string) => {
-        // Stop on first successful decode and validate.
-        void stopCamera()
-        void handleValidate(decodedText)
-      },
-      () => {
-        // per-scan errors are ignored (continuous scanning)
-      })
-      setCameraActive(true)
-    } catch (err) {
-      setCameraError(
-        err instanceof Error ? err.message : "Camera unavailable",
-      )
-      toast.error(t("scan.cameraUnavailable"))
-    } finally {
-      setScanning(false)
-    }
-  }
-
-  async function stopCamera() {
-    if (scannerRef.current) {
-      try {
-        await scannerRef.current.stop()
-        await scannerRef.current.clear()
-      } catch {
-        // ignore
-      }
-      scannerRef.current = null
-    }
-    setCameraActive(false)
-    const container = document.getElementById("qr-camera-container")
-    if (container) container.innerHTML = ""
-  }
-
   function reset() {
     setQrToken("")
     setResult(null)
@@ -318,39 +277,15 @@ export function ScanPage() {
             <CardTitle>{t("scan.scanTicket")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            {/* Camera scanner */}
-            <div id="qr-camera-container" className="mb-4" />
-            {!cameraActive ? (
-              <div className="flex gap-2">
-                <Button
-                  onClick={() => void startCamera()}
-                  disabled={scanning || offline}
-                  className="flex-1"
-                >
-                  <Video className="h-4 w-4 mr-2" />
-                  {t("scan.useCamera")}
-                </Button>
-                {cameraError && (
-                  <span className="text-xs text-destructive">
-                    {cameraError}
-                  </span>
-                )}
-              </div>
-            ) : (
-              <div className="flex gap-2">
-                <Button
-                  onClick={() => void stopCamera()}
-                  variant="outline"
-                  disabled={scanning}
-                  className="flex-1"
-                >
-                  <Smartphone className="h-4 w-4 mr-2" />
-                  {t("scan.stopCamera")}
-                </Button>
-              </div>
-            )}
+            <QrCameraScanner
+              onScan={(token) => {
+                setQrToken(token)
+                return handleValidate(token)
+              }}
+              disabled={scanning || offline}
+            />
             {/* Manual entry */}
-            <div className="border-t pt-4">
+            <div className="space-y-3 border-t pt-4">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -362,13 +297,13 @@ export function ScanPage() {
                     if (e.key === "Enter") void handleValidate(qrToken)
                   }}
                   className="pl-10"
-                  disabled={scanning || cameraActive}
+                  disabled={scanning}
                 />
               </div>
               <div className="flex gap-2">
                 <Button
                   onClick={() => void handleValidate(qrToken)}
-                  disabled={scanning || cameraActive || !qrToken.trim()}
+                  disabled={scanning || !qrToken.trim()}
                   className="flex-1"
                 >
                   {t("scan.validate")}
@@ -473,44 +408,66 @@ export function ScanPage() {
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 <p>{t("scan.ticketValid")}</p>
               </div>
-              {cameraActive ? (
-                <div className="flex items-center gap-3">
-                  <Video className="h-4 w-4 shrink-0" />
-                  <p>{t("scan.cameraActive")}</p>
-                </div>
-              ) : null}
             </CardContent>
           </Card>
         )}
       </div>
 
-      {attendance.length > 0 ? (
+      {assignedEvents.length > 0 || attendance.length > 0 ? (
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle className="flex items-center gap-2 text-base">
               <Users className="h-4 w-4" />
               Checked-in Attendance ({attendance.length})
             </CardTitle>
+            {assignedEvents.length > 1 ? (
+              <select
+                aria-label="Select assigned event"
+                value={eventId}
+                onChange={(e) => setSelectedEventId(e.target.value)}
+                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+              >
+                {assignedEvents.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.title}
+                  </option>
+                ))}
+              </select>
+            ) : null}
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
-            {attendance.map((rec) => (
-              <div
-                key={rec.check_in_id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
-              >
-                <div>
-                  <span className="font-mono font-semibold">
-                    {rec.ticket_number}
-                  </span>
-                  <span className="ml-2 text-muted-foreground">
-                    #{rec.booking_ref} · {rec.customer_name ?? "Guest"}
+            {attendance.length === 0 ? (
+              <p className="py-4 text-center text-muted-foreground">
+                No check-ins recorded for this event yet.
+              </p>
+            ) : (
+              attendance.map((rec) => (
+                <div
+                  key={rec.check_in_id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
+                >
+                  <div>
+                    <span className="font-mono font-semibold">
+                      {rec.ticket_number}
+                    </span>
+                    <span className="ml-2 text-muted-foreground">
+                      #{rec.booking_ref} · {rec.customer_name ?? "Guest"}
+                    </span>
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      · Scanned by{" "}
+                      <span className="font-medium text-foreground">
+                        {rec.scanner_email ??
+                          rec.scanner_name ??
+                          rec.scanner_id.slice(0, 8)}
+                      </span>
+                    </span>
+                  </div>
+                  <span className="text-xs text-muted-foreground">
+                    {formatDateTime(rec.checked_in_at)}
                   </span>
                 </div>
-                <span className="text-xs text-muted-foreground">
-                  {formatDateTime(rec.checked_in_at)}
-                </span>
-              </div>
-            ))}
+              ))
+            )}
           </CardContent>
         </Card>
       ) : null}

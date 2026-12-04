@@ -7,6 +7,7 @@ import { toast } from "sonner"
 
 import { DataTable, type DataColumn } from "@/components/data/data-table"
 import { Pagination } from "@/components/data/pagination"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -20,6 +21,11 @@ export function AdminEventsPage() {
   const [status, setStatus] = useState("")
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(20)
+  const [featureTarget, setFeatureTarget] = useState<{
+    id: string
+    title: string
+    isFeatured: boolean
+  } | null>(null)
 
   const eventsQuery = useQuery({
     queryKey: ["admin-events", status, page, limit],
@@ -119,8 +125,9 @@ export function AdminEventsPage() {
               className="rounded-full"
               disabled={featureMutation.isPending}
               onClick={() =>
-                featureMutation.mutate({
+                setFeatureTarget({
                   id: ev.id,
+                  title: ev.title,
                   isFeatured: !ev.is_featured,
                 })
               }
@@ -195,6 +202,37 @@ export function AdminEventsPage() {
           />
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={Boolean(featureTarget)}
+        onOpenChange={(open) => {
+          if (!open) setFeatureTarget(null)
+        }}
+        title={
+          featureTarget?.isFeatured
+            ? "Feature event for 7 days?"
+            : "Remove featured status?"
+        }
+        description={
+          featureTarget
+            ? featureTarget.isFeatured
+              ? `Feature "${featureTarget.title}" in the homepage spotlight for 7 days?`
+              : `Remove "${featureTarget.title}" from the featured spotlight?`
+            : ""
+        }
+        confirmLabel={
+          featureTarget?.isFeatured ? "Feature Event" : "Unfeature Event"
+        }
+        loading={featureMutation.isPending}
+        onConfirm={async () => {
+          if (!featureTarget) return
+          await featureMutation.mutateAsync({
+            id: featureTarget.id,
+            isFeatured: featureTarget.isFeatured,
+          })
+          setFeatureTarget(null)
+        }}
+      />
     </div>
   )
 }

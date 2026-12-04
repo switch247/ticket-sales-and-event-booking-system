@@ -11,7 +11,6 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  PlusCircle,
   Smartphone,
   Ticket,
   User,
@@ -94,15 +93,15 @@ export function AppShellLayout({ children }: { children: ReactNode }) {
       roles: ["organizer"],
     },
     {
-      to: "/organizer/events/create",
-      label: t("events.createEvent", { defaultValue: "Create Event" }),
-      icon: PlusCircle,
-      roles: ["organizer"],
-    },
-    {
       to: "/organizer/staff",
       label: t("events.staffManagement", { defaultValue: "Staff" }),
       icon: Users,
+      roles: ["organizer"],
+    },
+    {
+      to: "/organizer/sales",
+      label: t("nav.sales", { defaultValue: "Sales & Refunds" }),
+      icon: Ticket,
       roles: ["organizer"],
     },
     {
@@ -121,7 +120,9 @@ export function AppShellLayout({ children }: { children: ReactNode }) {
       to: "/organizer/scan",
       label: t("nav.scan", { defaultValue: "Gate Scanner" }),
       icon: Smartphone,
-      roles: posCanScan ? ["pos", "scanner"] : ["scanner"],
+      roles: posCanScan
+        ? ["organizer", "pos", "scanner"]
+        : ["organizer", "scanner"],
     },
     {
       to: "/organizer/my-account",
@@ -135,17 +136,15 @@ export function AppShellLayout({ children }: { children: ReactNode }) {
 
   const renderSidebarContent = (isCollapsed: boolean) => (
     <div
-      className={`flex h-full flex-col justify-between ${
-        isCollapsed ? "p-2.5" : "p-4"
-      }`}
+      className={`flex h-full flex-col justify-between ${isCollapsed ? "p-2.5" : "p-4"
+        }`}
     >
       <div className="space-y-6">
         <Link
           to="/"
           title={`${appConfig.name} · Organizer & Ops`}
-          className={`flex items-center font-bold ${
-            isCollapsed ? "justify-center px-0" : "gap-2.5 px-2"
-          }`}
+          className={`flex items-center font-bold ${isCollapsed ? "justify-center px-0" : "gap-2.5 px-2"
+            }`}
         >
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
             <Ticket className="h-5 w-5" />
@@ -179,8 +178,8 @@ export function AppShellLayout({ children }: { children: ReactNode }) {
                 ? pathname === "/organizer"
                 : item.to === "/organizer/events"
                   ? pathname === "/organizer/events" ||
-                    (pathname.startsWith("/organizer/events/") &&
-                      pathname !== "/organizer/events/create")
+                  (pathname.startsWith("/organizer/events/") &&
+                    pathname !== "/organizer/events/create")
                   : pathname.startsWith(item.to)
             return (
               <Link
@@ -188,13 +187,11 @@ export function AppShellLayout({ children }: { children: ReactNode }) {
                 to={item.to}
                 title={item.label}
                 onClick={() => setMobileOpen(false)}
-                className={`flex items-center rounded-xl py-2.5 text-sm font-medium transition-colors ${
-                  isCollapsed ? "justify-center px-2" : "gap-3 px-3"
-                } ${
-                  active
+                className={`flex items-center rounded-xl py-2.5 text-sm font-medium transition-colors ${isCollapsed ? "justify-center px-2" : "gap-3 px-3"
+                  } ${active
                     ? "bg-primary text-primary-foreground shadow-sm"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
+                  }`}
               >
                 <item.icon className="h-4 w-4 shrink-0" />
                 {!isCollapsed ? <span>{item.label}</span> : null}
@@ -208,9 +205,8 @@ export function AppShellLayout({ children }: { children: ReactNode }) {
         <Link
           to="/events"
           title={t("events.browse")}
-          className={`flex items-center rounded-xl py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${
-            isCollapsed ? "justify-center px-2" : "justify-between px-3"
-          }`}
+          className={`flex items-center rounded-xl py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${isCollapsed ? "justify-center px-2" : "justify-between px-3"
+            }`}
         >
           {!isCollapsed ? <span>{t("events.browse")}</span> : null}
           <ExternalLink className="h-3.5 w-3.5 shrink-0" />
@@ -218,9 +214,8 @@ export function AppShellLayout({ children }: { children: ReactNode }) {
         <Button
           variant="ghost"
           title={t("nav.logout")}
-          className={`w-full rounded-xl text-muted-foreground hover:text-destructive ${
-            isCollapsed ? "justify-center px-2" : "justify-start gap-3"
-          }`}
+          className={`w-full rounded-xl text-muted-foreground hover:text-destructive ${isCollapsed ? "justify-center px-2" : "justify-start gap-3"
+            }`}
           onClick={() => void logout()}
         >
           <LogOut className="h-4 w-4 shrink-0" />
@@ -234,9 +229,8 @@ export function AppShellLayout({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen bg-background">
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden shrink-0 border-r bg-card/50 transition-[width] duration-200 lg:block ${
-          collapsed ? "w-[72px]" : "w-64"
-        }`}
+        className={`hidden shrink-0 border-r bg-card/50 transition-[width] duration-200 lg:block ${collapsed ? "w-[72px]" : "w-64"
+          }`}
       >
         <div className="sticky top-0 h-screen overflow-y-auto">
           {renderSidebarContent(collapsed)}
@@ -320,8 +314,8 @@ export function AppShellLayout({ children }: { children: ReactNode }) {
         </header>
 
         {user?.role === "organizer" &&
-        organizer &&
-        organizer.approval_status !== "approved" ? (
+          organizer &&
+          organizer.approval_status !== "approved" ? (
           <div className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-700 dark:text-amber-300 sm:px-6">
             <div className="mx-auto flex max-w-6xl items-center gap-2">
               <AlertTriangle className="h-4 w-4 shrink-0" />

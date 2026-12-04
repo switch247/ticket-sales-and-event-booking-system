@@ -67,6 +67,8 @@ export type Booking = {
   items?: BookingItem[]
   tickets?: Ticket[]
   payments?: PaymentAttempt[]
+  tickets_total?: number
+  tickets_checked_in?: number
 }
 
 export type BookingListResponse = {
@@ -125,6 +127,8 @@ export type AttendanceRecord = {
   customer_name?: string
   customer_phone?: string
   scanner_id: string
+  scanner_name?: string
+  scanner_email?: string
   method: "qr" | "manual"
   checked_in_at: string
 }

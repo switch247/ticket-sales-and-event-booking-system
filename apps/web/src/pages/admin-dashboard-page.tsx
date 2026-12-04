@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { financeApi } from "@/lib/finance-api"
-import { formatCurrency } from "@/lib/format"
+import { formatCount, formatCurrency } from "@/lib/format"
 
 export function AdminDashboardPage() {
   const { t } = useTranslation()
@@ -76,30 +76,30 @@ export function AdminDashboardPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <StatCard
               label="Total Organizers"
-              value={stats.total_organizers}
-              hint={`${stats.pending_organizers} pending · ${stats.approved_organizers} approved`}
+              value={formatCount(stats.total_organizers)}
+              hint={`${formatCount(stats.pending_organizers)} pending · ${formatCount(stats.approved_organizers)} approved`}
               icon={Users}
             />
             <StatCard
               label="Total Events"
-              value={stats.total_events}
-              hint={`${stats.published_events} published`}
+              value={formatCount(stats.total_events)}
+              hint={`${formatCount(stats.published_events)} published`}
               icon={CalendarDays}
             />
             <StatCard
               label="Tickets Sold"
-              value={stats.tickets_sold}
-              hint={`${stats.tickets_checked_in} checked in`}
+              value={formatCount(stats.tickets_sold)}
+              hint={`${formatCount(stats.tickets_checked_in)} checked in`}
               icon={Ticket}
             />
             <StatCard
               label="Online Sales"
-              value={stats.online_bookings_count}
+              value={formatCount(stats.online_bookings_count)}
               icon={TrendingUp}
             />
             <StatCard
               label="POS Sales"
-              value={stats.pos_bookings_count}
+              value={formatCount(stats.pos_bookings_count)}
               icon={CreditCard}
             />
             <StatCard
@@ -120,13 +120,13 @@ export function AdminDashboardPage() {
             />
             <StatCard
               label="Pending Payouts"
-              value={stats.pending_payouts_count}
+              value={formatCount(stats.pending_payouts_count)}
               hint={formatCurrency(stats.pending_payouts_minor, stats.currency)}
               icon={Clock3}
             />
             <StatCard
               label="Approved Payouts"
-              value={stats.approved_payouts_count}
+              value={formatCount(stats.approved_payouts_count)}
               hint={formatCurrency(
                 stats.approved_payouts_total_minor,
                 stats.currency,
@@ -135,7 +135,7 @@ export function AdminDashboardPage() {
             />
             <StatCard
               label="Rejected Payouts"
-              value={stats.rejected_payouts_count}
+              value={formatCount(stats.rejected_payouts_count)}
               icon={XCircle}
             />
           </div>
