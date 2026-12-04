@@ -18,9 +18,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { PublicLayout } from "@/components/layout/root-layout"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatCurrency, formatDateTime } from "@/lib/format"
 import { salesApi, type Booking, type BookingStatus } from "@/lib/sales-api"
@@ -172,7 +170,12 @@ export function BookingsPage() {
                       </Link>
                     </Button>
                     {booking.status === "paid" && booking.channel === "online" && (
-                      <Button size="sm" variant="outline" onClick={() => setRefundBookingId(booking.id)} disabled={refunding.has(booking.id)}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setRefundBookingId(booking.id)}
+                        disabled={refunding.has(booking.id)}
+                      >
                         {refunding.has(booking.id) ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
                         ) : (
@@ -196,33 +199,34 @@ export function BookingsPage() {
               <DialogDescription>
                 Request a refund for this booking. The platform fee will be retained.
               </DialogDescription>
-          </DialogHeader>
-          <form className="space-y-4" onSubmit={handleRefundSubmit}>
-            <div className="space-y-4">
-              <Label htmlFor="refund-reason">Reason (optional)</Label>
-              <textarea
-                id="refund-reason"
-                rows={3}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                value={refundReason}
-                onChange={(e) => setRefundReason(e.target.value)}
-                placeholder="Why are you requesting a refund?"
-              ></textarea>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setRefundDialog(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={refunding.has(refundBookingId || "")}>
-                {refunding.has(refundBookingId || "") ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : null}
-                Request Refund
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+            </DialogHeader>
+            <form className="space-y-4" onSubmit={handleRefundSubmit}>
+              <div className="space-y-4">
+                <Label htmlFor="refund-reason">Reason (optional)</Label>
+                <textarea
+                  id="refund-reason"
+                  rows={3}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  value={refundReason}
+                  onChange={(e) => setRefundReason(e.target.value)}
+                  placeholder="Why are you requesting a refund?"
+                ></textarea>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setRefundDialog(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={refunding.has(refundBookingId || "")}>
+                  {refunding.has(refundBookingId || "") ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : null}
+                  Request Refund
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
     </PublicLayout>
   )
 }
