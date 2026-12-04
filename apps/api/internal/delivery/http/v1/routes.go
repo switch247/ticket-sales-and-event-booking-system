@@ -31,6 +31,11 @@ func RegisterRoutes(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt.Manag
 func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt.Manager, limiter ratelimit.Limiter, tiered *ratelimit.TieredLimiters) {
 	authMW := middleware.RequireAuth(jwtManager)
 
+	publicGroup := rg.Group("/public")
+	if handlers.Finance != nil {
+		publicGroup.GET("/settings", handlers.Finance.GetPublicSettings)
+	}
+
 	authGroup := rg.Group("/auth")
 	if tiered != nil {
 		authGroup.POST("/signup", middleware.RateLimitWithKey(tiered.GlobalSignup, middleware.GlobalKey("global:signup")), handlers.Auth.Signup)
@@ -75,6 +80,8 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		adminGroup := rg.Group("/admin")
 		adminGroup.Use(authMW, middleware.RequireRole(domain.RoleAdmin))
 		adminGroup.GET("/organizers", handlers.Organizer.List)
+		adminGroup.GET("/organizers/:id", handlers.Organizer.Get)
+		adminGroup.GET("/organizers/:id/events", handlers.Event.AdminListByOrganizer)
 		adminGroup.POST("/organizers/:id/approve", handlers.Organizer.Approve)
 		adminGroup.POST("/organizers/:id/reject", handlers.Organizer.Reject)
 	}
@@ -85,6 +92,8 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		eventGroup.GET("", handlers.Event.ListPublished)
 		eventGroup.GET("/:id", handlers.Event.Get)
 		eventGroup.GET("/slug/:slug", handlers.Event.GetBySlug)
+		// Real-time ticket availability updates (Server-Sent Events).
+		eventGroup.GET("/:id/availability/stream", handlers.Event.StreamAvailability)
 
 		// Organizer-owned event management
 		organizerEventGroup := eventGroup.Group("", authMW, middleware.RequireRole(domain.RoleOrganizer))
@@ -96,7 +105,7 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 	}
 
 	if handlers.TicketType != nil {
-		ticketTypeGroup := rg.Group("/events/:event_id/ticket-types")
+		ticketTypeGroup := rg.Group("/events/:id/ticket-types")
 		// Public listing of ticket types for an event
 		ticketTypeGroup.GET("", handlers.TicketType.ListByEvent)
 
@@ -113,10 +122,15 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 	if handlers.Staff != nil {
 		staffGroup := rg.Group("/staff")
 		staffGroup.POST("", authMW, middleware.RequireRole(domain.RoleAdmin, domain.RoleOrganizer), handlers.Staff.CreateStaffAccount)
+		staffGroup.GET("", authMW, middleware.RequireRole(domain.RoleAdmin, domain.RoleOrganizer), handlers.Staff.ListStaff)
+		staffGroup.GET("/me/events", authMW, handlers.Staff.ListMyStaffEvents)
+		staffGroup.GET("/me/events/details", authMW, handlers.Staff.ListMyStaffEventDetails)
+		staffGroup.GET("/:userId/events", authMW, handlers.Staff.ListStaffEvents)
 
-		eventStaffGroup := rg.Group("/events/:event_id/staff")
+		eventStaffGroup := rg.Group("/events/:id/staff")
 		eventStaffGroup.GET("", authMW, handlers.Staff.ListEventStaff)
 		eventStaffGroup.POST("", authMW, middleware.RequireRole(domain.RoleAdmin, domain.RoleOrganizer), handlers.Staff.AssignStaffToEvent)
+		eventStaffGroup.DELETE("/:staffUserId", authMW, middleware.RequireRole(domain.RoleAdmin, domain.RoleOrganizer), handlers.Staff.UnassignStaffFromEvent)
 	}
 
 	if handlers.Booking != nil {
@@ -128,6 +142,12 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 
 		// Payment on a booking (attendee owns it; staff/admin can also pay)
 		bookingGroup.POST("/:id/pay", handlers.Booking.PayBooking)
+
+		// Refund a paid booking (organizer for their own events, or admin)
+		bookingGroup.POST("/:id/refund", handlers.Booking.RefundBooking)
+
+		// Request a refund for a paid booking (attendee only)
+		bookingGroup.POST("/:id/refund-request", handlers.Booking.RequestRefund)
 
 		// POS cash sale (staff only)
 		bookingGroup.POST("/pos", handlers.Booking.CreatePOSSale)
@@ -165,6 +185,11 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		orgFinance.GET("/payouts", handlers.Finance.ListOrganizerPayoutRequests)
 		orgFinance.POST("/payouts/:id/cancel", handlers.Finance.CancelPayoutRequest)
 
+		// Refund requests (organizer reviews refund requests for their events)
+		orgFinance.GET("/refund-requests", handlers.Finance.ListOrganizerRefundRequests)
+		orgFinance.POST("/refund-requests/:id/approve", handlers.Finance.ApproveRefundRequest)
+		orgFinance.POST("/refund-requests/:id/reject", handlers.Finance.RejectRefundRequest)
+
 		// Admin finance, payouts, settings, ledger, dashboards & management
 		adminFinance := rg.Group("/admin", authMW, middleware.RequireRole(domain.RoleAdmin))
 		adminFinance.GET("/dashboard", handlers.Finance.GetAdminDashboard)
@@ -176,6 +201,7 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		adminFinance.GET("/ledger", handlers.Finance.ListAllLedger)
 		adminFinance.GET("/ledger/reconcile", handlers.Finance.ReconcilePlatform)
 		adminFinance.GET("/sales", handlers.Finance.ListAdminSales)
+		adminFinance.GET("/reports/sales.csv", handlers.Finance.ExportSalesCSV)
 		adminFinance.GET("/events", handlers.Finance.ListAdminEvents)
 		adminFinance.GET("/users", handlers.Finance.ListAdminUsers)
 		adminFinance.PUT("/users/:id", handlers.Finance.UpdateAdminUser)

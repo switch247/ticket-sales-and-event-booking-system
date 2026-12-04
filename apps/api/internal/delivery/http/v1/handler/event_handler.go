@@ -1,8 +1,9 @@
 package handler
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -15,14 +16,16 @@ import (
 	"github.com/google/uuid"
 )
 
-// EventHandler serves event CRUD and public catalog operations.
+// EventHandler serves event CRUD, public catalog, and real-time availability operations.
 type EventHandler struct {
-	eventUC application.EventUseCase
+	eventUC     application.EventUseCase
+	ttRepo      domain.TicketTypeRepository
+	organizerUC application.OrganizerUseCase
 }
 
 // NewEventHandler constructs an EventHandler.
-func NewEventHandler(eventUC application.EventUseCase) *EventHandler {
-	return &EventHandler{eventUC: eventUC}
+func NewEventHandler(eventUC application.EventUseCase, ttRepo domain.TicketTypeRepository, organizerUC application.OrganizerUseCase) *EventHandler {
+	return &EventHandler{eventUC: eventUC, ttRepo: ttRepo, organizerUC: organizerUC}
 }
 
 // Create creates a new event (organizer only).
@@ -63,6 +66,7 @@ func (h *EventHandler) Create(c *gin.Context) {
 		StartAt:     startAt,
 		EndAt:       endAt,
 		Timezone:    req.Timezone,
+		Currency:    req.Currency,
 		CoverImage:  req.CoverImage,
 	})
 	if err != nil {
@@ -207,6 +211,9 @@ func (h *EventHandler) Update(c *gin.Context) {
 	if req.Timezone != nil {
 		input.Timezone = req.Timezone
 	}
+	if req.Currency != nil {
+		input.Currency = req.Currency
+	}
 	if req.CoverImage != nil {
 		input.CoverImage = req.CoverImage
 	}
@@ -288,6 +295,140 @@ func (h *EventHandler) ListPublished(c *gin.Context) {
 	}, response.Meta{Total: total, Page: page, Limit: limit})
 }
 
+// AdminListByOrganizer returns all events owned by an organizer (administrators).
+func (h *EventHandler) AdminListByOrganizer(c *gin.Context) {
+	organizerID, err := uuid.Parse(c.Param("organizerId"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid organizer id", "must be a UUID")
+		return
+	}
+
+	var req dto.EventFilterRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid query parameters", err.Error())
+		return
+	}
+
+	page := req.Page
+	if page < 1 {
+		page = 1
+	}
+	limit := req.Limit
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+
+	var from, to *time.Time
+	if req.From != "" {
+		t, err := time.Parse(time.RFC3339, req.From)
+		if err != nil {
+			response.BadRequest(c, "VALIDATION_FAILED", "invalid from", "expected RFC3339 format")
+			return
+		}
+		from = &t
+	}
+	if req.To != "" {
+		t, err := time.Parse(time.RFC3339, req.To)
+		if err != nil {
+			response.BadRequest(c, "VALIDATION_FAILED", "invalid to", "expected RFC3339 format")
+			return
+		}
+		to = &t
+	}
+
+	var category domain.EventCategory
+	if req.Category != "" {
+		category = domain.EventCategory(req.Category)
+		if !category.IsValid() {
+			response.BadRequest(c, "VALIDATION_FAILED", "invalid category", "must be concert, conference, workshop, sports, or other")
+			return
+		}
+	}
+
+	events, total, err := h.eventUC.ListByOrganizer(c.Request.Context(), organizerID, domain.EventFilter{
+		Search:   strings.TrimSpace(req.Search),
+		Category: category,
+		From:     from,
+		To:       to,
+		Page:     page,
+		Limit:    limit,
+	})
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	items := make([]dto.EventResponse, 0, len(events))
+	for _, e := range events {
+		items = append(items, dto.ToEventResponse(e))
+	}
+	response.OKWithMeta(c, dto.EventListResponse{
+		Items: items,
+		Total: total,
+		Page:  page,
+		Limit: limit,
+	}, response.Meta{Total: total, Page: page, Limit: limit})
+}
+
+// StreamAvailability pushes the current ticket-type availability for an event as
+// Server-Sent Events so clients can reflect near real-time inventory changes.
+func (h *EventHandler) StreamAvailability(c *gin.Context) {
+	eventID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid event id", "id must be a UUID")
+		return
+	}
+	if _, err := h.eventUC.Get(c.Request.Context(), eventID); err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	c.Header("Content-Type", "text/event-stream")
+	c.Header("Cache-Control", "no-cache, no-transform")
+	c.Header("Connection", "keep-alive")
+	c.Header("X-Accel-Buffering", "no")
+
+	send := func() bool {
+		types, err := h.ttRepo.ListByEvent(c.Request.Context(), eventID)
+		if err != nil {
+			msg, _ := json.Marshal(gin.H{"error": err.Error()})
+			fmt.Fprintf(c.Writer, "event: error\ndata: %s\n\n", msg)
+			c.Writer.(http.Flusher).Flush()
+			return true
+		}
+		out := make([]gin.H, 0, len(types))
+		for _, t := range types {
+			out = append(out, gin.H{
+				"id":             t.ID,
+				"name":           t.Name,
+				"quantity_total": t.QuantityTotal,
+				"quantity_sold":  t.QuantitySold,
+				"remaining":      t.Remaining(),
+			})
+		}
+		payload, _ := json.Marshal(out)
+		fmt.Fprintf(c.Writer, "event: availability\ndata: %s\n\n", payload)
+		c.Writer.(http.Flusher).Flush()
+		return true
+	}
+
+	// Send an initial snapshot immediately.
+	_ = send()
+	// Keep the stream open and re-emit availability every 3 seconds until the
+	// client disconnects, providing near real-time inventory updates without
+	// requiring a page reload.
+	for {
+		select {
+		case <-c.Request.Context().Done():
+			return
+		case <-time.After(3 * time.Second):
+			if !send() {
+				return
+			}
+		}
+	}
+}
+
 // ListByOrganizer returns events owned by the authenticated organizer.
 func (h *EventHandler) ListByOrganizer(c *gin.Context) {
 	claims, ok := middleware.UserFromCtx(c)
@@ -300,10 +441,64 @@ func (h *EventHandler) ListByOrganizer(c *gin.Context) {
 		return
 	}
 
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	var req dto.EventFilterRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid query parameters", err.Error())
+		return
+	}
 
-	events, total, err := h.eventUC.ListByOrganizer(c.Request.Context(), claims.UserID, page, limit)
+	page := req.Page
+	if page < 1 {
+		page = 1
+	}
+	limit := req.Limit
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+
+	var from, to *time.Time
+	if req.From != "" {
+		t, err := time.Parse(time.RFC3339, req.From)
+		if err != nil {
+			response.BadRequest(c, "VALIDATION_FAILED", "invalid from", "expected RFC3339 format")
+			return
+		}
+		from = &t
+	}
+	if req.To != "" {
+		t, err := time.Parse(time.RFC3339, req.To)
+		if err != nil {
+			response.BadRequest(c, "VALIDATION_FAILED", "invalid to", "expected RFC3339 format")
+			return
+		}
+		to = &t
+	}
+
+	var category domain.EventCategory
+	if req.Category != "" {
+		category = domain.EventCategory(req.Category)
+		if !category.IsValid() {
+			response.BadRequest(c, "VALIDATION_FAILED", "invalid category", "must be concert, conference, workshop, sports, or other")
+			return
+		}
+	}
+
+	// Events are owned by the organizer PROFILE (not the user account), so
+	// resolve the profile belonging to the authenticated organizer user.
+	profile, err := h.organizerUC.FindOrganizerByUserID(c.Request.Context(), claims.UserID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	events, total, err := h.eventUC.ListByOrganizer(c.Request.Context(), profile.ID, domain.EventFilter{
+		Search:   strings.TrimSpace(req.Search),
+		Category: category,
+		From:     from,
+		To:       to,
+		Page:     page,
+		Limit:    limit,
+	})
 	if err != nil {
 		response.HandleError(c, err)
 		return

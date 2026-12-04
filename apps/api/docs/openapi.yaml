@@ -24,6 +24,12 @@ tags:
   - name: Uploads
   - name: Organizers
   - name: Admin
+  - name: Organizers
+  - name: Events
+  - name: Bookings
+  - name: Tickets
+  - name: Finance
+  - name: Admin
 paths:
   /healthz:
     get:
@@ -327,6 +333,540 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/v1/organizers/me:
+    get:
+      tags: [Organizers]
+      summary: Return the authenticated organizer's business profile
+      responses:
+        "200":
+          description: Organizer profile (wrapped in the standard data envelope)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizerProfileEnvelope"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/organizers:
+    get:
+      tags: [Admin]
+      summary: List organizer profiles for the approval queue
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending, approved, rejected, suspended]
+            default: pending
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated organizer profiles
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/OrganizerProfile"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/organizers/{id}/approve:
+    post:
+      tags: [Admin]
+      summary: Approve a pending organizer
+      parameters:
+        - $ref: "#/components/parameters/OrganizerID"
+      responses:
+        "200":
+          description: Approved organizer profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizerProfileEnvelope"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/organizers/{id}/reject:
+    post:
+      tags: [Admin]
+      summary: Reject a pending organizer with a reason
+      parameters:
+        - $ref: "#/components/parameters/OrganizerID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RejectOrganizerRequest"
+      responses:
+        "200":
+          description: Rejected organizer profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizerProfileEnvelope"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/events:
+    get:
+      tags: [Events]
+      summary: List published events with search, category, date, and pagination filters
+      security: []
+      responses:
+        "200":
+          description: Paginated published events
+    post:
+      tags: [Events]
+      summary: Create a draft event (approved organizer only)
+      responses:
+        "201":
+          description: Created event
+  /api/v1/events/{id}:
+    get:
+      tags: [Events]
+      summary: Get event details
+      security: []
+      responses:
+        "200":
+          description: Event details
+    put:
+      tags: [Events]
+      summary: Update organizer-owned event
+      responses:
+        "200":
+          description: Updated event
+  /api/v1/events/{id}/publish:
+    post:
+      tags: [Events]
+      summary: Publish an organizer-owned event
+      responses:
+        "200":
+          description: Published event
+  /api/v1/events/{id}/cancel:
+    post:
+      tags: [Events]
+      summary: Cancel an organizer-owned event
+      responses:
+        "200":
+          description: Cancelled event
+  /api/v1/events/{event_id}/ticket-types:
+    get:
+      tags: [Events]
+      summary: List ticket types for an event
+      security: []
+      responses:
+        "200":
+          description: Ticket types with remaining inventory
+    post:
+      tags: [Events]
+      summary: Create a ticket type (organizer only)
+      responses:
+        "201":
+          description: Created ticket type
+  /api/v1/events/{id}/attendance:
+    get:
+      tags: [Tickets]
+      summary: List checked-in attendance records for an event
+      responses:
+        "200":
+          description: Paginated attendance list
+  /api/v1/bookings:
+    post:
+      tags: [Bookings]
+      summary: Create online booking with atomic FOR UPDATE inventory reservation and fee snapshot
+      responses:
+        "201":
+          description: Pending booking created
+        "409":
+          $ref: "#/components/responses/Error"
+    get:
+      tags: [Bookings]
+      summary: List authenticated user's bookings
+      responses:
+        "200":
+          description: Paginated bookings
+  /api/v1/bookings/{id}:
+    get:
+      tags: [Bookings]
+      summary: Get booking details including items, tickets, and payment attempts (owner only)
+      responses:
+        "200":
+          description: Booking details
+  /api/v1/bookings/{id}/pay:
+    post:
+      tags: [Bookings]
+      summary: Execute payment via PaymentGateway (simulated or external HTTP adapter), issue QR tickets, and post balanced sale ledger
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PayBookingRequest"
+      responses:
+        "200":
+          description: Booking paid and tickets issued
+        "402":
+          description: Simulated or external payment failed (attempt recorded; booking stays pending)
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/bookings/pos:
+    post:
+      tags: [Bookings]
+      summary: Execute immediate POS cash sale (assigned POS staff, event organizer, or admin)
+      responses:
+        "201":
+          description: Paid POS booking and issued tickets
+    get:
+      tags: [Bookings]
+      summary: List POS cash sales history
+      responses:
+        "200":
+          description: Paginated POS sales
+  /api/v1/bookings/tickets:
+    get:
+      tags: [Tickets]
+      summary: List authenticated user's electronic tickets
+      responses:
+        "200":
+          description: Paginated tickets
+  /api/v1/tickets/{qrToken}/validate:
+    get:
+      tags: [Tickets]
+      summary: Validate an opaque ticket QR token
+      responses:
+        "200":
+          description: Ticket validation metadata
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/tickets/{qrToken}/checkin:
+    post:
+      tags: [Tickets]
+      summary: Atomically check in a valid ticket (assigned scanner only; prevents concurrent duplicates)
+      responses:
+        "200":
+          description: Ticket checked in
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/payout-schema:
+    get:
+      tags: [Finance]
+      summary: Return configured payout account schema (Ethiopian banks & wallets) and current fee BPS
+      responses:
+        "200":
+          description: Payout account schema
+  /api/v1/organizer/dashboard:
+    get:
+      tags: [Finance]
+      summary: Return organizer balance, sales, attendance, and per-event breakdown KPIs
+      responses:
+        "200":
+          description: Organizer dashboard
+  /api/v1/organizer/balance:
+    get:
+      tags: [Finance]
+      summary: Return organizer balance snapshot (balance, reserved, available, lifetime totals)
+      responses:
+        "200":
+          description: Organizer balance
+  /api/v1/organizer/ledger:
+    get:
+      tags: [Finance]
+      summary: List double-entry ledger entries for the organizer
+      responses:
+        "200":
+          description: Paginated ledger entries
+  /api/v1/organizer/payout-accounts:
+    get:
+      tags: [Finance]
+      summary: List organizer's active bank/wallet payout accounts (account numbers masked to last4)
+      responses:
+        "200":
+          description: Payout accounts
+    post:
+      tags: [Finance]
+      summary: Add an Ethiopian bank or mobile wallet payout account (AES-256-GCM encrypted at rest)
+      responses:
+        "201":
+          description: Created payout account
+  /api/v1/organizer/payout-accounts/{id}:
+    delete:
+      tags: [Finance]
+      summary: Deactivate an organizer payout account
+      responses:
+        "200":
+          description: Deactivated
+  /api/v1/organizer/payouts:
+    get:
+      tags: [Finance]
+      summary: List organizer's payout requests
+      responses:
+        "200":
+          description: Paginated payout requests
+    post:
+      tags: [Finance]
+      summary: Submit a payout request (atomically reserves available balance; supports idempotency_key)
+      responses:
+        "201":
+          description: Pending payout request
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/organizer/payouts/{id}/cancel:
+    post:
+      tags: [Finance]
+      summary: Cancel a pending payout request and release reserved funds
+      responses:
+        "200":
+          description: Cancelled payout request
+  /api/v1/admin/dashboard:
+    get:
+      tags: [Admin]
+      summary: Return platform-wide KPIs including gross sales, platform revenue, payouts, and reconciliation status
+      responses:
+        "200":
+          description: Admin dashboard
+  /api/v1/admin/settings:
+    get:
+      tags: [Admin]
+      summary: Read singleton platform settings (fees, currency, timezone, payout account schema)
+      responses:
+        "200":
+          description: Platform settings
+    put:
+      tags: [Admin]
+      summary: Update platform settings and editable Ethiopian bank/wallet schema
+      responses:
+        "200":
+          description: Updated settings
+  /api/v1/admin/payouts:
+    get:
+      tags: [Admin]
+      summary: List all organizer payout requests (optional status filter)
+      responses:
+        "200":
+          description: Paginated payout requests
+  /api/v1/admin/payouts/{id}/approve:
+    post:
+      tags: [Admin]
+      summary: Approve pending payout atomically, deduct balance, and post balanced payout ledger
+      responses:
+        "200":
+          description: Approved payout request
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/payouts/{id}/reject:
+    post:
+      tags: [Admin]
+      summary: Reject pending payout and release reserved balance
+      responses:
+        "200":
+          description: Rejected payout request
+  /api/v1/admin/ledger:
+    get:
+      tags: [Admin]
+      summary: List all platform double-entry ledger entries
+      responses:
+        "200":
+          description: Paginated ledger entries
+  /api/v1/admin/ledger/reconcile:
+    get:
+      tags: [Admin]
+      summary: Verify all ledger transactions balance to zero and match organizer balance snapshots
+      responses:
+        "200":
+          description: Reconciliation report
+  /api/v1/admin/sales:
+    get:
+      tags: [Admin]
+      summary: List all platform bookings/sales (filterable by channel, status, event_id)
+      responses:
+        "200":
+          description: Paginated sales
+  /api/v1/admin/events:
+    get:
+      tags: [Admin]
+      summary: List all events across organizers
+      responses:
+        "200":
+          description: Paginated events
+  /api/v1/admin/users:
+    get:
+      tags: [Admin]
+      summary: List users (filterable by role)
+      responses:
+        "200":
+          description: Paginated users
+  /api/v1/admin/users/{id}:
+    put:
+      tags: [Admin]
+      summary: Update a user's role or account status
+      responses:
+        "200":
+          description: Updated user
+  /api/v1/staff:
+    get:
+      tags: [Admin, Organizers]
+      summary: List staff (POS/scanner) accounts; organizers see their own, admins may filter by organizer_id or list all
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Staff accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/StaffResponse"
+  /api/v1/staff/{userId}/events:
+    get:
+      tags: [Admin, Organizers]
+      summary: Return the events a staff member is assigned to
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Assigned event IDs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+                  format: uuid
+  /api/v1/events/{id}/availability/stream:
+    get:
+      tags: [Events]
+      summary: Server-sent events stream of ticket-type availability for near real-time inventory updates
+      security: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: SSE stream of availability snapshots
+          content:
+            text/event-stream:
+              schema:
+                type: string
+  /api/v1/bookings/{id}/refund:
+    post:
+      tags: [Bookings]
+      summary: Refund a paid booking (organizer for their own events or admin); restores inventory and posts a balanced refund ledger
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Refunded booking
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingResponse"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/organizers/{id}:
+    get:
+      tags: [Admin]
+      summary: Return a single organizer profile
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Organizer profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizerProfileResponse"
+  /api/v1/admin/organizers/{id}/events:
+    get:
+      tags: [Admin]
+      summary: List all events owned by an organizer (org slug page)
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Paginated organizer events
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventListResponse"
+  /api/v1/admin/reports/sales.csv:
+    get:
+      tags: [Admin]
+      summary: Export platform sales as CSV (optional channel, status, event_id filters)
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: CSV sales report
+          content:
+            text/csv:
+              schema:
+                type: string
 components:
   securitySchemes:
     BearerAuth:
@@ -437,3 +977,24 @@ components:
             details:
               type: object
               additionalProperties: { type: string }
+    PayBookingRequest:
+      type: object
+      required: [method]
+      properties:
+        method:
+          type: string
+          enum: [online, cash]
+        provider:
+          type: string
+          enum: [simulated, telebirr, cbebirr, chapa, amole, mpesa, card, cash]
+          default: simulated
+        payer_phone:
+          type: string
+          description: Optional payer phone (sandbox triggers 0000=insufficient_funds, 9999=declined, 8888=timeout)
+        simulate_outcome:
+          type: string
+          enum: [succeed, declined, insufficient_funds, timeout, network_error]
+          default: succeed
+        idempotency_key:
+          type: string
+          maxLength: 120

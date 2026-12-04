@@ -19,6 +19,7 @@ type EventModel struct {
 	StartAt       time.Time  `gorm:"type:timestamptz;not null"`
 	EndAt         time.Time  `gorm:"type:timestamptz;not null"`
 	Timezone      string     `gorm:"type:varchar(64);not null;default:'Africa/Addis_Ababa'"`
+	Currency      string     `gorm:"type:char(3);not null;default:'ETB'"`
 	CoverImageURL *string    `gorm:"type:text"`
 	Status        string     `gorm:"type:varchar(20);not null;default:'draft';index"`
 	PublishedAt   *time.Time `gorm:"type:timestamptz"`
@@ -48,6 +49,7 @@ func (m *EventModel) ToDomain() *domain.Event {
 		StartAt:       m.StartAt,
 		EndAt:         m.EndAt,
 		Timezone:      m.Timezone,
+		Currency:      m.Currency,
 		CoverImageURL: m.CoverImageURL,
 		Status:        domain.EventStatus(m.Status),
 		PublishedAt:   m.PublishedAt,
@@ -74,6 +76,7 @@ func FromDomainEvent(e *domain.Event) *EventModel {
 		StartAt:       e.StartAt,
 		EndAt:         e.EndAt,
 		Timezone:      e.Timezone,
+		Currency:      e.Currency,
 		CoverImageURL: e.CoverImageURL,
 		Status:        string(e.Status),
 		PublishedAt:   e.PublishedAt,

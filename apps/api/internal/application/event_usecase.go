@@ -18,7 +18,7 @@ type EventUseCase interface {
 	Get(ctx context.Context, eventID uuid.UUID) (*domain.Event, error)
 	GetBySlug(ctx context.Context, slug string) (*domain.Event, error)
 	ListPublished(ctx context.Context, filter domain.EventFilter) ([]*domain.Event, int64, error)
-	ListByOrganizer(ctx context.Context, organizerID uuid.UUID, page, limit int) ([]*domain.Event, int64, error)
+	ListByOrganizer(ctx context.Context, organizerID uuid.UUID, filter domain.EventFilter) ([]*domain.Event, int64, error)
 	Update(ctx context.Context, eventID, organizerID uuid.UUID, in UpdateEventInput) (*domain.Event, error)
 }
 
@@ -40,6 +40,7 @@ type CreateEventInput struct {
 	StartAt     time.Time
 	EndAt       time.Time
 	Timezone    string
+	Currency    string
 	CoverImage  *string
 }
 
@@ -51,6 +52,7 @@ type UpdateEventInput struct {
 	StartAt     *time.Time
 	EndAt       *time.Time
 	Timezone    *string
+	Currency    *string
 	CoverImage  *string
 }
 
@@ -73,6 +75,12 @@ func (e *eventUseCase) Create(ctx context.Context, organizerID, createdBy uuid.U
 	if in.Timezone == "" {
 		in.Timezone = "Africa/Addis_Ababa"
 	}
+	currency := strings.TrimSpace(in.Currency)
+	if currency == "" {
+		currency = "ETB"
+	} else if len(currency) != 3 {
+		return nil, domain.NewValidation(map[string]string{"currency": "currency must be a 3-letter ISO code"})
+	}
 
 	event := &domain.Event{
 		ID:            uuid.New(),
@@ -85,6 +93,7 @@ func (e *eventUseCase) Create(ctx context.Context, organizerID, createdBy uuid.U
 		StartAt:       in.StartAt,
 		EndAt:         in.EndAt,
 		Timezone:      in.Timezone,
+		Currency:      currency,
 		CoverImageURL: in.CoverImage,
 		Status:        domain.EventDraft,
 		CreatedBy:     createdBy,
@@ -141,8 +150,8 @@ func (e *eventUseCase) ListPublished(ctx context.Context, filter domain.EventFil
 	return e.eventRepo.ListPublished(ctx, filter)
 }
 
-func (e *eventUseCase) ListByOrganizer(ctx context.Context, organizerID uuid.UUID, page, limit int) ([]*domain.Event, int64, error) {
-	return e.eventRepo.ListByOrganizer(ctx, organizerID, page, limit)
+func (e *eventUseCase) ListByOrganizer(ctx context.Context, organizerID uuid.UUID, filter domain.EventFilter) ([]*domain.Event, int64, error) {
+	return e.eventRepo.ListByOrganizer(ctx, organizerID, filter)
 }
 
 func (e *eventUseCase) Update(ctx context.Context, eventID, organizerID uuid.UUID, in UpdateEventInput) (*domain.Event, error) {
@@ -189,6 +198,16 @@ func (e *eventUseCase) Update(ctx context.Context, eventID, organizerID uuid.UUI
 	}
 	if in.Timezone != nil {
 		event.Timezone = *in.Timezone
+	}
+	if in.Currency != nil {
+		c := strings.TrimSpace(*in.Currency)
+		if c != "" && len(c) != 3 {
+			return nil, domain.NewValidation(map[string]string{"currency": "currency must be a 3-letter ISO code"})
+		}
+		if c == "" {
+			c = "ETB"
+		}
+		event.Currency = c
 	}
 	if in.CoverImage != nil {
 		event.CoverImageURL = in.CoverImage

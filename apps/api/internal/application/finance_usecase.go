@@ -3,12 +3,14 @@ package application
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/brothers-it/ticket-platform/api/internal/domain"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres/model"
+	"github.com/brothers-it/ticket-platform/api/internal/worker"
 	"github.com/brothers-it/ticket-platform/api/pkg/crypto"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -51,15 +53,28 @@ type FinanceUseCase interface {
 	// POS & attendance reporting
 	ListPOSSales(ctx context.Context, actorID uuid.UUID, actorRole domain.Role, eventID *uuid.UUID, page, limit int) ([]*domain.Booking, int64, error)
 	ListEventAttendance(ctx context.Context, actorID uuid.UUID, actorRole domain.Role, eventID uuid.UUID, page, limit int) ([]*domain.AttendanceRecord, int64, error)
+
+	// Refund requests
+	CreateRefundRequest(ctx context.Context, userID uuid.UUID, bookingID uuid.UUID) (*domain.RefundRequest, error)
+	ListRefundRequestsByOrganizer(ctx context.Context, organizerID uuid.UUID, page, limit int) ([]*domain.RefundRequest, int64, error)
+	ListAllRefundRequests(ctx context.Context, status string, page, limit int) ([]*domain.RefundRequest, int64, error)
+	ApproveRefundRequest(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*domain.RefundRequest, error)
+	RejectRefundRequest(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*domain.RefundRequest, error)
+	GetRefundRequestByID(ctx context.Context, id uuid.UUID) (*domain.RefundRequest, error)
+	// Helpers
+	GetOrganizerProfileByUserID(ctx context.Context, userID uuid.UUID) (*domain.OrganizerProfile, error)
 }
 
 type UpdatePlatformSettingsInput struct {
-	DefaultCurrency     *string
-	PlatformFeeBPS      *int
-	PayoutFeeBPS        *int
-	Timezone            *string
-	SupportEmail        *string
-	PayoutAccountSchema map[string]any
+	DefaultCurrency             *string
+	PlatformFeeBPS              *int
+	PayoutFeeBPS                *int
+	Timezone                    *string
+	SupportEmail                *string
+	PayoutAccountSchema         map[string]any
+	RefundEnabledForOnline    *bool
+	RefundEnabledForPOS       *bool
+	RefundMinTakePercentBPS   *int
 }
 
 type CreatePayoutAccountInput struct {
@@ -91,6 +106,10 @@ type financeUseCase struct {
 	userRepo       domain.UserRepository
 	eventRepo      domain.EventRepository
 	assignmentRepo domain.EventAssignmentRepository
+	bookingRepo    domain.BookingRepository
+	ticketRepo     domain.TicketRepository
+	refundRepo     domain.RefundRequestRepository
+	emailDispatcher worker.EmailDispatcher
 	db             *gorm.DB
 	encKey         []byte
 }
@@ -104,6 +123,10 @@ func NewFinanceUseCase(
 	userRepo domain.UserRepository,
 	eventRepo domain.EventRepository,
 	assignmentRepo domain.EventAssignmentRepository,
+	bookingRepo domain.BookingRepository,
+	ticketRepo domain.TicketRepository,
+	refundRepo domain.RefundRequestRepository,
+	emailDispatcher worker.EmailDispatcher,
 	db *gorm.DB,
 	encryptionSecret string,
 ) FinanceUseCase {
@@ -115,6 +138,10 @@ func NewFinanceUseCase(
 		userRepo:       userRepo,
 		eventRepo:      eventRepo,
 		assignmentRepo: assignmentRepo,
+		bookingRepo:    bookingRepo,
+		ticketRepo:     ticketRepo,
+		refundRepo:     refundRepo,
+		emailDispatcher: emailDispatcher,
 		db:             db,
 		encKey:         crypto.DeriveAES256Key(encryptionSecret),
 	}
@@ -707,6 +734,320 @@ func (u *financeUseCase) UpdateAdminUser(ctx context.Context, adminID, targetUse
 		return nil, err
 	}
 	return user, nil
+}
+
+// GetOrganizerProfileByUserID returns the organizer profile owned by a user.
+func (u *financeUseCase) GetOrganizerProfileByUserID(ctx context.Context, userID uuid.UUID) (*domain.OrganizerProfile, error) {
+	return u.organizerRepo.FindByUserID(ctx, userID)
+}
+
+// --- Refund Requests ---
+
+func (u *financeUseCase) CreateRefundRequest(ctx context.Context, userID uuid.UUID, bookingID uuid.UUID) (*domain.RefundRequest, error) {
+	booking, err := u.bookingRepo.FindByID(ctx, bookingID)
+	if err != nil {
+		return nil, err
+	}
+
+	if booking.UserID == nil || *booking.UserID != userID {
+		return nil, domain.NewForbidden("you do not own this booking")
+	}
+
+	if booking.Status != domain.BookingPaid {
+		return nil, domain.NewConflict("booking", "only paid bookings can be refunded")
+	}
+
+	event, err := u.eventRepo.FindByID(ctx, booking.EventID)
+	if err != nil {
+		return nil, err
+	}
+
+	settings, err := u.settingsRepo.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if !settings.RefundEnabledForOnline {
+		return nil, domain.NewConflict("refund", "online refund requests are not enabled")
+	}
+
+	// Check if a refund request already exists for this booking
+	existing, err := u.refundRepo.FindByBooking(ctx, bookingID)
+	if err == nil && existing != nil {
+		return existing, nil
+	}
+
+	profile, err := u.organizerRepo.FindByUserID(ctx, event.OrganizerID)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now().UTC()
+	platformFeeBPS := settings.PlatformFeeBPS
+	if platformFeeBPS < 0 {
+		platformFeeBPS = 0
+	}
+	if platformFeeBPS > 10000 {
+		platformFeeBPS = 10000
+	}
+
+	platformFeeKept := domain.CalculateFee(booking.TotalMinor, platformFeeBPS)
+	refundToAttendee := booking.TotalMinor - platformFeeKept
+
+	req := &domain.RefundRequest{
+		ID:                     uuid.New(),
+		BookingID:              booking.ID,
+		UserID:                 userID,
+		OrganizerID:            profile.ID,
+		AmountMinor:            booking.TotalMinor,
+		Currency:               booking.Currency,
+		PlatformFeeKeptMinor:   platformFeeKept,
+		RefundToAttendeeMinor:  refundToAttendee,
+		Status:                 domain.RefundPending,
+		RequestedAt:            now,
+		CreatedAt:              now,
+		UpdatedAt:              now,
+	}
+
+	if err := u.refundRepo.Create(ctx, req); err != nil {
+		return nil, err
+	}
+	return req, nil
+}
+
+func (u *financeUseCase) ListRefundRequestsByOrganizer(ctx context.Context, organizerID uuid.UUID, page, limit int) ([]*domain.RefundRequest, int64, error) {
+	return u.refundRepo.ListByOrganizer(ctx, organizerID, page, limit)
+}
+
+func (u *financeUseCase) ListAllRefundRequests(ctx context.Context, status string, page, limit int) ([]*domain.RefundRequest, int64, error) {
+	return u.refundRepo.ListAll(ctx, strings.TrimSpace(status), page, limit)
+}
+
+func (u *financeUseCase) GetRefundRequestByID(ctx context.Context, id uuid.UUID) (*domain.RefundRequest, error) {
+	return u.refundRepo.FindByID(ctx, id)
+}
+
+func (u *financeUseCase) ApproveRefundRequest(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*domain.RefundRequest, error) {
+	var approved *domain.RefundRequest
+	err := u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var m model.RefundRequestModel
+		if err := tx.WithContext(ctx).
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ?", requestID).
+			First(&m).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.NewNotFound("refund_request", requestID)
+			}
+			return err
+		}
+
+		if domain.RefundStatus(m.Status) != domain.RefundPending {
+			return domain.NewConflict("refund_request", "refund request is no longer pending")
+		}
+
+		booking, err := u.bookingRepo.FindByID(ctx, m.BookingID)
+		if err != nil {
+			return err
+		}
+
+		if booking.Status != domain.BookingPaid {
+			return domain.NewConflict("booking", "booking is not in a paid state")
+		}
+
+		event, err := u.eventRepo.FindByID(ctx, booking.EventID)
+		if err != nil {
+			return err
+		}
+
+		settings, err := u.settingsRepo.Get(ctx)
+		if err != nil {
+			return err
+		}
+
+		now := time.Now().UTC()
+		platformFeeBPS := settings.PlatformFeeBPS
+		if platformFeeBPS < 0 {
+			platformFeeBPS = 0
+		}
+		if platformFeeBPS > 10000 {
+			platformFeeBPS = 10000
+		}
+
+		platformFeeKept := domain.CalculateFee(booking.TotalMinor, platformFeeBPS)
+		refundToAttendee := booking.TotalMinor - platformFeeKept
+
+		// Mark tickets as refunded
+		if err := tx.WithContext(ctx).
+			Model(&model.TicketModel{}).
+			Where("booking_id = ? AND status = ?", booking.ID, string(domain.TicketValid)).
+			Updates(map[string]any{
+				"status":     string(domain.TicketRefunded),
+				"updated_at": now,
+			}).Error; err != nil {
+			return err
+		}
+
+		// Restore inventory
+		var itemModels []model.BookingItemModel
+		if err := tx.WithContext(ctx).Where("booking_id = ?", booking.ID).Find(&itemModels).Error; err != nil {
+			return err
+		}
+		for _, im := range itemModels {
+			if err := tx.WithContext(ctx).
+				Model(&model.TicketTypeModel{}).
+				Where("id = ? AND quantity_sold - ? >= 0", im.TicketTypeID, im.Quantity).
+				UpdateColumn("quantity_sold", gorm.Expr("quantity_sold - ?", im.Quantity)).Error; err != nil {
+				return err
+			}
+		}
+
+		// Post refund ledger
+		if err := postgres.PostRefundLedgerTx(tx, ctx, booking, event.OrganizerID); err != nil {
+			return err
+		}
+
+		// Update refund request
+		res := tx.WithContext(ctx).Model(&model.RefundRequestModel{}).
+			Where("id = ? AND status = ?", requestID, string(domain.RefundPending)).
+			Updates(map[string]any{
+				"status":       string(domain.RefundApproved),
+				"admin_notes":  notes,
+				"reviewed_by":  adminID,
+				"reviewed_at":  now,
+				"updated_at":   now,
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return domain.NewConflict("refund_request", "refund request is no longer pending")
+		}
+
+		m.Status = string(domain.RefundApproved)
+		m.AdminNotes = notes
+		m.ReviewedBy = &adminID
+		m.ReviewedAt = &now
+		m.UpdatedAt = now
+		approved = m.ToDomain()
+
+		// Send refund email to attendee
+		go func() {
+			reqCtx := context.Background()
+			user, err := u.userRepo.FindByID(reqCtx, *booking.UserID)
+			if err != nil || user.Email == "" {
+				return
+			}
+			tickets, err := u.ticketRepo.ListByBooking(reqCtx, booking.ID)
+			if err != nil || len(tickets) == 0 {
+				return
+			}
+			t := tickets[0]
+			_ = u.emailDispatcher.DispatchRefundEmail(
+				reqCtx,
+				user.Email,
+				user.Name,
+				event.Title,
+				event.Venue,
+				event.StartAt.Format("Jan 2, 2006 15:04"),
+				t.TicketNumber,
+				t.QRToken,
+				booking.Reference,
+				fmt.Sprintf("%s %d", booking.Currency, refundToAttendee),
+				fmt.Sprintf("%s %d", booking.Currency, platformFeeKept),
+			)
+		}()
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return approved, nil
+}
+
+func (u *financeUseCase) RejectRefundRequest(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*domain.RefundRequest, error) {
+	var rejected *domain.RefundRequest
+	err := u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var m model.RefundRequestModel
+		if err := tx.WithContext(ctx).
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ?", requestID).
+			First(&m).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.NewNotFound("refund_request", requestID)
+			}
+			return err
+		}
+
+		if domain.RefundStatus(m.Status) != domain.RefundPending {
+			return domain.NewConflict("refund_request", "refund request is no longer pending")
+		}
+
+		now := time.Now().UTC()
+		res := tx.WithContext(ctx).Model(&model.RefundRequestModel{}).
+			Where("id = ? AND status = ?", requestID, string(domain.RefundPending)).
+			Updates(map[string]any{
+				"status":      string(domain.RefundRejected),
+				"admin_notes": notes,
+				"reviewed_by": adminID,
+				"reviewed_at": now,
+				"updated_at":  now,
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return domain.NewConflict("refund_request", "refund request is no longer pending")
+		}
+
+		m.Status = string(domain.RefundRejected)
+		m.AdminNotes = notes
+		m.ReviewedBy = &adminID
+		m.ReviewedAt = &now
+		m.UpdatedAt = now
+		rejected = m.ToDomain()
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// Send rejection email
+	go func() {
+		reqCtx := context.Background()
+		booking, err := u.bookingRepo.FindByID(reqCtx, rejected.BookingID)
+		if err != nil {
+			return
+		}
+		user, err := u.userRepo.FindByID(reqCtx, *booking.UserID)
+		if err != nil || user.Email == "" {
+			return
+		}
+		event, err := u.eventRepo.FindByID(reqCtx, booking.EventID)
+		if err != nil {
+			return
+		}
+		tickets, err := u.ticketRepo.ListByBooking(reqCtx, booking.ID)
+		if err != nil || len(tickets) == 0 {
+			return
+		}
+		t := tickets[0]
+		_ = u.emailDispatcher.DispatchRefundEmail(
+			reqCtx,
+			user.Email,
+			user.Name,
+			event.Title,
+			event.Venue,
+			event.StartAt.Format("Jan 2, 2006 15:04"),
+			t.TicketNumber,
+			t.QRToken,
+			booking.Reference,
+			"0",
+			"0",
+		)
+	}()
+
+	return rejected, nil
 }
 
 // --- POS & Attendance Reporting ---

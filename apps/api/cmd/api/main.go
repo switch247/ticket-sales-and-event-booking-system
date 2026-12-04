@@ -40,6 +40,7 @@ import (
 	"github.com/brothers-it/ticket-platform/api/internal/worker"
 	"github.com/brothers-it/ticket-platform/api/migrations"
 	"github.com/brothers-it/ticket-platform/api/pkg/config"
+	"github.com/redis/go-redis/v9"
 	"github.com/brothers-it/ticket-platform/api/pkg/logger"
 )
 
@@ -78,7 +79,38 @@ func main() {
 		log.Fatal().Err(err).Msg("failed to initialize jwt manager")
 	}
 
-	emailDispatcher := worker.NewNoopEmailDispatcher()
+	smtpDispatcher := worker.NewSmtpDispatcher(worker.SMTPConfig{
+		Host:      cfg.SMTP.Host,
+		Port:      cfg.SMTP.Port,
+		User:      cfg.SMTP.User,
+		Password:  cfg.SMTP.Password,
+		FromEmail: cfg.SMTP.FromEmail,
+		FromName:  cfg.SMTP.FromName,
+	})
+	var emailDispatcher worker.EmailDispatcher = smtpDispatcher
+	if cfg.Redis.Host != "" && cfg.Redis.Port > 0 {
+		redisURL := fmt.Sprintf("redis://:%s@%s/%d", cfg.Redis.Password, cfg.Redis.Addr(), cfg.Redis.DB)
+		opts, err := redis.ParseURL(redisURL)
+		if err != nil {
+			log.Warn().Err(err).Msg("invalid redis URL; using SMTP directly without queue")
+		} else {
+			opts.DialTimeout = 2 * time.Second
+			opts.ReadTimeout = 2 * time.Second
+			opts.WriteTimeout = 2 * time.Second
+			rdb := redis.NewClient(opts)
+			if err := rdb.Ping(context.Background()).Err(); err != nil {
+				log.Warn().Err(err).Msg("redis unavailable; using SMTP directly without queue")
+			} else {
+				redisDispatcher, err := worker.NewRedisEmailDispatcher(redisURL, "ticketflow:email_queue", smtpDispatcher)
+				if err != nil {
+					log.Warn().Err(err).Msg("redis dispatcher unavailable; using SMTP directly without queue")
+				} else {
+					emailDispatcher = redisDispatcher
+				}
+			}
+			rdb.Close()
+		}
+	}
 	defer emailDispatcher.Close()
 
 	userRepo := postgres.NewUserRepository(dbConn.DB)
@@ -108,6 +140,8 @@ func main() {
 		eventRepo,
 		ticketTypeRepo,
 		eventAssignmentRepo,
+		postgres.NewRefundRequestRepository(dbConn.DB),
+		emailDispatcher,
 		dbConn.DB,
 		application.WithPaymentGateway(paymentGW),
 		application.WithPlatformSettingsRepo(settingsRepo),
@@ -120,6 +154,10 @@ func main() {
 		userRepo,
 		eventRepo,
 		eventAssignmentRepo,
+		bookingRepo,
+		ticketRepo,
+		postgres.NewRefundRequestRepository(dbConn.DB),
+		emailDispatcher,
 		dbConn.DB,
 		encSecret,
 	)
@@ -139,6 +177,12 @@ func main() {
 	ticketTypeUC := application.NewTicketTypeUseCase(ticketTypeRepo, eventRepo)
 	staffUC := application.NewStaffUseCase(userRepo, organizerRepo, eventRepo, eventAssignmentRepo)
 
+	// Background worker: releases expired pending booking reservations and restores inventory.
+	expirationReaper := application.NewExpirationReaper(bookingUC, time.Minute)
+	reaperCtx, reaperCancel := context.WithCancel(context.Background())
+	defer reaperCancel()
+	go expirationReaper.Start(reaperCtx)
+
 	var uploadHandler *handler.UploadHandler
 	storageService, storageErr := storage.NewMinIOStorage(cfg.Storage)
 	if storageErr != nil {
@@ -152,9 +196,9 @@ func main() {
 		Auth:       handler.NewAuthHandler(authUC, cfg.JWT.CookieDomain, cfg.JWT.CookieSecure, cfg.JWT.RefreshExpiry),
 		Upload:     uploadHandler,
 		Organizer:  handler.NewOrganizerHandler(organizerUC),
-		Event:      handler.NewEventHandler(eventUC),
+		Event:      handler.NewEventHandler(eventUC, ticketTypeRepo, organizerUC),
 		TicketType: handler.NewTicketTypeHandler(ticketTypeUC),
-		Staff:      handler.NewStaffHandler(staffUC),
+		Staff:      handler.NewStaffHandler(staffUC, organizerUC),
 		Booking:    handler.NewBookingHandler(bookingUC),
 		Ticket:     handler.NewTicketHandler(bookingUC),
 		Finance:    handler.NewFinanceHandler(financeUC),

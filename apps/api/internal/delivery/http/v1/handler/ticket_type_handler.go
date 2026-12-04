@@ -36,7 +36,7 @@ func (h *TicketTypeHandler) Create(c *gin.Context) {
 		return
 	}
 
-	eventID, err := uuid.Parse(c.Param("event_id"))
+	eventID, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		response.BadRequest(c, "VALIDATION_FAILED", "invalid event id", "id must be a UUID")
 		return
@@ -154,7 +154,7 @@ func (h *TicketTypeHandler) Update(c *gin.Context) {
 
 // ListByEvent returns ticket types for an event (public).
 func (h *TicketTypeHandler) ListByEvent(c *gin.Context) {
-	eventID, err := uuid.Parse(c.Param("event_id"))
+	eventID, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		response.BadRequest(c, "VALIDATION_FAILED", "invalid event id", "id must be a UUID")
 		return

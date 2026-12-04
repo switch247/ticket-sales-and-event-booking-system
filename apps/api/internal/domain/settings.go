@@ -10,15 +10,18 @@ import (
 
 // PlatformSettings is the singleton configuration row owned by the administrator.
 type PlatformSettings struct {
-	ID                  int16
-	DefaultCurrency     string
-	PlatformFeeBPS      int
-	PayoutFeeBPS        int
-	Timezone            string
-	SupportEmail        *string
-	PayoutAccountSchema map[string]any
-	UpdatedBy           *uuid.UUID
-	UpdatedAt           time.Time
+	ID                      int16
+	DefaultCurrency         string
+	PlatformFeeBPS          int
+	PayoutFeeBPS            int
+	Timezone                string
+	SupportEmail            *string
+	PayoutAccountSchema     map[string]any
+	RefundEnabledForOnline  bool
+	RefundEnabledForPOS     bool
+	RefundMinTakePercentBPS int
+	UpdatedBy               *uuid.UUID
+	UpdatedAt               time.Time
 }
 
 // CalculateFee returns the integer platform fee for a gross amount.
@@ -71,4 +74,59 @@ func (s *PlatformSettings) ResolveInstitution(accountType PayoutAccountType, cod
 type PlatformSettingsRepository interface {
 	Get(ctx context.Context) (*PlatformSettings, error)
 	Update(ctx context.Context, settings *PlatformSettings) error
+}
+
+// DefaultPayoutAccountSchema returns the default Ethiopian bank and mobile wallet schema
+// matching migration 000008_payout_account_types.
+func DefaultPayoutAccountSchema() map[string]any {
+	return map[string]any{
+		"version": 1,
+		"types": []any{
+			map[string]any{
+				"value":              "bank",
+				"label":              "Bank account",
+				"institution_source": "banks",
+				"fields": []any{
+					map[string]any{"key": "bank_code", "label": "Bank", "type": "select", "required": true},
+					map[string]any{"key": "account_name", "label": "Account holder name", "type": "text", "required": true},
+					map[string]any{"key": "account_number", "label": "Account number", "type": "text", "required": true},
+				},
+			},
+			map[string]any{
+				"value":              "wallet",
+				"label":              "Mobile wallet",
+				"institution_source": "wallets",
+				"fields": []any{
+					map[string]any{"key": "provider_code", "label": "Wallet provider", "type": "select", "required": true},
+					map[string]any{"key": "account_name", "label": "Wallet holder name", "type": "text", "required": true},
+					map[string]any{"key": "account_number", "label": "Wallet number", "type": "text", "required": true},
+				},
+			},
+		},
+		"banks": []any{
+			map[string]any{"code": "cbe", "name": "Commercial Bank of Ethiopia"},
+			map[string]any{"code": "awash", "name": "Awash Bank"},
+			map[string]any{"code": "dashen", "name": "Dashen Bank"},
+			map[string]any{"code": "abyssinia", "name": "Bank of Abyssinia"},
+			map[string]any{"code": "wegagen", "name": "Wegagen Bank"},
+			map[string]any{"code": "united", "name": "United Bank"},
+			map[string]any{"code": "nib", "name": "Nib International Bank"},
+			map[string]any{"code": "coop_oromia", "name": "Cooperative Bank of Oromia"},
+			map[string]any{"code": "lion", "name": "Lion International Bank"},
+			map[string]any{"code": "zemen", "name": "Zemen Bank"},
+			map[string]any{"code": "berhan", "name": "Berhan Bank"},
+			map[string]any{"code": "abay", "name": "Abay Bank"},
+			map[string]any{"code": "addis", "name": "Addis International Bank"},
+			map[string]any{"code": "enat", "name": "Enat Bank"},
+			map[string]any{"code": "hijra", "name": "Hijra Bank"},
+			map[string]any{"code": "amhara", "name": "Amhara Bank"},
+		},
+		"wallets": []any{
+			map[string]any{"code": "telebirr", "name": "Telebirr"},
+			map[string]any{"code": "cbebirr", "name": "CBE Birr"},
+			map[string]any{"code": "amole", "name": "Amole"},
+			map[string]any{"code": "mpesa", "name": "M-Pesa"},
+			map[string]any{"code": "ebirr", "name": "eBirr"},
+		},
+	}
 }

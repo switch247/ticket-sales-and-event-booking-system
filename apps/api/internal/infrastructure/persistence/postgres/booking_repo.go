@@ -141,6 +141,23 @@ func (r *bookingRepo) ListByEvent(ctx context.Context, eventID uuid.UUID, page, 
 	return bookings, total, nil
 }
 
+// ListExpired returns pending bookings whose reservation window has expired.
+func (r *bookingRepo) ListExpired(ctx context.Context, now time.Time) ([]*domain.Booking, error) {
+	var rows []model.BookingModel
+	if err := r.db.WithContext(ctx).
+		Where("status = ? AND expires_at IS NOT NULL AND expires_at < ?",
+			string(domain.BookingPending), now).
+		Order("expires_at ASC").
+		Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("failed to list expired bookings: %w", err)
+	}
+	bookings := make([]*domain.Booking, 0, len(rows))
+	for i := range rows {
+		bookings = append(bookings, rows[i].ToDomain())
+	}
+	return bookings, nil
+}
+
 func (r *bookingRepo) ListItemsByBooking(ctx context.Context, bookingID uuid.UUID) ([]*domain.BookingItem, error) {
 	var rows []model.BookingItemModel
 	if err := r.db.WithContext(ctx).

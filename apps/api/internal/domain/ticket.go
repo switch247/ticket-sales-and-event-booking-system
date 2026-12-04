@@ -48,6 +48,8 @@ type EventAssignmentRepository interface {
 	ListByEvent(ctx context.Context, eventID uuid.UUID) ([]*EventAssignment, error)
 	ListByUser(ctx context.Context, userID uuid.UUID) ([]*EventAssignment, error)
 	Delete(ctx context.Context, id uuid.UUID) error
+	// DeleteByEventAndUser removes a staff member's assignment to an event.
+	DeleteByEventAndUser(ctx context.Context, eventID, userID uuid.UUID) error
 	Exists(ctx context.Context, eventID, userID uuid.UUID, role Role) (bool, error)
 	IsStaff(ctx context.Context, eventID, userID uuid.UUID) (bool, error)
 }

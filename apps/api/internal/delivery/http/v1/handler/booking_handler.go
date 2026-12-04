@@ -276,6 +276,67 @@ func (h *BookingHandler) CreatePOSSale(c *gin.Context) {
 	response.Created(c, dto.ToBookingResponse(booking, items, tickets))
 }
 
+// RefundBooking reverses a paid booking (organizer for their own events, or admin).
+func (h *BookingHandler) RefundBooking(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	if claims.Role != domain.RoleAdmin && claims.Role != domain.RoleOrganizer {
+		response.Forbidden(c, "only administrators and organizers can refund bookings")
+		return
+	}
+
+	bookingID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid booking id", "id must be a UUID")
+		return
+	}
+
+	booking, err := h.bookingUC.RefundBooking(c.Request.Context(), bookingID, claims.UserID, claims.Role)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	items, err := h.bookingUC.ListBookingItems(c.Request.Context(), booking.ID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	tickets, err := h.bookingUC.ListTicketsByBooking(c.Request.Context(), booking.ID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.OK(c, dto.ToBookingResponse(booking, items, tickets))
+}
+
+// RequestRefund submits a refund request (attendee only).
+func (h *BookingHandler) RequestRefund(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+
+	bookingID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid booking id", "id must be a UUID")
+		return
+	}
+
+	refundReq, err := h.bookingUC.RequestRefund(c.Request.Context(), claims.UserID, bookingID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+
+	response.Created(c, dto.ToRefundRequestResponse(refundReq))
+}
+
 func pointerOrEmpty(s *string) string {
 	if s != nil {
 		return *s

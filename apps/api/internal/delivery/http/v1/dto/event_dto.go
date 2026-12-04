@@ -19,6 +19,7 @@ type EventResponse struct {
 	StartAt       time.Time            `json:"start_at"`
 	EndAt         time.Time            `json:"end_at"`
 	Timezone      string               `json:"timezone"`
+	Currency      string               `json:"currency"`
 	CoverImageURL *string              `json:"cover_image_url,omitempty"`
 	Status        domain.EventStatus   `json:"status"`
 	PublishedAt   *time.Time           `json:"published_at,omitempty"`
@@ -44,6 +45,7 @@ func ToEventResponse(e *domain.Event) EventResponse {
 		StartAt:       e.StartAt,
 		EndAt:         e.EndAt,
 		Timezone:      e.Timezone,
+		Currency:      e.Currency,
 		CoverImageURL: e.CoverImageURL,
 		Status:        e.Status,
 		PublishedAt:   e.PublishedAt,
@@ -64,6 +66,7 @@ type CreateEventRequest struct {
 	StartAt     string  `json:"start_at" binding:"required"`
 	EndAt       string  `json:"end_at" binding:"required"`
 	Timezone    string  `json:"timezone" binding:"omitempty,max=64"`
+	Currency    string  `json:"currency" binding:"omitempty,len=3"`
 	CoverImage  *string `json:"cover_image" binding:"omitempty,url"`
 }
 
@@ -76,6 +79,7 @@ type UpdateEventRequest struct {
 	StartAt     *string `json:"start_at" binding:"omitempty"`
 	EndAt       *string `json:"end_at" binding:"omitempty"`
 	Timezone    *string `json:"timezone" binding:"omitempty,max=64"`
+	Currency    *string `json:"currency" binding:"omitempty,len=3"`
 	CoverImage  *string `json:"cover_image" binding:"omitempty,url"`
 }
 

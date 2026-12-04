@@ -75,6 +75,8 @@ type UserRepository interface {
 	Create(ctx context.Context, user *User) error
 	FindByID(ctx context.Context, id uuid.UUID) (*User, error)
 	FindByEmail(ctx context.Context, email string) (*User, error)
+	// ListByOrganizer returns users (staff accounts) owned by the given organizer.
+	ListByOrganizer(ctx context.Context, organizerID uuid.UUID) ([]*User, error)
 	Update(ctx context.Context, user *User) error
 	AnonymizeAndDelete(ctx context.Context, id uuid.UUID, anonymizedEmail string) error
 }

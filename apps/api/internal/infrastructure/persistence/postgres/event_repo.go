@@ -69,6 +69,7 @@ func (r *eventRepo) Update(ctx context.Context, e *domain.Event) error {
 			"start_at":        m.StartAt,
 			"end_at":          m.EndAt,
 			"timezone":        m.Timezone,
+		"currency":        m.Currency,
 			"cover_image_url": m.CoverImageURL,
 			"status":          m.Status,
 			"published_at":    m.PublishedAt,
@@ -128,15 +129,28 @@ func (r *eventRepo) ListPublished(ctx context.Context, filter domain.EventFilter
 	return events, total, nil
 }
 
-func (r *eventRepo) ListByOrganizer(ctx context.Context, organizerID uuid.UUID, page, limit int) ([]*domain.Event, int64, error) {
-	if page < 1 {
-		page = 1
+func (r *eventRepo) ListByOrganizer(ctx context.Context, organizerID uuid.UUID, filter domain.EventFilter) ([]*domain.Event, int64, error) {
+	if filter.Page < 1 {
+		filter.Page = 1
 	}
-	if limit < 1 || limit > 100 {
-		limit = 20
+	if filter.Limit < 1 || filter.Limit > 100 {
+		filter.Limit = 20
 	}
 
 	query := r.db.WithContext(ctx).Model(&model.EventModel{}).Where("organizer_id = ?", organizerID)
+
+	if strings.TrimSpace(filter.Search) != "" {
+		query = query.Where("title ILIKE ?", "%"+filter.Search+"%")
+	}
+	if filter.Category != "" && filter.Category.IsValid() {
+		query = query.Where("category = ?", string(filter.Category))
+	}
+	if filter.From != nil {
+		query = query.Where("start_at >= ?", *filter.From)
+	}
+	if filter.To != nil {
+		query = query.Where("start_at <= ?", *filter.To)
+	}
 
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
@@ -145,8 +159,8 @@ func (r *eventRepo) ListByOrganizer(ctx context.Context, organizerID uuid.UUID, 
 
 	var rows []model.EventModel
 	if err := query.Order("created_at DESC").
-		Offset((page - 1) * limit).
-		Limit(limit).
+		Offset((filter.Page - 1) * filter.Limit).
+		Limit(filter.Limit).
 		Find(&rows).Error; err != nil {
 		return nil, 0, fmt.Errorf("failed to list organizer events: %w", err)
 	}

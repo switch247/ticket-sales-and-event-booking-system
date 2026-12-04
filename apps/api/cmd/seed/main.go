@@ -12,13 +12,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/brothers-it/ticket-platform/api/internal/application"
 	"github.com/brothers-it/ticket-platform/api/internal/domain"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/db"
+	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/payment"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres"
+	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres/model"
 	"github.com/brothers-it/ticket-platform/api/migrations"
 	"github.com/brothers-it/ticket-platform/api/pkg/config"
 	"github.com/brothers-it/ticket-platform/api/pkg/crypto"
 	"github.com/brothers-it/ticket-platform/api/pkg/logger"
+	"github.com/brothers-it/ticket-platform/api/internal/worker"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -167,6 +171,95 @@ func main() {
 		UPDATE platform_settings SET default_currency = ?, platform_fee_bps = ? WHERE id = 1
 	`, cfg.Platform.Currency, cfg.Platform.FeeBPS).Error; err != nil {
 		log.Fatal().Err(err).Msg("failed to update platform settings")
+	}
+
+	// Seed default organizer payout account + sample paid online & POS sales (idempotent)
+	settingsRepo := postgres.NewPlatformSettingsRepository(dbConn.DB)
+	payoutRepo := postgres.NewPayoutRepository(dbConn.DB)
+	ledgerRepo := postgres.NewLedgerRepository(dbConn.DB)
+	organizerRepo := postgres.NewOrganizerRepository(dbConn.DB)
+	userRepo := postgres.NewUserRepository(dbConn.DB)
+	eventRepo := postgres.NewEventRepository(dbConn.DB)
+	ttRepo := postgres.NewTicketTypeRepository(dbConn.DB)
+	assignmentRepo := postgres.NewEventAssignmentRepository(dbConn.DB)
+	bookingRepo := postgres.NewBookingRepository(dbConn.DB)
+	ticketRepo := postgres.NewTicketRepository(dbConn.DB)
+
+	encSecret := cfg.Security.EncryptionKey
+	if encSecret == "" {
+		encSecret = cfg.JWT.Secret
+	}
+	financeUC := application.NewFinanceUseCase(
+		settingsRepo, payoutRepo, ledgerRepo, organizerRepo, userRepo, eventRepo, assignmentRepo,
+		bookingRepo, ticketRepo, postgres.NewRefundRequestRepository(dbConn.DB),
+		worker.NewSmtpDispatcher(worker.SMTPConfig{
+			Host:      cfg.SMTP.Host,
+			Port:      cfg.SMTP.Port,
+			User:      cfg.SMTP.User,
+			Password:  cfg.SMTP.Password,
+			FromEmail: cfg.SMTP.FromEmail,
+			FromName:  cfg.SMTP.FromName,
+		}),
+		dbConn.DB, encSecret,
+	)
+	bookingUC := application.NewBookingUseCase(
+		bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo,
+		postgres.NewRefundRequestRepository(dbConn.DB),
+		worker.NewSmtpDispatcher(worker.SMTPConfig{
+			Host:      cfg.SMTP.Host,
+			Port:      cfg.SMTP.Port,
+			User:      cfg.SMTP.User,
+			Password:  cfg.SMTP.Password,
+			FromEmail: cfg.SMTP.FromEmail,
+			FromName:  cfg.SMTP.FromName,
+		}),
+		dbConn.DB,
+		application.WithPaymentGateway(payment.NewSimulatedGateway(0)),
+		application.WithPlatformSettingsRepo(settingsRepo),
+	)
+
+	existingAccs, _ := financeUC.ListPayoutAccounts(ctx, organizer.ID)
+	if len(existingAccs) == 0 {
+		if _, err := financeUC.CreatePayoutAccount(ctx, organizer.ID, application.CreatePayoutAccountInput{
+			AccountType:   domain.PayoutAccountTypeBank,
+			Label:         "Abebe Events CBE",
+			AccountName:   "Abebe Events PLC",
+			AccountNumber: "1000456789012",
+			Institution:   "cbe",
+			IsDefault:     true,
+		}); err != nil {
+			log.Warn().Err(err).Msg("failed to seed default organizer payout account")
+		}
+	}
+
+	musicRegularID, foundRegular, _ := lookupUUID(ctx, dbConn.DB, `SELECT id::text FROM ticket_types WHERE event_id = ? AND name = 'Regular'`, musicEventID)
+	if foundRegular {
+		onlineKey := "seed-online-booking-1"
+		b, err := bookingUC.CreateBooking(ctx, &attendee.ID, application.CreateBookingInput{
+			EventID:        musicEventID,
+			TicketTypeID:   musicRegularID,
+			Quantity:       2,
+			IdempotencyKey: &onlineKey,
+			CustomerName:   &attendee.Name,
+		})
+		if err == nil && b.Status == domain.BookingPending {
+			payKey := "seed-online-pay-1"
+			_, _ = bookingUC.PayBooking(ctx, b.ID, attendee.ID, domain.RoleAttendee, application.PayBookingInput{
+				Method:         domain.PaymentOnline,
+				Provider:       "telebirr",
+				IdempotencyKey: &payKey,
+			})
+		}
+
+		posKey := "seed-pos-sale-1"
+		walkIn := "Dawit Walk-in"
+		_, _ = bookingUC.CreatePOSSale(ctx, posUser.ID, domain.RolePOS, application.CreatePOSSaleInput{
+			EventID:        musicEventID,
+			TicketTypeID:   musicRegularID,
+			Quantity:       1,
+			IdempotencyKey: &posKey,
+			CustomerName:   &walkIn,
+		})
 	}
 
 	fmt.Println()
@@ -350,7 +443,12 @@ func cleanTables(db *gorm.DB) error {
 			return fmt.Errorf("truncate %s: %w", table, err)
 		}
 	}
-	if err := db.Exec(`INSERT INTO platform_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING`).Error; err != nil {
+	defaultSchema := model.JSONMap(domain.DefaultPayoutAccountSchema())
+	if err := db.Exec(`
+		INSERT INTO platform_settings (id, payout_account_schema)
+		VALUES (1, ?::jsonb)
+		ON CONFLICT (id) DO UPDATE SET payout_account_schema = EXCLUDED.payout_account_schema
+	`, defaultSchema).Error; err != nil {
 		return err
 	}
 	return nil

@@ -70,6 +70,19 @@ func (r *eventAssignmentRepo) Delete(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
+func (r *eventAssignmentRepo) DeleteByEventAndUser(ctx context.Context, eventID, userID uuid.UUID) error {
+	res := r.db.WithContext(ctx).
+		Where("event_id = ? AND user_id = ?", eventID, userID).
+		Delete(&model.EventAssignmentModel{})
+	if res.Error != nil {
+		return fmt.Errorf("failed to delete event assignment: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return domain.NewNotFound("event_assignment", uuid.Nil)
+	}
+	return nil
+}
+
 func (r *eventAssignmentRepo) Exists(ctx context.Context, eventID, userID uuid.UUID, role domain.Role) (bool, error) {
 	var count int64
 	if err := r.db.WithContext(ctx).Model(&model.EventAssignmentModel{}).

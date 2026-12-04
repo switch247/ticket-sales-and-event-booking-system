@@ -28,8 +28,11 @@ func (r *platformSettingsRepo) Get(ctx context.Context) (*domain.PlatformSetting
 	err := r.db.WithContext(ctx).Where("id = ?", 1).First(&m).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			// Ensure singleton row exists
-			if execErr := r.db.WithContext(ctx).Exec(`INSERT INTO platform_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING`).Error; execErr != nil {
+			defaultSchema := model.JSONMap(domain.DefaultPayoutAccountSchema())
+			if execErr := r.db.WithContext(ctx).Exec(
+				`INSERT INTO platform_settings (id, payout_account_schema) VALUES (1, ?::jsonb) ON CONFLICT (id) DO NOTHING`,
+				defaultSchema,
+			).Error; execErr != nil {
 				return nil, fmt.Errorf("failed to initialize platform settings: %w", execErr)
 			}
 			if retryErr := r.db.WithContext(ctx).Where("id = ?", 1).First(&m).Error; retryErr != nil {
@@ -39,7 +42,11 @@ func (r *platformSettingsRepo) Get(ctx context.Context) (*domain.PlatformSetting
 			return nil, fmt.Errorf("failed to get platform settings: %w", err)
 		}
 	}
-	return m.ToDomain(), nil
+	res := m.ToDomain()
+	if len(res.PayoutAccountSchema) == 0 {
+		res.PayoutAccountSchema = domain.DefaultPayoutAccountSchema()
+	}
+	return res, nil
 }
 
 func (r *platformSettingsRepo) Update(ctx context.Context, s *domain.PlatformSettings) error {
@@ -473,6 +480,114 @@ func PostPayoutLedgerTx(
 
 	if err := tx.WithContext(ctx).Create(&entries).Error; err != nil {
 		return fmt.Errorf("create payout ledger entries: %w", err)
+	}
+	return nil
+}
+
+// PostRefundLedgerTx atomically records a balanced double-entry refund transaction
+// that reverses a prior sale: debits organizer payable and platform revenue, credits
+// the clearing account. It also decrements lifetime gross/fees on the organizer balance.
+func PostRefundLedgerTx(
+	tx *gorm.DB,
+	ctx context.Context,
+	booking *domain.Booking,
+	organizerID uuid.UUID,
+) error {
+	bal, err := EnsureOrganizerBalanceTx(tx, ctx, organizerID, booking.Currency)
+	if err != nil {
+		return err
+	}
+
+	gross := booking.TotalMinor
+	fee := booking.PlatformFeeMinor
+	if fee < 0 {
+		fee = 0
+	}
+	if fee > gross {
+		fee = gross
+	}
+	net := gross - fee
+
+	if gross == 0 {
+		return nil
+	}
+
+	clearingAccount := domain.AccountOnlineClearing
+	if booking.Channel == domain.ChannelPOS {
+		clearingAccount = domain.AccountCashClearing
+	}
+
+	now := time.Now().UTC()
+	txModel := model.LedgerTransactionModel{
+		ID:          uuid.New(),
+		Kind:        string(domain.LedgerRefund),
+		SourceType:  "booking",
+		SourceID:    booking.ID,
+		Description: fmt.Sprintf("Ticket refund %s (%s)", booking.Reference, booking.Channel),
+		CreatedAt:   now,
+	}
+	if err := tx.WithContext(ctx).Create(&txModel).Error; err != nil {
+		return fmt.Errorf("create refund ledger transaction: %w", err)
+	}
+
+	orgID := organizerID
+	entries := make([]model.LedgerEntryModel, 0, 3)
+	// Debit organizer payable (-net)
+	if net > 0 {
+		entries = append(entries, model.LedgerEntryModel{
+			ID:            uuid.New(),
+			TransactionID: txModel.ID,
+			AccountType:   string(domain.AccountOrganizerPayable),
+			OrganizerID:   &orgID,
+			AmountMinor:   -net,
+			Currency:      booking.Currency,
+			CreatedAt:     now,
+		})
+	}
+	// Debit platform revenue (-fee)
+	if fee > 0 {
+		entries = append(entries, model.LedgerEntryModel{
+			ID:            uuid.New(),
+			TransactionID: txModel.ID,
+			AccountType:   string(domain.AccountPlatformRevenue),
+			OrganizerID:   nil,
+			AmountMinor:   -fee,
+			Currency:      booking.Currency,
+			CreatedAt:     now,
+		})
+	}
+	// Credit clearing (+gross)
+	entries = append(entries, model.LedgerEntryModel{
+		ID:            uuid.New(),
+		TransactionID: txModel.ID,
+		AccountType:   string(clearingAccount),
+		OrganizerID:   nil,
+		AmountMinor:   gross,
+		Currency:      booking.Currency,
+		CreatedAt:     now,
+	})
+
+	var sum int64
+	for _, e := range entries {
+		sum += e.AmountMinor
+	}
+	if sum != 0 {
+		return fmt.Errorf("unbalanced refund ledger transaction: sum=%d", sum)
+	}
+
+	if err := tx.WithContext(ctx).Create(&entries).Error; err != nil {
+		return fmt.Errorf("create refund ledger entries: %w", err)
+	}
+
+	if err := tx.WithContext(ctx).Model(&model.OrganizerBalanceModel{}).
+		Where("organizer_id = ?", bal.OrganizerID).
+		Updates(map[string]any{
+			"balance_minor":        gorm.Expr("balance_minor - ?", net),
+			"lifetime_gross_minor": gorm.Expr("lifetime_gross_minor - ?", gross),
+			"lifetime_fees_minor":  gorm.Expr("lifetime_fees_minor - ?", fee),
+			"updated_at":           now,
+		}).Error; err != nil {
+		return fmt.Errorf("update organizer balance on refund: %w", err)
 	}
 	return nil
 }
@@ -1119,4 +1234,126 @@ func normalizePagination(page, limit int) (int, int) {
 		limit = 20
 	}
 	return page, limit
+}
+
+// --- Refund Request Repository ---
+
+type refundRequestRepo struct {
+	db *gorm.DB
+}
+
+func NewRefundRequestRepository(db *gorm.DB) domain.RefundRequestRepository {
+	return &refundRequestRepo{db: db}
+}
+
+func (r *refundRequestRepo) Create(ctx context.Context, req *domain.RefundRequest) error {
+	m := model.RefundRequestModel{
+		ID:                 req.ID,
+		BookingID:          req.BookingID,
+		UserID:             req.UserID,
+		OrganizerID:        req.OrganizerID,
+		AmountMinor:        req.AmountMinor,
+		Currency:           req.Currency,
+		PlatformFeeKeptMinor: req.PlatformFeeKeptMinor,
+		RefundToAttendeeMinor: req.RefundToAttendeeMinor,
+		Status:             string(req.Status),
+		AdminNotes:         req.AdminNotes,
+		RequestedAt:        req.RequestedAt,
+		CreatedAt:          req.CreatedAt,
+		UpdatedAt:          req.UpdatedAt,
+	}
+	if err := r.db.WithContext(ctx).Create(&m).Error; err != nil {
+		return fmt.Errorf("failed to create refund request: %w", err)
+	}
+	*req = *m.ToDomain()
+	return nil
+}
+
+func (r *refundRequestRepo) FindByID(ctx context.Context, id uuid.UUID) (*domain.RefundRequest, error) {
+	var m model.RefundRequestModel
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&m).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.NewNotFound("refund_request", id)
+		}
+		return nil, fmt.Errorf("failed to find refund request by id: %w", err)
+	}
+	return m.ToDomain(), nil
+}
+
+func (r *refundRequestRepo) FindByBooking(ctx context.Context, bookingID uuid.UUID) (*domain.RefundRequest, error) {
+	var m model.RefundRequestModel
+	if err := r.db.WithContext(ctx).Where("booking_id = ?", bookingID).First(&m).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.NewNotFound("refund_request", bookingID)
+		}
+		return nil, fmt.Errorf("failed to find refund request by booking: %w", err)
+	}
+	return m.ToDomain(), nil
+}
+
+func (r *refundRequestRepo) ListByOrganizer(ctx context.Context, organizerID uuid.UUID, page, limit int) ([]*domain.RefundRequest, int64, error) {
+	page, limit = normalizePagination(page, limit)
+	query := r.db.WithContext(ctx).Model(&model.RefundRequestModel{}).Where("organizer_id = ?", organizerID)
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("count refund requests: %w", err)
+	}
+
+	var rows []model.RefundRequestModel
+	if err := query.Order("requested_at DESC").Offset((page - 1) * limit).Limit(limit).Find(&rows).Error; err != nil {
+		return nil, 0, fmt.Errorf("list refund requests: %w", err)
+	}
+	out := make([]*domain.RefundRequest, 0, len(rows))
+	for i := range rows {
+		out = append(out, rows[i].ToDomain())
+	}
+	return out, total, nil
+}
+
+func (r *refundRequestRepo) ListAll(ctx context.Context, status string, page, limit int) ([]*domain.RefundRequest, int64, error) {
+	page, limit = normalizePagination(page, limit)
+	query := r.db.WithContext(ctx).Model(&model.RefundRequestModel{})
+	if status != "" {
+		query = query.Where("status = ?", status)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("count all refund requests: %w", err)
+	}
+
+	var rows []model.RefundRequestModel
+	if err := query.Order("requested_at DESC").Offset((page - 1) * limit).Limit(limit).Find(&rows).Error; err != nil {
+		return nil, 0, fmt.Errorf("list all refund requests: %w", err)
+	}
+	out := make([]*domain.RefundRequest, 0, len(rows))
+	for i := range rows {
+		out = append(out, rows[i].ToDomain())
+	}
+	return out, total, nil
+}
+
+func (r *refundRequestRepo) Update(ctx context.Context, req *domain.RefundRequest) error {
+	m := model.RefundRequestModel{
+		ID:                 req.ID,
+		BookingID:          req.BookingID,
+		UserID:             req.UserID,
+		OrganizerID:        req.OrganizerID,
+		AmountMinor:        req.AmountMinor,
+		Currency:           req.Currency,
+		PlatformFeeKeptMinor: req.PlatformFeeKeptMinor,
+		RefundToAttendeeMinor: req.RefundToAttendeeMinor,
+		Status:             string(req.Status),
+		AdminNotes:         req.AdminNotes,
+		RequestedAt:        req.RequestedAt,
+		ReviewedBy:         req.ReviewedBy,
+		ReviewedAt:         req.ReviewedAt,
+		UpdatedAt:          req.UpdatedAt,
+	}
+	if err := r.db.WithContext(ctx).Save(&m).Error; err != nil {
+		return fmt.Errorf("failed to update refund request: %w", err)
+	}
+	*req = *m.ToDomain()
+	return nil
 }

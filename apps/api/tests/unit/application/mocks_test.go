@@ -35,6 +35,14 @@ func (m *MockUserRepository) FindByEmail(ctx context.Context, email string) (*do
 	return args.Get(0).(*domain.User), args.Error(1)
 }
 
+func (m *MockUserRepository) ListByOrganizer(ctx context.Context, organizerID uuid.UUID) ([]*domain.User, error) {
+	args := m.Called(ctx, organizerID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*domain.User), args.Error(1)
+}
+
 func (m *MockUserRepository) Update(ctx context.Context, u *domain.User) error {
 	args := m.Called(ctx, u)
 	return args.Error(0)
@@ -173,6 +181,16 @@ func (m *MockEmailDispatcher) DispatchPasswordResetEmail(ctx context.Context, em
 	return args.Error(0)
 }
 
+func (m *MockEmailDispatcher) DispatchTicketSaleEmail(ctx context.Context, email, name, eventTitle, eventVenue, eventDate, ticketNumber, qrToken, bookingReference, totalAmount string) error {
+	args := m.Called(ctx, email, name, eventTitle, eventVenue, eventDate, ticketNumber, qrToken, bookingReference, totalAmount)
+	return args.Error(0)
+}
+
+func (m *MockEmailDispatcher) DispatchRefundEmail(ctx context.Context, email, name, eventTitle, eventVenue, eventDate, ticketNumber, qrToken, bookingReference, refundAmount, platformFeeKept string) error {
+	args := m.Called(ctx, email, name, eventTitle, eventVenue, eventDate, ticketNumber, qrToken, bookingReference, refundAmount, platformFeeKept)
+	return args.Error(0)
+}
+
 func (m *MockEmailDispatcher) Close() {
 	m.Called()
 }
@@ -218,8 +236,8 @@ func (m *MockEventRepository) ListPublished(ctx context.Context, filter domain.E
 	return args.Get(0).([]*domain.Event), args.Get(1).(int64), args.Error(2)
 }
 
-func (m *MockEventRepository) ListByOrganizer(ctx context.Context, organizerID uuid.UUID, page, limit int) ([]*domain.Event, int64, error) {
-	args := m.Called(ctx, organizerID, page, limit)
+func (m *MockEventRepository) ListByOrganizer(ctx context.Context, organizerID uuid.UUID, filter domain.EventFilter) ([]*domain.Event, int64, error) {
+	args := m.Called(ctx, organizerID, filter)
 	if args.Get(0) == nil {
 		return nil, args.Get(1).(int64), args.Error(2)
 	}
@@ -313,6 +331,11 @@ func (m *MockEventAssignmentRepository) Delete(ctx context.Context, id uuid.UUID
 	return args.Error(0)
 }
 
+func (m *MockEventAssignmentRepository) DeleteByEventAndUser(ctx context.Context, eventID, userID uuid.UUID) error {
+	args := m.Called(ctx, eventID, userID)
+	return args.Error(0)
+}
+
 func (m *MockEventAssignmentRepository) Exists(ctx context.Context, eventID, userID uuid.UUID, role domain.Role) (bool, error) {
 	args := m.Called(ctx, eventID, userID, role)
 	return args.Bool(0), args.Error(1)
@@ -357,6 +380,14 @@ func (m *MockBookingRepository) ListByEvent(ctx context.Context, eventID uuid.UU
 		return nil, args.Get(1).(int64), args.Error(2)
 	}
 	return args.Get(0).([]*domain.Booking), args.Get(1).(int64), args.Error(2)
+}
+
+func (m *MockBookingRepository) ListExpired(ctx context.Context, now time.Time) ([]*domain.Booking, error) {
+	args := m.Called(ctx, now)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*domain.Booking), args.Error(1)
 }
 
 func (m *MockBookingRepository) ListItemsByBooking(ctx context.Context, bookingID uuid.UUID) ([]*domain.BookingItem, error) {

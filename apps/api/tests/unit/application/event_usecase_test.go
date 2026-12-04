@@ -240,12 +240,13 @@ func TestStaffUseCase_CreateStaffAccount(t *testing.T) {
 		assignmentRepo := new(MockEventAssignmentRepository)
 		uc := application.NewStaffUseCase(userRepo, orgRepo, eventRepo, assignmentRepo)
 		organizerID := uuid.New()
+		orgProfileID := uuid.New()
 
 		userRepo.On("FindByID", ctx, organizerID).Return(&domain.User{ID: organizerID, Role: domain.RoleOrganizer}, nil)
-		orgRepo.On("FindByUserID", ctx, organizerID).Return(&domain.OrganizerProfile{UserID: organizerID}, nil)
+		orgRepo.On("FindByUserID", ctx, organizerID).Return(&domain.OrganizerProfile{ID: orgProfileID, UserID: organizerID}, nil)
 		userRepo.On("FindByEmail", ctx, "staff@example.com").Return(nil, domain.ErrNotFound)
 		userRepo.On("Create", ctx, mock.MatchedBy(func(u *domain.User) bool {
-			return u.Role == domain.RolePOS && *u.OrganizerID == organizerID
+			return u.Role == domain.RolePOS && *u.OrganizerID == orgProfileID
 		})).Run(func(args mock.Arguments) {
 			u := args.Get(1).(*domain.User)
 			u.ID = uuid.New()

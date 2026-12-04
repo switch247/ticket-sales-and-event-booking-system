@@ -13,8 +13,17 @@ import (
 // StaffUseCase exposes staff (POS/scanner) account creation and event assignment.
 type StaffUseCase interface {
 	CreateStaffAccount(ctx context.Context, actorID uuid.UUID, role domain.Role, in CreateStaffInput) (*domain.User, error)
+	// ListStaffByOrganizer returns staff accounts belonging to an organizer.
+	ListStaffByOrganizer(ctx context.Context, organizerID uuid.UUID) ([]*domain.User, error)
 	AssignStaffToEvent(ctx context.Context, actorID uuid.UUID, eventID, staffUserID uuid.UUID) (*domain.EventAssignment, error)
+	// UnassignStaffFromEvent removes a staff member's assignment to an event.
+	UnassignStaffFromEvent(ctx context.Context, actorID uuid.UUID, eventID, staffUserID uuid.UUID) error
 	ListEventStaff(ctx context.Context, eventID uuid.UUID) ([]*domain.EventAssignment, error)
+	// ListEventStaffByUser returns the events a staff member is assigned to.
+	ListEventStaffByUser(ctx context.Context, userID uuid.UUID) ([]*domain.EventAssignment, error)
+	// ListMyStaffEventDetails returns full event details for events the
+	// authenticated staff member is assigned to.
+	ListMyStaffEventDetails(ctx context.Context, userID uuid.UUID) ([]*domain.Event, error)
 }
 
 type CreateStaffInput struct {
@@ -73,17 +82,21 @@ func (s *staffUseCase) CreateStaffAccount(ctx context.Context, actorID uuid.UUID
 			return nil, domain.NewForbidden("only administrators can assign staff to another organizer")
 		}
 		organizerID = in.OrganizerID
+		// Verify the target organizer exists
+		if _, err := s.organizerRepo.FindByUserID(ctx, organizerID); err != nil {
+			return nil, domain.NewValidation(map[string]string{"organizer_id": "organizer not found"})
+		}
 	} else {
-		// Actor must be an organizer creating staff for themselves
+		// Actor must be an organizer creating staff for themselves.
+		// Staff accounts point organizer_id at the organizer PROFILE id.
 		if actor.Role != domain.RoleOrganizer {
 			return nil, domain.NewForbidden("only organizers can create staff accounts for themselves")
 		}
-		organizerID = actorID
-	}
-
-	// Verify organizer exists
-	if _, err := s.organizerRepo.FindByUserID(ctx, organizerID); err != nil {
-		return nil, domain.NewValidation(map[string]string{"organizer_id": "organizer not found"})
+		profile, err := s.organizerRepo.FindByUserID(ctx, actorID)
+		if err != nil {
+			return nil, err
+		}
+		organizerID = profile.ID
 	}
 
 	// Check email uniqueness
@@ -113,6 +126,51 @@ func (s *staffUseCase) CreateStaffAccount(ctx context.Context, actorID uuid.UUID
 		return nil, err
 	}
 	return staffUser, nil
+}
+
+func (s *staffUseCase) ListStaffByOrganizer(ctx context.Context, organizerID uuid.UUID) ([]*domain.User, error) {
+	if _, err := s.organizerRepo.FindByID(ctx, organizerID); err != nil {
+		return nil, err
+	}
+	return s.userRepo.ListByOrganizer(ctx, organizerID)
+}
+
+func (s *staffUseCase) UnassignStaffFromEvent(ctx context.Context, actorID uuid.UUID, eventID, staffUserID uuid.UUID) error {
+	event, err := s.eventRepo.FindByID(ctx, eventID)
+	if err != nil {
+		return err
+	}
+
+	staffUser, err := s.userRepo.FindByID(ctx, staffUserID)
+	if err != nil {
+		return err
+	}
+	if !staffUser.Role.IsStaff() {
+		return domain.NewValidation(map[string]string{"staff_user_id": "user is not a staff account"})
+	}
+
+	actor, err := s.userRepo.FindByID(ctx, actorID)
+	if err != nil {
+		return err
+	}
+	switch actor.Role {
+	case domain.RoleAdmin:
+		// admin can unassign any staff from any event
+	case domain.RoleOrganizer:
+		if event.OrganizerID != actorID {
+			return domain.NewForbidden("you do not own this event")
+		}
+		if staffUser.OrganizerID == nil || *staffUser.OrganizerID != actorID {
+			return domain.NewForbidden("you can only unassign your own staff accounts")
+		}
+	default:
+		return domain.NewForbidden("insufficient permissions")
+	}
+
+	if err := s.assignmentRepo.DeleteByEventAndUser(ctx, eventID, staffUserID); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (s *staffUseCase) AssignStaffToEvent(ctx context.Context, actorID uuid.UUID, eventID, staffUserID uuid.UUID) (*domain.EventAssignment, error) {
@@ -176,4 +234,30 @@ func (s *staffUseCase) ListEventStaff(ctx context.Context, eventID uuid.UUID) ([
 		return nil, err
 	}
 	return s.assignmentRepo.ListByEvent(ctx, eventID)
+}
+
+func (s *staffUseCase) ListEventStaffByUser(ctx context.Context, userID uuid.UUID) ([]*domain.EventAssignment, error) {
+	if _, err := s.userRepo.FindByID(ctx, userID); err != nil {
+		return nil, err
+	}
+	return s.assignmentRepo.ListByUser(ctx, userID)
+}
+
+func (s *staffUseCase) ListMyStaffEventDetails(ctx context.Context, userID uuid.UUID) ([]*domain.Event, error) {
+	assignments, err := s.assignmentRepo.ListByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if len(assignments) == 0 {
+		return []*domain.Event{}, nil
+	}
+	var events []*domain.Event
+	for _, a := range assignments {
+		event, err := s.eventRepo.FindByID(ctx, a.EventID)
+		if err != nil {
+			continue
+		}
+		events = append(events, event)
+	}
+	return events, nil
 }

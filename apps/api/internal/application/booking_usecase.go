@@ -5,13 +5,14 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/brothers-it/ticket-platform/api/internal/domain"
-	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/payment"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres/model"
+	"github.com/brothers-it/ticket-platform/api/internal/worker"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -31,6 +32,13 @@ type BookingUseCase interface {
 	ValidateTicket(ctx context.Context, qrToken string) (*domain.Ticket, *domain.Booking, error)
 	CheckInTicket(ctx context.Context, qrToken string, scannerID uuid.UUID) (*domain.Ticket, error)
 	CreatePOSSale(ctx context.Context, posUserID uuid.UUID, actorRole domain.Role, in CreatePOSSaleInput) (*domain.Booking, error)
+	// RefundBooking reverses a paid booking (organizer/admin for their events).
+	RefundBooking(ctx context.Context, bookingID uuid.UUID, actorID uuid.UUID, actorRole domain.Role) (*domain.Booking, error)
+	// RequestRefund creates a refund request (attendee).
+	RequestRefund(ctx context.Context, userID uuid.UUID, bookingID uuid.UUID) (*domain.RefundRequest, error)
+	// ReleaseExpiredReservations marks pending bookings past their reservation window
+	// as expired and restores their reserved ticket inventory.
+	ReleaseExpiredReservations(ctx context.Context, now time.Time) (int64, error)
 }
 
 type CreateBookingInput struct {
@@ -68,7 +76,10 @@ type bookingUseCase struct {
 	settingsRepo   domain.PlatformSettingsRepository
 	paymentRepo    domain.PaymentRepository
 	organizerRepo  domain.OrganizerRepository
+	userRepo       domain.UserRepository
 	paymentGateway domain.PaymentGateway
+	refundRepo     domain.RefundRequestRepository
+	emailDispatcher worker.EmailDispatcher
 	db             *gorm.DB
 }
 
@@ -79,6 +90,8 @@ func NewBookingUseCase(
 	eventRepo domain.EventRepository,
 	ttRepo domain.TicketTypeRepository,
 	assignmentRepo domain.EventAssignmentRepository,
+	refundRepo domain.RefundRequestRepository,
+	emailDispatcher worker.EmailDispatcher,
 	db *gorm.DB,
 	opts ...BookingUseCaseOption,
 ) BookingUseCase {
@@ -91,7 +104,9 @@ func NewBookingUseCase(
 		settingsRepo:   postgres.NewPlatformSettingsRepository(db),
 		paymentRepo:    postgres.NewPaymentRepository(db),
 		organizerRepo:  postgres.NewOrganizerRepository(db),
-		paymentGateway: payment.NewSimulatedGateway(0),
+		userRepo:       postgres.NewUserRepository(db),
+		refundRepo:     refundRepo,
+		emailDispatcher: emailDispatcher,
 		db:             db,
 	}
 	for _, opt := range opts {
@@ -115,6 +130,22 @@ func WithPlatformSettingsRepo(repo domain.PlatformSettingsRepository) BookingUse
 	return func(u *bookingUseCase) {
 		if repo != nil {
 			u.settingsRepo = repo
+		}
+	}
+}
+
+func WithRefundRepo(repo domain.RefundRequestRepository) BookingUseCaseOption {
+	return func(u *bookingUseCase) {
+		if repo != nil {
+			u.refundRepo = repo
+		}
+	}
+}
+
+func WithEmailDispatcher(dispatcher worker.EmailDispatcher) BookingUseCaseOption {
+	return func(u *bookingUseCase) {
+		if dispatcher != nil {
+			u.emailDispatcher = dispatcher
 		}
 	}
 }
@@ -485,6 +516,39 @@ func (u *bookingUseCase) PayBooking(ctx context.Context, bookingID uuid.UUID, ac
 	})
 	if err != nil {
 		return nil, err
+	}
+
+	// Dispatch ticket sale confirmation email for online bookings.
+	if u.emailDispatcher != nil && booking.UserID != nil {
+		go func() {
+			ctx := context.Background()
+			user, err := u.userRepo.FindByID(ctx, *booking.UserID)
+			if err != nil || user.Email == "" {
+				return
+			}
+			tickets, err := u.ticketRepo.ListByBooking(ctx, booking.ID)
+			if err != nil {
+				return
+			}
+			if len(tickets) == 0 {
+				return
+			}
+			// Send one email per ticket (each with its own QR token).
+			for _, t := range tickets {
+				_ = u.emailDispatcher.DispatchTicketSaleEmail(
+					ctx,
+					user.Email,
+					user.Name,
+					event.Title,
+					event.Venue,
+					event.StartAt.Format("Jan 2, 2006 15:04"),
+					t.TicketNumber,
+					t.QRToken,
+					booking.Reference,
+					fmt.Sprintf("%s %d", booking.Currency, booking.TotalMinor/100),
+				)
+			}
+		}()
 	}
 
 	return updatedBooking, nil
@@ -859,6 +923,223 @@ func (u *bookingUseCase) CreatePOSSale(ctx context.Context, posUserID uuid.UUID,
 	}
 
 	return booking, nil
+}
+
+func (u *bookingUseCase) RefundBooking(ctx context.Context, bookingID uuid.UUID, actorID uuid.UUID, actorRole domain.Role) (*domain.Booking, error) {
+	booking, err := u.bookingRepo.FindByID(ctx, bookingID)
+	if err != nil {
+		return nil, err
+	}
+
+	if booking.Status != domain.BookingPaid {
+		return nil, domain.NewConflict("booking", "only paid bookings can be refunded")
+	}
+
+	// Authorization: admin can refund any booking; organizer can refund bookings for their own events.
+	if actorRole != domain.RoleAdmin {
+		event, err := u.eventRepo.FindByID(ctx, booking.EventID)
+		if err != nil {
+			return nil, err
+		}
+		var organizerID uuid.UUID
+		profile, profErr := u.organizerRepo.FindByUserID(ctx, actorID)
+		if profErr != nil {
+			return nil, profErr
+		}
+		organizerID = profile.ID
+		if event.OrganizerID != organizerID {
+			return nil, domain.NewForbidden("you do not own this event")
+		}
+	}
+
+	now := time.Now().UTC()
+	var refundedBooking *domain.Booking
+
+	err = u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Lock the booking row so concurrent refunds are serialized.
+		var bm model.BookingModel
+		if err := tx.WithContext(ctx).
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ?", bookingID).
+			First(&bm).Error; err != nil {
+			return err
+		}
+		if domain.BookingStatus(bm.Status) != domain.BookingPaid {
+			return domain.NewConflict("booking", "booking is not in a refundable state")
+		}
+
+		// Mark the booking refunded.
+		res := tx.WithContext(ctx).
+			Model(&model.BookingModel{}).
+			Where("id = ? AND status = ?", bookingID, string(domain.BookingPaid)).
+			Updates(map[string]any{
+				"status":      string(domain.BookingRefunded),
+				"cancelled_at": &now,
+				"updated_at":   now,
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return domain.NewConflict("booking", "booking is not in a refundable state")
+		}
+		bm.Status = string(domain.BookingRefunded)
+		bm.CancelledAt = &now
+		bm.UpdatedAt = now
+		refundedBooking = bm.ToDomain()
+
+		// Mark all tickets for the booking as refunded.
+		if err := tx.WithContext(ctx).
+			Model(&model.TicketModel{}).
+			Where("booking_id = ? AND status = ?", bookingID, string(domain.TicketValid)).
+			Updates(map[string]any{
+				"status":     string(domain.TicketRefunded),
+				"updated_at": now,
+			}).Error; err != nil {
+			return err
+		}
+
+		// Restore ticket-type inventory for the refunded quantity.
+		var itemModels []model.BookingItemModel
+		if err := tx.WithContext(ctx).Where("booking_id = ?", bookingID).Find(&itemModels).Error; err != nil {
+			return err
+		}
+		for _, im := range itemModels {
+			if err := tx.WithContext(ctx).
+				Model(&model.TicketTypeModel{}).
+				Where("id = ? AND quantity_sold - ? >= 0", im.TicketTypeID, im.Quantity).
+				UpdateColumn("quantity_sold", gorm.Expr("quantity_sold - ?", im.Quantity)).Error; err != nil {
+				return err
+			}
+		}
+
+		event, err := u.eventRepo.FindByID(ctx, booking.EventID)
+		if err != nil {
+			return err
+		}
+		// Post balanced double-entry refund ledger and adjust organizer balance.
+		if err := postgres.PostRefundLedgerTx(tx, ctx, refundedBooking, event.OrganizerID); err != nil {
+			return err
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return refundedBooking, nil
+}
+
+func (u *bookingUseCase) RequestRefund(ctx context.Context, userID uuid.UUID, bookingID uuid.UUID) (*domain.RefundRequest, error) {
+	booking, err := u.bookingRepo.FindByID(ctx, bookingID)
+	if err != nil {
+		return nil, err
+	}
+
+	if booking.UserID == nil || *booking.UserID != userID {
+		return nil, domain.NewForbidden("you do not own this booking")
+	}
+
+	if booking.Status != domain.BookingPaid {
+		return nil, domain.NewConflict("booking", "only paid bookings can be refunded")
+	}
+
+	event, err := u.eventRepo.FindByID(ctx, booking.EventID)
+	if err != nil {
+		return nil, err
+	}
+
+	settings, err := u.settingsRepo.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if !settings.RefundEnabledForOnline {
+		return nil, domain.NewConflict("refund", "online refund requests are not enabled")
+	}
+
+	// Check if a refund request already exists for this booking
+	existing, err := u.refundRepo.FindByBooking(ctx, bookingID)
+	if err == nil && existing != nil {
+		return existing, nil
+	}
+
+	now := time.Now().UTC()
+	platformFeeBPS := settings.PlatformFeeBPS
+	if platformFeeBPS < 0 {
+		platformFeeBPS = 0
+	}
+	if platformFeeBPS > 10000 {
+		platformFeeBPS = 10000
+	}
+
+	platformFeeKept := domain.CalculateFee(booking.TotalMinor, platformFeeBPS)
+	refundToAttendee := booking.TotalMinor - platformFeeKept
+
+	req := &domain.RefundRequest{
+		ID:                   uuid.New(),
+		BookingID:            booking.ID,
+		UserID:               userID,
+		OrganizerID:          event.OrganizerID,
+		AmountMinor:          booking.TotalMinor,
+		Currency:             booking.Currency,
+		PlatformFeeKeptMinor: platformFeeKept,
+		RefundToAttendeeMinor: refundToAttendee,
+		Status:               domain.RefundPending,
+		RequestedAt:          now,
+		CreatedAt:            now,
+		UpdatedAt:            now,
+	}
+
+	if err := u.refundRepo.Create(ctx, req); err != nil {
+		return nil, err
+	}
+	return req, nil
+}
+
+func (u *bookingUseCase) ReleaseExpiredReservations(ctx context.Context, now time.Time) (int64, error) {
+	expired, err := u.bookingRepo.ListExpired(ctx, now)
+	if err != nil {
+		return 0, err
+	}
+	var released int64
+	for _, b := range expired {
+		if err := u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			res := tx.WithContext(ctx).
+				Model(&model.BookingModel{}).
+				Where("id = ? AND status = ?", b.ID, string(domain.BookingPending)).
+				Updates(map[string]any{
+					"status":      string(domain.BookingExpired),
+					"cancelled_at": &now,
+					"updated_at":   now,
+				})
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected == 0 {
+				return nil // already processed by another worker
+			}
+
+			var itemModels []model.BookingItemModel
+			if err := tx.WithContext(ctx).Where("booking_id = ?", b.ID).Find(&itemModels).Error; err != nil {
+				return err
+			}
+			for _, im := range itemModels {
+				if err := tx.WithContext(ctx).
+					Model(&model.TicketTypeModel{}).
+					Where("id = ? AND quantity_sold - ? >= 0", im.TicketTypeID, im.Quantity).
+					UpdateColumn("quantity_sold", gorm.Expr("quantity_sold - ?", im.Quantity)).Error; err != nil {
+					return err
+				}
+			}
+			released++
+			return nil
+		}); err != nil {
+			return released, err
+		}
+	}
+	return released, nil
 }
 
 func generateReference() string {

@@ -38,6 +38,20 @@ func (h *OrganizerHandler) Me(c *gin.Context) {
 	response.OK(c, dto.ToOrganizerProfileResponse(profile))
 }
 
+// Get returns a single organizer profile (administrators).
+func (h *OrganizerHandler) Get(c *gin.Context) {
+	organizerID, ok := parseOrganizerID(c)
+	if !ok {
+		return
+	}
+	profile, err := h.organizerUC.FindOrganizer(c.Request.Context(), organizerID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToOrganizerProfileResponse(profile))
+}
+
 // List returns the organizer approval queue for administrators.
 func (h *OrganizerHandler) List(c *gin.Context) {
 	status := domain.OrganizerApprovalStatus(c.DefaultQuery("status", string(domain.OrganizerPending)))

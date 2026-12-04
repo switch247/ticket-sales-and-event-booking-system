@@ -57,38 +57,28 @@ func SetupTestDB(t *testing.T) *gorm.DB {
 // CleanTables truncates tables between tests to guarantee isolated test execution.
 func CleanTables(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	tables := []string{
-		"check_ins",
-		"ledger_entries",
-		"ledger_transactions",
-		"organizer_balances",
-		"payout_requests",
-		"payout_accounts",
-		"tickets",
-		"payments",
-		"booking_items",
-		"bookings",
-		"event_assignments",
-		"ticket_types",
-		"events",
-		"organizer_profiles",
-		"password_reset_tokens",
-		"sessions",
-		"users",
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	for _, tbl := range tables {
-		if err := db.WithContext(ctx).Exec(fmt.Sprintf("TRUNCATE TABLE %s RESTART IDENTITY CASCADE", tbl)).Error; err != nil {
-			t.Logf("warning: failed to truncate %s: %v", tbl, err)
-		}
+	// Single multi-table truncate avoids sequential lock round-trips.
+	if err := db.WithContext(ctx).Exec(`
+		TRUNCATE TABLE
+			check_ins, ledger_entries, ledger_transactions, organizer_balances,
+			payout_requests, payout_accounts, tickets, payments, booking_items,
+			bookings, event_assignments, ticket_types, events,
+			organizer_profiles, password_reset_tokens, sessions, users
+		RESTART IDENTITY CASCADE
+	`).Error; err != nil {
+		t.Fatalf("failed to truncate test tables: %v", err)
 	}
-	// Reset singleton platform_settings defaults (keep payout_account_schema seeded by migration 000008).
 	_ = db.WithContext(ctx).Exec(`
-		UPDATE platform_settings
-		SET default_currency = 'ETB', platform_fee_bps = 500, payout_fee_bps = 0, timezone = 'Africa/Addis_Ababa'
-		WHERE id = 1
+		INSERT INTO platform_settings (id, default_currency, platform_fee_bps, payout_fee_bps, timezone)
+		VALUES (1, 'ETB', 500, 0, 'Africa/Addis_Ababa')
+		ON CONFLICT (id) DO UPDATE SET
+			default_currency = 'ETB',
+			platform_fee_bps = 500,
+			payout_fee_bps = 0,
+			timezone = 'Africa/Addis_Ababa'
 	`).Error
 }
 

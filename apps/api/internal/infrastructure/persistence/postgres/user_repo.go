@@ -104,3 +104,23 @@ func (r *userRepo) AnonymizeAndDelete(ctx context.Context, id uuid.UUID, anonEma
 		return nil
 	})
 }
+
+func (r *userRepo) ListByOrganizer(ctx context.Context, organizerID uuid.UUID) ([]*domain.User, error) {
+	var rows []model.UserModel
+	query := r.db.WithContext(ctx).Where("deleted_at IS NULL")
+	// Staff accounts are POS or scanner users.
+	if organizerID == uuid.Nil {
+		// Administrator viewing all staff across the platform.
+		query = query.Where("role IN (?, ?)", string(domain.RolePOS), string(domain.RoleScanner))
+	} else {
+		query = query.Where("organizer_id = ? AND role IN (?, ?)", organizerID, string(domain.RolePOS), string(domain.RoleScanner))
+	}
+	if err := query.Order("created_at DESC").Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("failed to list users by organizer: %w", err)
+	}
+	users := make([]*domain.User, 0, len(rows))
+	for i := range rows {
+		users = append(users, rows[i].ToDomain())
+	}
+	return users, nil
+}

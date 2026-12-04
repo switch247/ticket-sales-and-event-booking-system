@@ -88,6 +88,45 @@ func (p *PayoutRequest) ValidateAmount(availableMinor int64) error {
 // ErrPayoutNotPending indicates an operation on a non-pending payout.
 var ErrPayoutNotPending = errors.New("payout request is no longer pending")
 
+// RefundStatus tracks an attendee refund request.
+type RefundStatus string
+
+const (
+	RefundPending   RefundStatus = "pending"
+	RefundApproved  RefundStatus = "approved"
+	RefundRejected  RefundStatus = "rejected"
+	RefundCancelled RefundStatus = "cancelled"
+)
+
+// RefundRequest is an attendee request to refund a paid booking.
+type RefundRequest struct {
+	ID                 uuid.UUID
+	BookingID          uuid.UUID
+	UserID             uuid.UUID
+	OrganizerID        uuid.UUID
+	AmountMinor        int64
+	Currency           string
+	PlatformFeeKeptMinor int64
+	RefundToAttendeeMinor int64
+	Status             RefundStatus
+	AdminNotes         *string
+	RequestedAt        time.Time
+	ReviewedBy         *uuid.UUID
+	ReviewedAt         *time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+// RefundRequestRepository is the persistence contract for refund requests.
+type RefundRequestRepository interface {
+	Create(ctx context.Context, request *RefundRequest) error
+	FindByID(ctx context.Context, id uuid.UUID) (*RefundRequest, error)
+	FindByBooking(ctx context.Context, bookingID uuid.UUID) (*RefundRequest, error)
+	ListByOrganizer(ctx context.Context, organizerID uuid.UUID, page, limit int) ([]*RefundRequest, int64, error)
+	ListAll(ctx context.Context, status string, page, limit int) ([]*RefundRequest, int64, error)
+	Update(ctx context.Context, request *RefundRequest) error
+}
+
 // PayoutRepository is the persistence contract for payout accounts and requests.
 type PayoutRepository interface {
 	CreateAccount(ctx context.Context, account *PayoutAccount) error

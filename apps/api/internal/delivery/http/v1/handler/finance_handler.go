@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"encoding/csv"
 	"strconv"
+	"time"
 
 	"github.com/brothers-it/ticket-platform/api/internal/application"
 	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/middleware"
@@ -82,6 +84,21 @@ func (h *FinanceHandler) UpdateSettings(c *gin.Context) {
 		return
 	}
 	response.OK(c, dto.ToPlatformSettingsResponse(settings))
+}
+
+// GetPublicSettings returns safe platform configuration for public clients.
+func (h *FinanceHandler) GetPublicSettings(c *gin.Context) {
+	settings, err := h.financeUC.GetSettings(c.Request.Context())
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, gin.H{
+		"default_currency":      settings.DefaultCurrency,
+		"platform_fee_bps":      settings.PlatformFeeBPS,
+		"support_email":         settings.SupportEmail,
+		"payout_account_schema": settings.PayoutAccountSchema,
+	})
 }
 
 // --- Organizer Payout Accounts ---
@@ -386,6 +403,69 @@ func (h *FinanceHandler) ListAdminSales(c *gin.Context) {
 	response.OKWithMeta(c, resp, response.Meta{Total: total, Page: page, Limit: limit})
 }
 
+// ExportSalesCSV streams a CSV report of platform sales (admin only).
+func (h *FinanceHandler) ExportSalesCSV(c *gin.Context) {
+	var eventID *uuid.UUID
+	if raw := c.Query("event_id"); raw != "" {
+		parsed, err := uuid.Parse(raw)
+		if err != nil {
+			response.BadRequest(c, "VALIDATION_FAILED", "invalid event_id", "must be a UUID")
+			return
+		}
+		eventID = &parsed
+	}
+	sales, _, err := h.financeUC.ListAdminSales(c.Request.Context(), domain.AdminSaleFilter{
+		Channel: c.Query("channel"),
+		Status:  c.Query("status"),
+		EventID: eventID,
+		Page:    1,
+		Limit:   10000,
+	})
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	c.Header("Content-Type", "text/csv; charset=utf-8")
+	c.Header("Content-Disposition", `attachment; filename="sales-report.csv"`)
+	w := csv.NewWriter(c.Writer)
+	if err := w.Write([]string{
+		"reference", "event_id", "channel", "status", "total_minor", "currency",
+		"customer_name", "customer_phone", "pos_user_id", "created_at",
+	}); err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	for _, b := range sales {
+		var posUserID string
+		if b.POSUserID != nil {
+			posUserID = b.POSUserID.String()
+		}
+		var customerName, customerPhone string
+		if b.CustomerName != nil {
+			customerName = *b.CustomerName
+		}
+		if b.CustomerPhone != nil {
+			customerPhone = *b.CustomerPhone
+		}
+		if err := w.Write([]string{
+			b.Reference,
+			b.EventID.String(),
+			string(b.Channel),
+			string(b.Status),
+			strconv.FormatInt(b.TotalMinor, 10),
+			b.Currency,
+			customerName,
+			customerPhone,
+			posUserID,
+			b.CreatedAt.UTC().Format(time.RFC3339),
+		}); err != nil {
+			response.HandleError(c, err)
+			return
+		}
+	}
+	w.Flush()
+}
+
 func (h *FinanceHandler) ListAdminEvents(c *gin.Context) {
 	page, limit := parsePageLimit(c)
 	events, total, err := h.financeUC.ListAdminEvents(c.Request.Context(), c.Query("status"), page, limit)
@@ -499,4 +579,91 @@ func (h *FinanceHandler) ListEventAttendance(c *gin.Context) {
 		resp = append(resp, dto.ToAttendanceRecordResponse(r))
 	}
 	response.OKWithMeta(c, resp, response.Meta{Total: total, Page: page, Limit: limit})
+}
+
+// ListOrganizerRefundRequests lists refund requests for the organizer's events.
+func (h *FinanceHandler) ListOrganizerRefundRequests(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	if claims.Role != domain.RoleOrganizer {
+		response.Forbidden(c, "only organizers can list refund requests")
+		return
+	}
+	profile, err := h.financeUC.GetOrganizerProfileByUserID(c.Request.Context(), claims.UserID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	page, limit := parsePageLimit(c)
+	requests, total, err := h.financeUC.ListRefundRequestsByOrganizer(c.Request.Context(), profile.ID, page, limit)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	resp := make([]dto.RefundRequestResponse, 0, len(requests))
+	for _, r := range requests {
+		resp = append(resp, dto.ToRefundRequestResponse(r))
+	}
+	response.OKWithMeta(c, resp, response.Meta{Total: total, Page: page, Limit: limit})
+}
+
+// ApproveRefundRequest approves a refund request.
+func (h *FinanceHandler) ApproveRefundRequest(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	if claims.Role != domain.RoleOrganizer {
+		response.Forbidden(c, "only organizers can approve refund requests")
+		return
+	}
+	requestID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid refund request id", "must be a UUID")
+		return
+	}
+	var req dto.RefundReviewRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid request payload", err.Error())
+		return
+	}
+	approved, err := h.financeUC.ApproveRefundRequest(c.Request.Context(), claims.UserID, requestID, req.AdminNotes)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToRefundRequestResponse(approved))
+}
+
+// RejectRefundRequest rejects a refund request.
+func (h *FinanceHandler) RejectRefundRequest(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	if claims.Role != domain.RoleOrganizer {
+		response.Forbidden(c, "only organizers can reject refund requests")
+		return
+	}
+	requestID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid refund request id", "must be a UUID")
+		return
+	}
+	var req dto.RefundReviewRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid request payload", err.Error())
+		return
+	}
+	rejected, err := h.financeUC.RejectRefundRequest(c.Request.Context(), claims.UserID, requestID, req.AdminNotes)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToRefundRequestResponse(rejected))
 }

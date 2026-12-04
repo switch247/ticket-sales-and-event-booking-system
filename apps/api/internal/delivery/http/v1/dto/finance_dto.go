@@ -212,6 +212,29 @@ type AttendanceRecordResponse struct {
 	CheckedInAt   time.Time            `json:"checked_in_at"`
 }
 
+// RefundRequestResponse represents an attendee refund request.
+type RefundRequestResponse struct {
+	ID                 uuid.UUID           `json:"id"`
+	BookingID          uuid.UUID           `json:"booking_id"`
+	UserID             uuid.UUID           `json:"user_id"`
+	OrganizerID        uuid.UUID           `json:"organizer_id"`
+	AmountMinor        int64               `json:"amount_minor"`
+	Currency           string              `json:"currency"`
+	PlatformFeeKeptMinor int64             `json:"platform_fee_kept_minor"`
+	RefundToAttendeeMinor int64           `json:"refund_to_attendee_minor"`
+	Status             domain.RefundStatus `json:"status"`
+	AdminNotes         *string             `json:"admin_notes,omitempty"`
+	RequestedAt        time.Time           `json:"requested_at"`
+	ReviewedBy         *uuid.UUID          `json:"reviewed_by,omitempty"`
+	ReviewedAt         *time.Time          `json:"reviewed_at,omitempty"`
+	CreatedAt          time.Time           `json:"created_at"`
+}
+
+// RefundReviewRequest carries optional admin notes for approve/reject actions.
+type RefundReviewRequest struct {
+	AdminNotes *string `json:"admin_notes" binding:"omitempty,max=500"`
+}
+
 // --- Mappers ---
 
 func ToPlatformSettingsResponse(s *domain.PlatformSettings) PlatformSettingsResponse {
@@ -388,5 +411,24 @@ func ToAttendanceRecordResponse(a *domain.AttendanceRecord) AttendanceRecordResp
 		ScannerID:     a.ScannerID,
 		Method:        a.Method,
 		CheckedInAt:   a.CheckedInAt,
+	}
+}
+
+func ToRefundRequestResponse(r *domain.RefundRequest) RefundRequestResponse {
+	return RefundRequestResponse{
+		ID:                 r.ID,
+		BookingID:          r.BookingID,
+		UserID:             r.UserID,
+		OrganizerID:        r.OrganizerID,
+		AmountMinor:        r.AmountMinor,
+		Currency:           r.Currency,
+		PlatformFeeKeptMinor: r.PlatformFeeKeptMinor,
+		RefundToAttendeeMinor: r.RefundToAttendeeMinor,
+		Status:             r.Status,
+		AdminNotes:         r.AdminNotes,
+		RequestedAt:        r.RequestedAt,
+		ReviewedBy:         r.ReviewedBy,
+		ReviewedAt:         r.ReviewedAt,
+		CreatedAt:          r.CreatedAt,
 	}
 }

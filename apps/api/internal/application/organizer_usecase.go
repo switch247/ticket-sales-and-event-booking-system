@@ -13,6 +13,10 @@ import (
 // OrganizerUseCase exposes organizer profile management and the admin approval queue.
 type OrganizerUseCase interface {
 	Me(ctx context.Context, userID uuid.UUID) (*domain.OrganizerProfile, error)
+	// FindOrganizer returns a single organizer profile by ID (administrators).
+	FindOrganizer(ctx context.Context, organizerID uuid.UUID) (*domain.OrganizerProfile, error)
+	// FindOrganizerByUserID returns the organizer profile owned by a user.
+	FindOrganizerByUserID(ctx context.Context, userID uuid.UUID) (*domain.OrganizerProfile, error)
 	List(ctx context.Context, status domain.OrganizerApprovalStatus, page, limit int) ([]*domain.OrganizerProfile, int64, error)
 	Approve(ctx context.Context, organizerID, adminID uuid.UUID) (*domain.OrganizerProfile, error)
 	Reject(ctx context.Context, organizerID, adminID uuid.UUID, reason string) (*domain.OrganizerProfile, error)
@@ -28,6 +32,14 @@ func NewOrganizerUseCase(organizerRepo domain.OrganizerRepository) OrganizerUseC
 }
 
 func (o *organizerUseCase) Me(ctx context.Context, userID uuid.UUID) (*domain.OrganizerProfile, error) {
+	return o.organizerRepo.FindByUserID(ctx, userID)
+}
+
+func (o *organizerUseCase) FindOrganizer(ctx context.Context, organizerID uuid.UUID) (*domain.OrganizerProfile, error) {
+	return o.organizerRepo.FindByID(ctx, organizerID)
+}
+
+func (o *organizerUseCase) FindOrganizerByUserID(ctx context.Context, userID uuid.UUID) (*domain.OrganizerProfile, error) {
 	return o.organizerRepo.FindByUserID(ctx, userID)
 }
 
