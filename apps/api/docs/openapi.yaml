@@ -491,10 +491,18 @@ paths:
           description: Event details
     put:
       tags: [Events]
-      summary: Update organizer-owned event
+      summary: Update organizer-owned event (sending empty cover_image clears cover image)
       responses:
         "200":
           description: Updated event
+    delete:
+      tags: [Events]
+      summary: Delete an organizer-owned draft event
+      responses:
+        "200":
+          description: Draft event deleted
+        "409":
+          description: Only draft events can be deleted
   /api/v1/events/{id}/publish:
     post:
       tags: [Events]
