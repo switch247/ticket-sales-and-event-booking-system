@@ -1,264 +1,420 @@
-import { Link } from "@tanstack/react-router"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Link, useParams } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
-import { Loader2, Ticket, Plus } from "lucide-react"
-import { useEffect, useState, type FormEvent } from "react"
+import { Edit, Loader2, Plus, Ticket } from "lucide-react"
+import { useState, type FormEvent } from "react"
+import { toast } from "sonner"
 
+import { useAuth } from "@/app/auth-context"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { toast } from "sonner"
 import { catalogApi, type TicketType } from "@/lib/catalog-api"
-import { useAuth } from "@/app/auth-context"
+import { formatCurrency } from "@/lib/format"
 
 export function TicketTypesPage() {
   const { t } = useTranslation()
   const { user } = useAuth()
+  const queryClient = useQueryClient()
+  const params = useParams({ strict: false }) as { eventId?: string }
   const searchParams = new URLSearchParams(window.location.search)
-  const eventId = searchParams.get("eventId") ?? ""
-  const [ticketTypes, setTicketTypes] = useState<TicketType[]>([])
-  const [loading, setLoading] = useState(true)
+  const eventId = params.eventId ?? searchParams.get("eventId") ?? ""
+
   const [form, setForm] = useState({
     name: "",
     description: "",
-    price_minor: 0,
-    quantity_total: 0,
+    price_etb: "500",
+    quantity_total: "100",
     sale_start: "",
     sale_end: "",
-    max_per_order: 10,
+    max_per_order: "10",
   })
-  const [submitting, setSubmitting] = useState(false)
+
+  const [editingTT, setEditingTT] = useState<TicketType | null>(null)
+  const [editName, setEditName] = useState("")
+  const [editDesc, setEditDesc] = useState("")
+  const [editPriceETB, setEditPriceETB] = useState("500")
+  const [editQty, setEditQty] = useState("100")
+  const [editMaxOrder, setEditMaxOrder] = useState("10")
 
   const isOrganizer = user?.role === "organizer"
 
-  useEffect(() => {
-    let active = true
-    async function loadTicketTypes() {
-      try {
-        setLoading(true)
-        const result = await catalogApi.listByEvent(eventId)
-        if (!active) return
-        setTicketTypes(result ?? [])
-      } catch (err) {
-        if (!active) return
-        toast.error(err instanceof Error ? err.message : t("common.error"))
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-    if (eventId) {
-      void loadTicketTypes()
-    }
-    return () => {
-      active = false
-    }
-  }, [eventId, t])
+  const ticketTypesQuery = useQuery({
+    queryKey: ["event-ticket-types", eventId],
+    queryFn: () => catalogApi.listByEvent(eventId),
+    enabled: Boolean(eventId),
+  })
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSubmitting(true)
-    try {
-      await catalogApi.createTicketType(eventId, {
-        name: form.name,
-        description: form.description || undefined,
-        price_minor: form.price_minor,
-        quantity_total: form.quantity_total,
-        sale_start: form.sale_start,
-        sale_end: form.sale_end,
-        max_per_order: form.max_per_order,
-      })
+  const createMutation = useMutation({
+    mutationFn: () =>
+      catalogApi.createTicketType(eventId, {
+        name: form.name.trim(),
+        description: form.description.trim() || undefined,
+        price_minor: Math.round(Number(form.price_etb) * 100),
+        quantity_total: Number(form.quantity_total),
+        sale_start: new Date(form.sale_start).toISOString(),
+        sale_end: new Date(form.sale_end).toISOString(),
+        max_per_order: Number(form.max_per_order) || 10,
+      }),
+    onSuccess: async () => {
       toast.success(t("events.ticketTypeCreated"))
       setForm({
         name: "",
         description: "",
-        price_minor: 0,
-        quantity_total: 0,
+        price_etb: "500",
+        quantity_total: "100",
         sale_start: "",
         sale_end: "",
-        max_per_order: 10,
+        max_per_order: "10",
       })
-      void window.location.reload()
-    } catch (err) {
+      await queryClient.invalidateQueries({
+        queryKey: ["event-ticket-types", eventId],
+      })
+    },
+    onError: (err) => {
       toast.error(err instanceof Error ? err.message : t("common.error"))
-    } finally {
-      setSubmitting(false)
-    }
+    },
+  })
+
+  const updateMutation = useMutation({
+    mutationFn: () => {
+      if (!editingTT) throw new Error("No ticket type selected")
+      return catalogApi.updateTicketType(editingTT.id, {
+        name: editName.trim(),
+        description: editDesc.trim() || undefined,
+        price_minor: Math.round(Number(editPriceETB) * 100),
+        quantity_total: Number(editQty),
+        max_per_order: Number(editMaxOrder) || 10,
+      })
+    },
+    onSuccess: async () => {
+      toast.success("Ticket type updated.")
+      setEditingTT(null)
+      await queryClient.invalidateQueries({
+        queryKey: ["event-ticket-types", eventId],
+      })
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : t("common.error"))
+    },
+  })
+
+  function openEdit(tt: TicketType) {
+    setEditingTT(tt)
+    setEditName(tt.name)
+    setEditDesc(tt.description ?? "")
+    setEditPriceETB(String(tt.price_minor / 100))
+    setEditQty(String(tt.quantity_total))
+    setEditMaxOrder(String(tt.max_per_order))
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    createMutation.mutate()
   }
 
   if (!isOrganizer) {
     return (
-      <div className="container py-10 text-center">
+      <div className="py-10 text-center">
         <h1 className="text-2xl font-semibold">{t("events.organizerOnly")}</h1>
+        <p className="mt-2 text-muted-foreground">
+          {t("events.organizerOnlyDesc")}
+        </p>
       </div>
     )
   }
 
+  const ticketTypes = ticketTypesQuery.data ?? []
+
   return (
-    <div className="container py-10">
-      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center mb-6">
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">
+          <h1 className="font-display text-3xl font-bold tracking-tight">
             {t("events.manageTicketTypes")}
           </h1>
-          <p className="mt-2 text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             {t("events.manageTicketTypesDesc")}
           </p>
         </div>
-        <Button asChild>
-          <Link
-            to={(`/events/${eventId}`) as any} // eslint-disable-line @typescript-eslint/no-explicit-any
-          >
-            <Ticket className="h-4 w-4 mr-2" />
+        <Button asChild variant="outline" className="w-fit rounded-full">
+          <Link to="/organizer/events/$eventId" params={{ eventId }}>
             {t("events.backToEvent")}
           </Link>
         </Button>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("events.addTicketType")}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <form className="space-y-5" onSubmit={handleSubmit}>
-            <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-6 md:grid-cols-2">
+        <Card className="rounded-2xl">
+          <CardHeader>
+            <CardTitle>{t("events.addTicketType")}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form className="space-y-4" onSubmit={handleSubmit}>
               <div className="space-y-2">
                 <Label htmlFor="name">{t("events.name")}</Label>
                 <Input
                   id="name"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="Regular / VIP"
                   required
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="price_minor">{t("events.price")}</Label>
+                <Label htmlFor="description">{t("events.description")}</Label>
                 <Input
-                  id="price_minor"
-                  type="number"
-                  value={form.price_minor}
+                  id="description"
+                  value={form.description}
                   onChange={(e) =>
-                    setForm({ ...form, price_minor: Number(e.target.value) })
+                    setForm({ ...form, description: e.target.value })
                   }
-                  required
-                  placeholder="0"
+                  placeholder="Includes standard entry"
                 />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="quantity_total">{t("events.quantity")}</Label>
-                <Input
-                  id="quantity_total"
-                  type="number"
-                  value={form.quantity_total}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      quantity_total: Number(e.target.value),
-                    })
-                  }
-                  required
-                />
+              <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-2">
+                  <Label htmlFor="price_etb">{t("events.price")}</Label>
+                  <Input
+                    id="price_etb"
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={form.price_etb}
+                    onChange={(e) =>
+                      setForm({ ...form, price_etb: e.target.value })
+                    }
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="quantity_total">{t("events.quantity")}</Label>
+                  <Input
+                    id="quantity_total"
+                    type="number"
+                    min={1}
+                    value={form.quantity_total}
+                    onChange={(e) =>
+                      setForm({ ...form, quantity_total: e.target.value })
+                    }
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="max_per_order">{t("events.maxPerOrder")}</Label>
+                  <Input
+                    id="max_per_order"
+                    type="number"
+                    min={1}
+                    value={form.max_per_order}
+                    onChange={(e) =>
+                      setForm({ ...form, max_per_order: e.target.value })
+                    }
+                    required
+                  />
+                </div>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="max_per_order">{t("events.maxPerOrder")}</Label>
-                <Input
-                  id="max_per_order"
-                  type="number"
-                  value={form.max_per_order}
-                  onChange={(e) =>
-                    setForm({ ...form, max_per_order: Number(e.target.value) })
-                  }
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <Label htmlFor="sale_start">{t("events.saleStartsAt")}</Label>
+                  <Input
+                    id="sale_start"
+                    type="datetime-local"
+                    value={form.sale_start}
+                    onChange={(e) =>
+                      setForm({ ...form, sale_start: e.target.value })
+                    }
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="sale_end">{t("events.saleEndsAt")}</Label>
+                  <Input
+                    id="sale_end"
+                    type="datetime-local"
+                    value={form.sale_end}
+                    onChange={(e) =>
+                      setForm({ ...form, sale_end: e.target.value })
+                    }
+                    required
+                  />
+                </div>
               </div>
-            </div>
+              <Button
+                type="submit"
+                className="w-full rounded-full"
+                disabled={createMutation.isPending}
+              >
+                {createMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Plus className="h-4 w-4" />
+                )}
+                {t("events.add")}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-2xl">
+          <CardHeader>
+            <CardTitle>{t("events.existingTicketTypes")}</CardTitle>
+            <CardDescription>
+              Edit pricing or capacity on existing tiers.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {ticketTypesQuery.isLoading ? (
+              <div className="space-y-3">
+                <Skeleton className="h-16 rounded-xl" />
+                <Skeleton className="h-16 rounded-xl" />
+              </div>
+            ) : ticketTypes.length === 0 ? (
+              <div className="py-8 text-center text-sm text-muted-foreground">
+                <Ticket className="mx-auto mb-2 h-8 w-8 opacity-50" />
+                {t("events.noTicketTypesYet")}
+              </div>
+            ) : (
+              ticketTypes.map((tt) => (
+                <div
+                  key={tt.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border p-4"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="font-semibold">{tt.name}</p>
+                      <Badge variant="outline" className="rounded-full text-xs">
+                        {tt.status}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {tt.quantity_sold} sold · {tt.remaining} {t("events.remaining")}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-display font-bold text-primary">
+                      {formatCurrency(tt.price_minor, tt.currency)}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="rounded-full"
+                      onClick={() => openEdit(tt)}
+                    >
+                      <Edit className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Dialog
+        open={Boolean(editingTT)}
+        onOpenChange={(open) => {
+          if (!open) setEditingTT(null)
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Ticket Type</DialogTitle>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              updateMutation.mutate()
+            }}
+          >
             <div className="space-y-2">
-              <Label htmlFor="description">{t("events.description")}</Label>
+              <Label htmlFor="edit-tt-name">{t("events.name")}</Label>
               <Input
-                id="description"
-                value={form.description}
-                onChange={(e) =>
-                  setForm({ ...form, description: e.target.value })
-                }
+                id="edit-tt-name"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                required
               />
             </div>
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="edit-tt-desc">{t("events.description")}</Label>
+              <Input
+                id="edit-tt-desc"
+                value={editDesc}
+                onChange={(e) => setEditDesc(e.target.value)}
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-3">
               <div className="space-y-2">
-                <Label htmlFor="sale_start">{t("events.saleStartsAt")}</Label>
+                <Label htmlFor="edit-tt-price">{t("events.price")}</Label>
                 <Input
-                  id="sale_start"
-                  type="datetime-local"
-                  value={form.sale_start}
-                  onChange={(e) =>
-                    setForm({ ...form, sale_start: e.target.value })
-                  }
+                  id="edit-tt-price"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={editPriceETB}
+                  onChange={(e) => setEditPriceETB(e.target.value)}
                   required
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="sale_end">{t("events.saleEndsAt")}</Label>
+                <Label htmlFor="edit-tt-qty">{t("events.quantity")}</Label>
                 <Input
-                  id="sale_end"
-                  type="datetime-local"
-                  value={form.sale_end}
-                  onChange={(e) => setForm({ ...form, sale_end: e.target.value })}
+                  id="edit-tt-qty"
+                  type="number"
+                  min={editingTT?.quantity_sold ?? 1}
+                  value={editQty}
+                  onChange={(e) => setEditQty(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-tt-max">{t("events.maxPerOrder")}</Label>
+                <Input
+                  id="edit-tt-max"
+                  type="number"
+                  min={1}
+                  value={editMaxOrder}
+                  onChange={(e) => setEditMaxOrder(e.target.value)}
                   required
                 />
               </div>
             </div>
-            <Button type="submit" className="w-full" disabled={submitting}>
-              {submitting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : null}
-              <Plus className="h-4 w-4 mr-2" />
-              {t("events.add")}
-            </Button>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setEditingTT(null)}
+              >
+                {t("admin.cancel")}
+              </Button>
+              <Button type="submit" disabled={updateMutation.isPending}>
+                {updateMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : null}
+                Save Changes
+              </Button>
+            </DialogFooter>
           </form>
-        </CardContent>
-      </Card>
-
-      <div className="mt-8">
-        <h2 className="text-xl font-semibold mb-4">
-          {t("events.existingTicketTypes")}
-        </h2>
-        {loading ? (
-          <div className="space-y-3">
-            {[1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-20" />
-            ))}
-          </div>
-        ) : ticketTypes.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {t("events.noTicketTypesYet")}
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {ticketTypes.map((tt) => (
-              <Card key={tt.id}>
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium">{tt.name}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {tt.price_minor / 100} {tt.currency}
-                      </p>
-                    </div>
-                    <div className="flex gap-2">
-                      <span className="text-xs px-2 py-1 rounded bg-muted text-muted-foreground">
-                        {tt.remaining} {t("events.remaining")}
-                      </span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
-      </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

@@ -72,12 +72,16 @@ func (h *FinanceHandler) UpdateSettings(c *gin.Context) {
 		return
 	}
 	settings, err := h.financeUC.UpdateSettings(c.Request.Context(), claims.UserID, application.UpdatePlatformSettingsInput{
-		DefaultCurrency:     req.DefaultCurrency,
-		PlatformFeeBPS:      req.PlatformFeeBPS,
-		PayoutFeeBPS:        req.PayoutFeeBPS,
-		Timezone:            req.Timezone,
-		SupportEmail:        req.SupportEmail,
-		PayoutAccountSchema: req.PayoutAccountSchema,
+		DefaultCurrency:         req.DefaultCurrency,
+		PlatformFeeBPS:          req.PlatformFeeBPS,
+		PayoutFeeBPS:            req.PayoutFeeBPS,
+		Timezone:                req.Timezone,
+		SupportEmail:            req.SupportEmail,
+		PayoutAccountSchema:     req.PayoutAccountSchema,
+		RefundEnabledForOnline:  req.RefundEnabledForOnline,
+		RefundEnabledForPOS:     req.RefundEnabledForPOS,
+		RefundMinTakePercentBPS: req.RefundMinTakePercentBPS,
+		POSCanScan:              req.POSCanScan,
 	})
 	if err != nil {
 		response.HandleError(c, err)
@@ -98,6 +102,7 @@ func (h *FinanceHandler) GetPublicSettings(c *gin.Context) {
 		"platform_fee_bps":      settings.PlatformFeeBPS,
 		"support_email":         settings.SupportEmail,
 		"payout_account_schema": settings.PayoutAccountSchema,
+		"pos_can_scan":          settings.POSCanScan,
 	})
 }
 
@@ -666,4 +671,65 @@ func (h *FinanceHandler) RejectRefundRequest(c *gin.Context) {
 		return
 	}
 	response.OK(c, dto.ToRefundRequestResponse(rejected))
+}
+
+// ListOrganizerEventSales returns online and POS bookings for an organizer-owned event.
+func (h *FinanceHandler) ListOrganizerEventSales(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	eventID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid event id", "id must be a UUID")
+		return
+	}
+	page, limit := parsePageLimit(c)
+	channel := c.Query("channel")
+	items, total, err := h.financeUC.ListOrganizerEventSales(c.Request.Context(), claims.UserID, eventID, channel, page, limit)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	out := make([]dto.BookingResponse, 0, len(items))
+	for _, b := range items {
+		out = append(out, dto.ToBookingResponse(b, nil, nil))
+	}
+	response.OKWithMeta(c, out, response.Meta{Total: total, Page: page, Limit: limit})
+}
+
+// AdminGetOrganizerDashboard returns financial and sales KPIs for a specific organizer profile.
+func (h *FinanceHandler) AdminGetOrganizerDashboard(c *gin.Context) {
+	profileID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid organizer id", "id must be a UUID")
+		return
+	}
+	dash, err := h.financeUC.GetOrganizerDashboardByProfileID(c.Request.Context(), profileID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToOrganizerDashboardResponse(dash))
+}
+
+// AdminListOrganizerPayouts returns payout request history for a specific organizer profile.
+func (h *FinanceHandler) AdminListOrganizerPayouts(c *gin.Context) {
+	profileID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid organizer id", "id must be a UUID")
+		return
+	}
+	page, limit := parsePageLimit(c)
+	items, total, err := h.financeUC.ListOrganizerPayoutsByProfileID(c.Request.Context(), profileID, page, limit)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	out := make([]dto.PayoutRequestResponse, 0, len(items))
+	for _, p := range items {
+		out = append(out, dto.ToPayoutRequestResponse(p))
+	}
+	response.OKWithMeta(c, out, response.Meta{Total: total, Page: page, Limit: limit})
 }

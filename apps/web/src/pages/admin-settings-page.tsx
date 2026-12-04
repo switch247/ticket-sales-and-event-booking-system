@@ -1,7 +1,9 @@
-import { Loader2, Save } from "lucide-react"
-import { useEffect, useState, type FormEvent } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Loader2, Pencil, Save, Settings } from "lucide-react"
+import { useState, type FormEvent } from "react"
 import { toast } from "sonner"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -10,186 +12,331 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { financeApi, type PayoutAccountSchema } from "@/lib/finance-api"
+import { financeApi, type PlatformSettings } from "@/lib/finance-api"
 
-export function AdminSettingsPage() {
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [currency, setCurrency] = useState("ETB")
-  const [platformFeeBPS, setPlatformFeeBPS] = useState(500)
-  const [payoutFeeBPS, setPayoutFeeBPS] = useState(0)
-  const [timezone, setTimezone] = useState("Africa/Addis_Ababa")
-  const [supportEmail, setSupportEmail] = useState("")
-  const [schemaText, setSchemaText] = useState("{}")
+function AdminSettingsForm({
+  settings,
+  isEditing,
+  onDone,
+}: {
+  settings: PlatformSettings
+  isEditing: boolean
+  onDone: () => void
+}) {
+  const queryClient = useQueryClient()
+  const [currency, setCurrency] = useState(settings.default_currency)
+  const [platformFeeBps, setPlatformFeeBps] = useState(
+    String(settings.platform_fee_bps),
+  )
+  const [payoutFeeBps, setPayoutFeeBps] = useState(
+    String(settings.payout_fee_bps),
+  )
+  const [timezone, setTimezone] = useState(settings.timezone)
+  const [supportEmail, setSupportEmail] = useState(settings.support_email ?? "")
+  const [posCanScan, setPosCanScan] = useState(Boolean(settings.pos_can_scan))
+  const [refundOnline, setRefundOnline] = useState(
+    Boolean(settings.refund_enabled_for_online),
+  )
+  const [refundPOS, setRefundPOS] = useState(
+    Boolean(settings.refund_enabled_for_pos),
+  )
 
-  useEffect(() => {
-    let active = true
-    async function load() {
-      try {
-        setLoading(true)
-        const s = await financeApi.getSettings()
-        if (!active) return
-        setCurrency(s.default_currency)
-        setPlatformFeeBPS(s.platform_fee_bps)
-        setPayoutFeeBPS(s.payout_fee_bps)
-        setTimezone(s.timezone)
-        setSupportEmail(s.support_email ?? "")
-        setSchemaText(JSON.stringify(s.payout_account_schema ?? {}, null, 2))
-      } catch (err) {
-        if (!active) return
-        toast.error(
-          err instanceof Error ? err.message : "Failed to load settings",
-        )
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-    void load()
-    return () => {
-      active = false
-    }
-  }, [])
-
-  async function handleSave(e: FormEvent) {
-    e.preventDefault()
-    let parsedSchema: PayoutAccountSchema
-    try {
-      parsedSchema = JSON.parse(schemaText) as PayoutAccountSchema
-    } catch {
-      toast.error("Payout account schema must be valid JSON")
-      return
-    }
-
-    setSaving(true)
-    try {
-      await financeApi.updateSettings({
-        default_currency: currency.toUpperCase(),
-        platform_fee_bps: Number(platformFeeBPS),
-        payout_fee_bps: Number(payoutFeeBPS),
-        timezone,
-        support_email: supportEmail,
-        payout_account_schema: parsedSchema,
-      })
+  const saveMutation = useMutation({
+    mutationFn: () =>
+      financeApi.updateSettings({
+        default_currency: currency.trim().toUpperCase(),
+        platform_fee_bps: Number(platformFeeBps) || 0,
+        payout_fee_bps: Number(payoutFeeBps) || 0,
+        timezone: timezone.trim(),
+        support_email: supportEmail.trim() || undefined,
+        pos_can_scan: posCanScan,
+        refund_enabled_for_online: refundOnline,
+        refund_enabled_for_pos: refundPOS,
+      }),
+    onSuccess: async () => {
       toast.success("Platform settings saved")
-    } catch (err) {
+      await queryClient.invalidateQueries({ queryKey: ["admin-settings"] })
+      await queryClient.invalidateQueries({ queryKey: ["public-settings"] })
+      onDone()
+    },
+    onError: (err) => {
       toast.error(err instanceof Error ? err.message : "Failed to save settings")
-    } finally {
-      setSaving(false)
-    }
-  }
+    },
+  })
 
-  if (loading) {
+  if (!isEditing) {
     return (
-      <div className="container space-y-4 py-10">
-        <Skeleton className="h-8 w-56" />
-        <Skeleton className="h-96 w-full" />
+      <div className="divide-y text-sm">
+        <div className="flex items-center justify-between py-3">
+          <span className="text-muted-foreground">Default Currency</span>
+          <span className="font-mono font-semibold">
+            {settings.default_currency}
+          </span>
+        </div>
+        <div className="flex items-center justify-between py-3">
+          <span className="text-muted-foreground">Timezone</span>
+          <span className="font-medium">{settings.timezone}</span>
+        </div>
+        <div className="flex items-center justify-between py-3">
+          <span className="text-muted-foreground">Platform Fee</span>
+          <span className="font-medium">
+            {(settings.platform_fee_bps / 100).toFixed(2)}% (
+            {settings.platform_fee_bps} bps)
+          </span>
+        </div>
+        <div className="flex items-center justify-between py-3">
+          <span className="text-muted-foreground">Payout Fee</span>
+          <span className="font-medium">
+            {(settings.payout_fee_bps / 100).toFixed(2)}% (
+            {settings.payout_fee_bps} bps)
+          </span>
+        </div>
+        <div className="flex items-center justify-between py-3">
+          <span className="text-muted-foreground">Support Email</span>
+          <span className="font-medium">
+            {settings.support_email || "Not set"}
+          </span>
+        </div>
+        <div className="flex items-center justify-between py-3">
+          <span className="text-muted-foreground">
+            POS Staff Can Scan Tickets
+          </span>
+          <Badge variant={settings.pos_can_scan ? "default" : "secondary"}>
+            {settings.pos_can_scan ? "Enabled" : "Disabled"}
+          </Badge>
+        </div>
+        <div className="flex items-center justify-between py-3">
+          <span className="text-muted-foreground">Online Booking Refunds</span>
+          <Badge
+            variant={
+              settings.refund_enabled_for_online ? "default" : "secondary"
+            }
+          >
+            {settings.refund_enabled_for_online ? "Enabled" : "Disabled"}
+          </Badge>
+        </div>
+        <div className="flex items-center justify-between py-3">
+          <span className="text-muted-foreground">POS Sale Refunds</span>
+          <Badge
+            variant={settings.refund_enabled_for_pos ? "default" : "secondary"}
+          >
+            {settings.refund_enabled_for_pos ? "Enabled" : "Disabled"}
+          </Badge>
+        </div>
       </div>
     )
   }
 
   return (
-    <div className="container max-w-3xl space-y-6 py-10">
+    <form
+      className="space-y-5"
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault()
+        saveMutation.mutate()
+      }}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="default-currency">Default Currency</Label>
+          <Input
+            id="default-currency"
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value)}
+            maxLength={3}
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="timezone">Timezone</Label>
+          <Input
+            id="timezone"
+            value={timezone}
+            onChange={(e) => setTimezone(e.target.value)}
+            required
+          />
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="platform-fee-bps">
+            Platform Fee (BPS, 500 = 5%)
+          </Label>
+          <Input
+            id="platform-fee-bps"
+            type="number"
+            min={0}
+            max={10000}
+            value={platformFeeBps}
+            onChange={(e) => setPlatformFeeBps(e.target.value)}
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="payout-fee-bps">Payout Fee (BPS)</Label>
+          <Input
+            id="payout-fee-bps"
+            type="number"
+            min={0}
+            max={10000}
+            value={payoutFeeBps}
+            onChange={(e) => setPayoutFeeBps(e.target.value)}
+            required
+          />
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="support-email">Support Email</Label>
+        <Input
+          id="support-email"
+          type="email"
+          value={supportEmail}
+          onChange={(e) => setSupportEmail(e.target.value)}
+          placeholder="support@ticketflow.local"
+        />
+      </div>
+
+      <div className="space-y-3 rounded-xl border p-4">
+        <p className="text-xs font-bold uppercase tracking-wider text-primary">
+          Permissions &amp; Policies
+        </p>
+
+        <label className="flex cursor-pointer items-center justify-between gap-3 text-sm">
+          <div>
+            <p className="font-medium">Allow POS staff to scan tickets</p>
+            <p className="text-xs text-muted-foreground">
+              Grants POS accounts access to the Gate Scanner for their assigned events.
+            </p>
+          </div>
+          <Checkbox
+            checked={posCanScan}
+            onCheckedChange={(v) => setPosCanScan(v === true)}
+          />
+        </label>
+
+        <label className="flex cursor-pointer items-center justify-between gap-3 border-t pt-3 text-sm">
+          <div>
+            <p className="font-medium">Enable online booking refunds</p>
+            <p className="text-xs text-muted-foreground">
+              Allow attendees to request refunds on paid online bookings.
+            </p>
+          </div>
+          <Checkbox
+            checked={refundOnline}
+            onCheckedChange={(v) => setRefundOnline(v === true)}
+          />
+        </label>
+
+        <label className="flex cursor-pointer items-center justify-between gap-3 border-t pt-3 text-sm">
+          <div>
+            <p className="font-medium">Enable POS sale refunds</p>
+            <p className="text-xs text-muted-foreground">
+              Allow organizers/admins to reverse cash POS bookings.
+            </p>
+          </div>
+          <Checkbox
+            checked={refundPOS}
+            onCheckedChange={(v) => setRefundPOS(v === true)}
+          />
+        </label>
+      </div>
+
+      <div className="flex justify-end gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          className="rounded-full"
+          onClick={() => {
+            setCurrency(settings.default_currency)
+            setPlatformFeeBps(String(settings.platform_fee_bps))
+            setPayoutFeeBps(String(settings.payout_fee_bps))
+            setTimezone(settings.timezone)
+            setSupportEmail(settings.support_email ?? "")
+            setPosCanScan(Boolean(settings.pos_can_scan))
+            setRefundOnline(Boolean(settings.refund_enabled_for_online))
+            setRefundPOS(Boolean(settings.refund_enabled_for_pos))
+            onDone()
+          }}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          className="rounded-full px-6"
+          disabled={saveMutation.isPending}
+        >
+          {saveMutation.isPending ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Save className="h-4 w-4" />
+          )}
+          Save Settings
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+export function AdminSettingsPage() {
+  const [isEditing, setIsEditing] = useState(false)
+  const settingsQuery = useQuery({
+    queryKey: ["admin-settings"],
+    queryFn: financeApi.getSettings,
+  })
+
+  if (settingsQuery.isLoading || !settingsQuery.data) {
+    return <Skeleton className="h-96 w-full max-w-2xl rounded-2xl" />
+  }
+
+  return (
+    <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Platform Settings</h1>
-        <p className="mt-1 text-muted-foreground">
-          Configure platform commission rates, payout fees, and the Ethiopian
-          bank/wallet payout schema.
+        <h1 className="font-display text-3xl font-bold tracking-tight">
+          Platform Settings
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Configure platform fees, currency, refund policies, and role permissions.
         </p>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Fees & Payout Configuration</CardTitle>
-          <CardDescription>
-            Fee updates apply to new bookings only; historical bookings preserve
-            their original fee snapshot.
-          </CardDescription>
+      <Card className="rounded-2xl">
+        <CardHeader className="flex flex-row items-start justify-between gap-4">
+          <div>
+            <CardTitle className="font-display flex items-center gap-2 text-lg">
+              <Settings className="h-5 w-5 text-primary" />
+              General &amp; Financial Configuration
+            </CardTitle>
+            <CardDescription>
+              Stored in PostgreSQL and applied immediately across the platform.
+            </CardDescription>
+          </div>
+          {!isEditing ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={() => setIsEditing(true)}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Edit Settings
+            </Button>
+          ) : null}
         </CardHeader>
         <CardContent>
-          <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor="platformFeeBPS">
-                  Platform Fee (basis points, 500 = 5%)
-                </Label>
-                <Input
-                  id="platformFeeBPS"
-                  type="number"
-                  min={0}
-                  max={10000}
-                  value={platformFeeBPS}
-                  onChange={(e) => setPlatformFeeBPS(Number(e.target.value))}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="payoutFeeBPS">Payout Fee (basis points)</Label>
-                <Input
-                  id="payoutFeeBPS"
-                  type="number"
-                  min={0}
-                  max={10000}
-                  value={payoutFeeBPS}
-                  onChange={(e) => setPayoutFeeBPS(Number(e.target.value))}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="currency">Default Currency</Label>
-                <Input
-                  id="currency"
-                  maxLength={3}
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="timezone">Timezone</Label>
-                <Input
-                  id="timezone"
-                  value={timezone}
-                  onChange={(e) => setTimezone(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <Label htmlFor="supportEmail">Support Email</Label>
-              <Input
-                id="supportEmail"
-                type="email"
-                placeholder="support@ticketflow.local"
-                value={supportEmail}
-                onChange={(e) => setSupportEmail(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1">
-              <Label htmlFor="payoutSchema">
-                Payout Account Schema (Ethiopian Banks & Wallets JSON)
-              </Label>
-              <textarea
-                id="payoutSchema"
-                rows={12}
-                value={schemaText}
-                onChange={(e) => setSchemaText(e.target.value)}
-                className="w-full rounded-md border border-input bg-background p-3 font-mono text-xs"
-              />
-            </div>
-
-            <Button type="submit" disabled={saving}>
-              {saving ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Save className="h-4 w-4" />
-              )}
-              Save Settings
-            </Button>
-          </form>
+          <AdminSettingsForm
+            key={settingsQuery.data.updated_at}
+            settings={settingsQuery.data}
+            isEditing={isEditing}
+            onDone={() => setIsEditing(false)}
+          />
         </CardContent>
       </Card>
     </div>
   )
 }
-

@@ -18,7 +18,8 @@ import {
 } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 
-import { EventCard, getCategoryLabel } from "@/components/events/event-card"
+import { EventCard } from "@/components/events/event-card"
+import { getCategoryLabel } from "@/lib/constants"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { catalogApi, type EventCategory } from "@/lib/catalog-api"

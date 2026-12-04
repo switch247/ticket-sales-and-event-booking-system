@@ -54,15 +54,19 @@ func (j *JSONMap) Scan(value any) error {
 
 // PlatformSettingsModel maps to platform_settings.
 type PlatformSettingsModel struct {
-	ID                  int16      `gorm:"type:smallint;primaryKey;default:1"`
-	DefaultCurrency     string     `gorm:"type:char(3);not null;default:'ETB'"`
-	PlatformFeeBPS      int        `gorm:"column:platform_fee_bps;type:integer;not null;default:500"`
-	PayoutFeeBPS        int        `gorm:"column:payout_fee_bps;type:integer;not null;default:0"`
-	Timezone            string     `gorm:"type:varchar(64);not null;default:'Africa/Addis_Ababa'"`
-	SupportEmail        *string    `gorm:"type:varchar(255)"`
-	PayoutAccountSchema JSONMap    `gorm:"column:payout_account_schema;type:jsonb;not null"`
-	UpdatedBy           *uuid.UUID `gorm:"type:uuid"`
-	UpdatedAt           time.Time  `gorm:"type:timestamptz;not null"`
+	ID                      int16      `gorm:"type:smallint;primaryKey;default:1"`
+	DefaultCurrency         string     `gorm:"type:char(3);not null;default:'ETB'"`
+	PlatformFeeBPS          int        `gorm:"column:platform_fee_bps;type:integer;not null;default:500"`
+	PayoutFeeBPS            int        `gorm:"column:payout_fee_bps;type:integer;not null;default:0"`
+	Timezone                string     `gorm:"type:varchar(64);not null;default:'Africa/Addis_Ababa'"`
+	SupportEmail            *string    `gorm:"type:varchar(255)"`
+	PayoutAccountSchema     JSONMap    `gorm:"column:payout_account_schema;type:jsonb;not null"`
+	RefundEnabledForOnline  bool       `gorm:"column:refund_enabled_for_online;not null;default:true"`
+	RefundEnabledForPOS     bool       `gorm:"column:refund_enabled_for_pos;not null;default:false"`
+	RefundMinTakePercentBPS int        `gorm:"column:refund_min_take_percent_bps;type:integer;not null;default:500"`
+	POSCanScan              bool       `gorm:"column:pos_can_scan;not null;default:false"`
+	UpdatedBy               *uuid.UUID `gorm:"type:uuid"`
+	UpdatedAt               time.Time  `gorm:"type:timestamptz;not null"`
 }
 
 func (PlatformSettingsModel) TableName() string {
@@ -78,15 +82,19 @@ func (m *PlatformSettingsModel) ToDomain() *domain.PlatformSettings {
 		schema = map[string]any(m.PayoutAccountSchema)
 	}
 	return &domain.PlatformSettings{
-		ID:                  m.ID,
-		DefaultCurrency:     m.DefaultCurrency,
-		PlatformFeeBPS:      m.PlatformFeeBPS,
-		PayoutFeeBPS:        m.PayoutFeeBPS,
-		Timezone:            m.Timezone,
-		SupportEmail:        m.SupportEmail,
-		PayoutAccountSchema: schema,
-		UpdatedBy:           m.UpdatedBy,
-		UpdatedAt:           m.UpdatedAt,
+		ID:                      m.ID,
+		DefaultCurrency:         m.DefaultCurrency,
+		PlatformFeeBPS:          m.PlatformFeeBPS,
+		PayoutFeeBPS:            m.PayoutFeeBPS,
+		Timezone:                m.Timezone,
+		SupportEmail:            m.SupportEmail,
+		PayoutAccountSchema:     schema,
+		RefundEnabledForOnline:  m.RefundEnabledForOnline,
+		RefundEnabledForPOS:     m.RefundEnabledForPOS,
+		RefundMinTakePercentBPS: m.RefundMinTakePercentBPS,
+		POSCanScan:              m.POSCanScan,
+		UpdatedBy:               m.UpdatedBy,
+		UpdatedAt:               m.UpdatedAt,
 	}
 }
 

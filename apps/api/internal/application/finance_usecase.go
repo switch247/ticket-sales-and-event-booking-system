@@ -37,8 +37,11 @@ type FinanceUseCase interface {
 	ListOrganizerPayoutRequests(ctx context.Context, organizerUserID uuid.UUID, page, limit int) ([]*domain.PayoutRequest, int64, error)
 	CancelPayoutRequest(ctx context.Context, organizerUserID, requestID uuid.UUID) (*domain.PayoutRequest, error)
 	GetOrganizerDashboard(ctx context.Context, organizerUserID uuid.UUID) (*domain.OrganizerDashboard, error)
+	ListOrganizerEventSales(ctx context.Context, organizerUserID, eventID uuid.UUID, channel string, page, limit int) ([]*domain.Booking, int64, error)
 
 	// Admin finance, payouts, ledger & management
+	GetOrganizerDashboardByProfileID(ctx context.Context, profileID uuid.UUID) (*domain.OrganizerDashboard, error)
+	ListOrganizerPayoutsByProfileID(ctx context.Context, profileID uuid.UUID, page, limit int) ([]*domain.PayoutRequest, int64, error)
 	ListAllPayoutRequests(ctx context.Context, status string, page, limit int) ([]*domain.PayoutRequest, int64, error)
 	ApprovePayoutRequest(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*domain.PayoutRequest, error)
 	RejectPayoutRequest(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*domain.PayoutRequest, error)
@@ -75,6 +78,7 @@ type UpdatePlatformSettingsInput struct {
 	RefundEnabledForOnline    *bool
 	RefundEnabledForPOS       *bool
 	RefundMinTakePercentBPS   *int
+	POSCanScan                *bool
 }
 
 type CreatePayoutAccountInput struct {
@@ -213,6 +217,22 @@ func (u *financeUseCase) UpdateSettings(ctx context.Context, adminID uuid.UUID, 
 	}
 	if in.PayoutAccountSchema != nil {
 		settings.PayoutAccountSchema = in.PayoutAccountSchema
+	}
+	if in.RefundEnabledForOnline != nil {
+		settings.RefundEnabledForOnline = *in.RefundEnabledForOnline
+	}
+	if in.RefundEnabledForPOS != nil {
+		settings.RefundEnabledForPOS = *in.RefundEnabledForPOS
+	}
+	if in.RefundMinTakePercentBPS != nil {
+		if *in.RefundMinTakePercentBPS < 0 || *in.RefundMinTakePercentBPS > 10000 {
+			validationErrs["refund_min_take_percent_bps"] = "must be between 0 and 10000"
+		} else {
+			settings.RefundMinTakePercentBPS = *in.RefundMinTakePercentBPS
+		}
+	}
+	if in.POSCanScan != nil {
+		settings.POSCanScan = *in.POSCanScan
 	}
 
 	if len(validationErrs) > 0 {
@@ -534,6 +554,40 @@ func (u *financeUseCase) GetOrganizerDashboard(ctx context.Context, organizerUse
 		return nil, err
 	}
 	return u.ledgerRepo.GetOrganizerDashboard(ctx, profile.ID)
+}
+
+func (u *financeUseCase) ListOrganizerEventSales(ctx context.Context, organizerUserID, eventID uuid.UUID, channel string, page, limit int) ([]*domain.Booking, int64, error) {
+	profile, err := u.organizerRepo.FindByUserID(ctx, organizerUserID)
+	if err != nil {
+		return nil, 0, err
+	}
+	event, err := u.eventRepo.FindByID(ctx, eventID)
+	if err != nil {
+		return nil, 0, err
+	}
+	if event.OrganizerID != profile.ID {
+		return nil, 0, domain.NewNotFound("event", eventID)
+	}
+	return u.ledgerRepo.ListAllSales(ctx, domain.AdminSaleFilter{
+		EventID: &eventID,
+		Channel: strings.TrimSpace(channel),
+		Page:    page,
+		Limit:   limit,
+	})
+}
+
+func (u *financeUseCase) GetOrganizerDashboardByProfileID(ctx context.Context, profileID uuid.UUID) (*domain.OrganizerDashboard, error) {
+	if _, err := u.organizerRepo.FindByID(ctx, profileID); err != nil {
+		return nil, err
+	}
+	return u.ledgerRepo.GetOrganizerDashboard(ctx, profileID)
+}
+
+func (u *financeUseCase) ListOrganizerPayoutsByProfileID(ctx context.Context, profileID uuid.UUID, page, limit int) ([]*domain.PayoutRequest, int64, error) {
+	if _, err := u.organizerRepo.FindByID(ctx, profileID); err != nil {
+		return nil, 0, err
+	}
+	return u.payoutRepo.ListRequestsByOrganizer(ctx, profileID, page, limit)
 }
 
 // --- Admin Finance & Management ---

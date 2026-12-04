@@ -134,7 +134,7 @@ func TestIntegration_OversellPrevention(t *testing.T) {
 	ttRepo := postgres.NewTicketTypeRepository(db)
 	assignmentRepo := postgres.NewEventAssignmentRepository(db)
 
-	bookingUC := application.NewBookingUseCase(bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, db)
+	bookingUC := application.NewBookingUseCase(bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, nil, nil, db)
 
 	// First booking for the last ticket should succeed
 	b1, err := bookingUC.CreateBooking(ctx, &attendeeID, application.CreateBookingInput{
@@ -176,7 +176,7 @@ func TestIntegration_DuplicatePaymentPrevention(t *testing.T) {
 	ttRepo := postgres.NewTicketTypeRepository(db)
 	assignmentRepo := postgres.NewEventAssignmentRepository(db)
 
-	bookingUC := application.NewBookingUseCase(bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, db)
+	bookingUC := application.NewBookingUseCase(bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, nil, nil, db)
 
 	// Create a booking
 	idempotencyKey := "dup-pay-key-1"
@@ -220,7 +220,7 @@ func TestIntegration_UnauthorizedBookingAccess(t *testing.T) {
 	ttRepo := postgres.NewTicketTypeRepository(db)
 	assignmentRepo := postgres.NewEventAssignmentRepository(db)
 
-	bookingUC := application.NewBookingUseCase(bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, db)
+	bookingUC := application.NewBookingUseCase(bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, nil, nil, db)
 
 	// Attendee 1 creates a booking
 	booking, err := bookingUC.CreateBooking(ctx, &attendee1, application.CreateBookingInput{
@@ -250,7 +250,7 @@ func TestIntegration_QRTicketGeneration(t *testing.T) {
 	ttRepo := postgres.NewTicketTypeRepository(db)
 	assignmentRepo := postgres.NewEventAssignmentRepository(db)
 
-	bookingUC := application.NewBookingUseCase(bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, db)
+	bookingUC := application.NewBookingUseCase(bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, nil, nil, db)
 
 	// Create and pay for a booking with quantity=3
 	idempotencyKey := "qr-test-key"
@@ -315,7 +315,7 @@ func TestIntegration_ScannerCheckInDuplicatePrevention(t *testing.T) {
 	eventRepo := postgres.NewEventRepository(db)
 	ttRepo := postgres.NewTicketTypeRepository(db)
 
-	bookingUC := application.NewBookingUseCase(bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, db)
+	bookingUC := application.NewBookingUseCase(bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, nil, nil, db)
 
 	// Create and pay for a booking
 	idempotencyKey := "scan-test-key"
@@ -366,7 +366,7 @@ func TestIntegration_ScannerNotAssignedDenied(t *testing.T) {
 	ttRepo := postgres.NewTicketTypeRepository(db)
 	assignmentRepo := postgres.NewEventAssignmentRepository(db)
 
-	bookingUC := application.NewBookingUseCase(bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, db)
+	bookingUC := application.NewBookingUseCase(bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, nil, nil, db)
 
 	// Create and pay for a booking
 	idempotencyKey := "scan-unauth-key"
@@ -422,7 +422,7 @@ func TestIntegration_POSSale(t *testing.T) {
 		CreatedAt:      time.Now().UTC(),
 	}))
 
-	bookingUC := application.NewBookingUseCase(bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, db)
+	bookingUC := application.NewBookingUseCase(bookingRepo, ticketRepo, eventRepo, ttRepo, assignmentRepo, nil, nil, db)
 
 	// POS sale (cash, immediate tickets)
 	booking, err := bookingUC.CreatePOSSale(ctx, posUserID, domain.RolePOS, application.CreatePOSSaleInput{

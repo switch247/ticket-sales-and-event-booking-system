@@ -525,6 +525,7 @@ func TestAuthUseCase_DeleteAccount(t *testing.T) {
 
 	t.Run("success", func(t *testing.T) {
 		uc, userRepo, sessRepo, _, _, _ := setupAuthUseCase()
+		userRepo.On("FindByID", ctx, userID).Return(&domain.User{ID: userID, Role: domain.RoleAttendee}, nil)
 		userRepo.On("AnonymizeAndDelete", ctx, userID, mock.Anything).Return(nil)
 		sessRepo.On("DeleteByUserID", ctx, userID).Return(nil)
 
@@ -534,10 +535,20 @@ func TestAuthUseCase_DeleteAccount(t *testing.T) {
 		sessRepo.AssertExpectations(t)
 	})
 
+	t.Run("forbidden_non_attendee", func(t *testing.T) {
+		uc, userRepo, _, _, _, _ := setupAuthUseCase()
+		orgID := uuid.New()
+		userRepo.On("FindByID", ctx, orgID).Return(&domain.User{ID: orgID, Role: domain.RoleOrganizer}, nil)
+
+		err := uc.DeleteAccount(ctx, orgID)
+		assert.ErrorIs(t, err, domain.ErrForbidden)
+		userRepo.AssertExpectations(t)
+	})
+
 	t.Run("not_found", func(t *testing.T) {
 		uc, userRepo, _, _, _, _ := setupAuthUseCase()
 		unknownID := uuid.New()
-		userRepo.On("AnonymizeAndDelete", ctx, unknownID, mock.Anything).Return(domain.ErrNotFound)
+		userRepo.On("FindByID", ctx, unknownID).Return((*domain.User)(nil), domain.ErrNotFound)
 
 		err := uc.DeleteAccount(ctx, unknownID)
 		assert.ErrorIs(t, err, domain.ErrNotFound)

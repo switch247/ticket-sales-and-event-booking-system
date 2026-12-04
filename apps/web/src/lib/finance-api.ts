@@ -37,6 +37,10 @@ export type PlatformSettings = {
   timezone: string
   support_email?: string
   payout_account_schema: PayoutAccountSchema
+  refund_enabled_for_online: boolean
+  refund_enabled_for_pos: boolean
+  refund_min_take_percent_bps: number
+  pos_can_scan: boolean
   updated_at: string
 }
 
@@ -123,6 +127,7 @@ export type OrganizerDashboard = {
   available_minor: number
   lifetime_gross_minor: number
   lifetime_fees_minor: number
+  net_payable_minor: number
   lifetime_payouts_minor: number
   events_total: number
   events_published: number
@@ -132,6 +137,8 @@ export type OrganizerDashboard = {
   pos_bookings_count: number
   pending_payouts_count: number
   pending_payouts_minor: number
+  approved_payouts_count: number
+  approved_payouts_minor: number
   events: EventSalesSummary[]
 }
 
@@ -147,12 +154,15 @@ export type AdminDashboard = {
   online_bookings_count: number
   pos_bookings_count: number
   tickets_issued: number
+  tickets_sold: number
   tickets_checked_in: number
   gross_sales_minor: number
   platform_revenue_minor: number
   organizer_payable_minor: number
   pending_payouts_count: number
   pending_payouts_minor: number
+  approved_payouts_count: number
+  rejected_payouts_count: number
   approved_payouts_total_minor: number
   ledger_reconciled: boolean
 }
@@ -251,12 +261,38 @@ export const financeApi = {
       platform_fee_bps: number
       support_email?: string
       payout_account_schema: PayoutAccountSchema
-    }>("/public/settings")
+      pos_can_scan: boolean
+    }>("/settings/public")
+  },
+
+  // Organizer event sales
+  listOrganizerEventSales(
+    eventId: string,
+    params?: { channel?: string; page?: number; limit?: number },
+  ) {
+    const qs = new URLSearchParams({
+      page: String(params?.page ?? 1),
+      limit: String(params?.limit ?? 25),
+    })
+    if (params?.channel) qs.set("channel", params.channel)
+    return apiFetchWithMeta<Booking[]>(
+      `/organizer/events/${eventId}/sales?${qs.toString()}`,
+    )
   },
 
   // Admin finance & management
   getAdminDashboard() {
     return apiFetch<AdminDashboard>("/admin/dashboard")
+  },
+
+  getAdminOrganizerDashboard(profileId: string) {
+    return apiFetch<OrganizerDashboard>(`/admin/organizers/${profileId}/dashboard`)
+  },
+
+  listAdminOrganizerPayouts(profileId: string, page = 1, limit = 20) {
+    return apiFetchWithMeta<PayoutRequest[]>(
+      `/admin/organizers/${profileId}/payouts?page=${page}&limit=${limit}`,
+    )
   },
 
   getSettings() {
@@ -270,6 +306,10 @@ export const financeApi = {
     timezone: string
     support_email: string
     payout_account_schema: PayoutAccountSchema
+    refund_enabled_for_online: boolean
+    refund_enabled_for_pos: boolean
+    refund_min_take_percent_bps: number
+    pos_can_scan: boolean
   }>) {
     return apiFetch<PlatformSettings>("/admin/settings", {
       method: "PUT",

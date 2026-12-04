@@ -15,6 +15,7 @@ type EventUseCase interface {
 	Create(ctx context.Context, organizerID, createdBy uuid.UUID, in CreateEventInput) (*domain.Event, error)
 	Publish(ctx context.Context, eventID, organizerID uuid.UUID) (*domain.Event, error)
 	Cancel(ctx context.Context, eventID, organizerID uuid.UUID) (*domain.Event, error)
+	AdminCancel(ctx context.Context, eventID uuid.UUID) (*domain.Event, error)
 	Get(ctx context.Context, eventID uuid.UUID) (*domain.Event, error)
 	GetBySlug(ctx context.Context, slug string) (*domain.Event, error)
 	ListPublished(ctx context.Context, filter domain.EventFilter) ([]*domain.Event, int64, error)
@@ -128,6 +129,23 @@ func (e *eventUseCase) Cancel(ctx context.Context, eventID, organizerID uuid.UUI
 	event, err := e.eventRepo.CanCancel(ctx, eventID, organizerID)
 	if err != nil {
 		return nil, err
+	}
+	now := time.Now().UTC()
+	event.Status = domain.EventCancelled
+	event.CancelledAt = &now
+	if err := e.eventRepo.Update(ctx, event); err != nil {
+		return nil, err
+	}
+	return event, nil
+}
+
+func (e *eventUseCase) AdminCancel(ctx context.Context, eventID uuid.UUID) (*domain.Event, error) {
+	event, err := e.eventRepo.FindByID(ctx, eventID)
+	if err != nil {
+		return nil, err
+	}
+	if event.Status == domain.EventCancelled {
+		return nil, domain.NewConflict("event", "event is already cancelled")
 	}
 	now := time.Now().UTC()
 	event.Status = domain.EventCancelled

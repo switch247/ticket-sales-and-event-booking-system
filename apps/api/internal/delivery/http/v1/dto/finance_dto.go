@@ -9,23 +9,31 @@ import (
 
 // PlatformSettingsResponse represents platform configuration returned to admins/clients.
 type PlatformSettingsResponse struct {
-	DefaultCurrency     string         `json:"default_currency"`
-	PlatformFeeBPS      int            `json:"platform_fee_bps"`
-	PayoutFeeBPS        int            `json:"payout_fee_bps"`
-	Timezone            string         `json:"timezone"`
-	SupportEmail        *string        `json:"support_email,omitempty"`
-	PayoutAccountSchema map[string]any `json:"payout_account_schema"`
-	UpdatedAt           time.Time      `json:"updated_at"`
+	DefaultCurrency         string         `json:"default_currency"`
+	PlatformFeeBPS          int            `json:"platform_fee_bps"`
+	PayoutFeeBPS            int            `json:"payout_fee_bps"`
+	Timezone                string         `json:"timezone"`
+	SupportEmail            *string        `json:"support_email,omitempty"`
+	PayoutAccountSchema     map[string]any `json:"payout_account_schema"`
+	RefundEnabledForOnline  bool           `json:"refund_enabled_for_online"`
+	RefundEnabledForPOS     bool           `json:"refund_enabled_for_pos"`
+	RefundMinTakePercentBPS int            `json:"refund_min_take_percent_bps"`
+	POSCanScan              bool           `json:"pos_can_scan"`
+	UpdatedAt               time.Time      `json:"updated_at"`
 }
 
 // UpdatePlatformSettingsRequest updates platform settings (admin only).
 type UpdatePlatformSettingsRequest struct {
-	DefaultCurrency     *string        `json:"default_currency" binding:"omitempty,len=3"`
-	PlatformFeeBPS      *int           `json:"platform_fee_bps" binding:"omitempty,gte=0,lte=10000"`
-	PayoutFeeBPS        *int           `json:"payout_fee_bps" binding:"omitempty,gte=0,lte=10000"`
-	Timezone            *string        `json:"timezone" binding:"omitempty,min=2,max=64"`
-	SupportEmail        *string        `json:"support_email" binding:"omitempty,max=255"`
-	PayoutAccountSchema map[string]any `json:"payout_account_schema"`
+	DefaultCurrency         *string        `json:"default_currency" binding:"omitempty,len=3"`
+	PlatformFeeBPS          *int           `json:"platform_fee_bps" binding:"omitempty,gte=0,lte=10000"`
+	PayoutFeeBPS            *int           `json:"payout_fee_bps" binding:"omitempty,gte=0,lte=10000"`
+	Timezone                *string        `json:"timezone" binding:"omitempty,min=2,max=64"`
+	SupportEmail            *string        `json:"support_email" binding:"omitempty,max=255"`
+	PayoutAccountSchema     map[string]any `json:"payout_account_schema"`
+	RefundEnabledForOnline  *bool          `json:"refund_enabled_for_online"`
+	RefundEnabledForPOS     *bool          `json:"refund_enabled_for_pos"`
+	RefundMinTakePercentBPS *int           `json:"refund_min_take_percent_bps" binding:"omitempty,gte=0,lte=10000"`
+	POSCanScan              *bool          `json:"pos_can_scan"`
 }
 
 // CreatePayoutAccountRequest creates an organizer bank or wallet payout destination.
@@ -145,6 +153,7 @@ type OrganizerDashboardResponse struct {
 	AvailableMinor       int64                       `json:"available_minor"`
 	LifetimeGrossMinor   int64                       `json:"lifetime_gross_minor"`
 	LifetimeFeesMinor    int64                       `json:"lifetime_fees_minor"`
+	NetPayableMinor      int64                       `json:"net_payable_minor"`
 	LifetimePayoutsMinor int64                       `json:"lifetime_payouts_minor"`
 	EventsTotal          int64                       `json:"events_total"`
 	EventsPublished      int64                       `json:"events_published"`
@@ -154,6 +163,8 @@ type OrganizerDashboardResponse struct {
 	POSBookingsCount     int64                       `json:"pos_bookings_count"`
 	PendingPayoutsCount  int64                       `json:"pending_payouts_count"`
 	PendingPayoutsMinor  int64                       `json:"pending_payouts_minor"`
+	ApprovedPayoutsCount int64                       `json:"approved_payouts_count"`
+	ApprovedPayoutsMinor int64                       `json:"approved_payouts_minor"`
 	Events               []EventSalesSummaryResponse `json:"events"`
 }
 
@@ -170,12 +181,15 @@ type AdminDashboardResponse struct {
 	OnlineBookingsCount       int64  `json:"online_bookings_count"`
 	POSBookingsCount          int64  `json:"pos_bookings_count"`
 	TicketsIssued             int64  `json:"tickets_issued"`
+	TicketsSold               int64  `json:"tickets_sold"`
 	TicketsCheckedIn          int64  `json:"tickets_checked_in"`
 	GrossSalesMinor           int64  `json:"gross_sales_minor"`
 	PlatformRevenueMinor      int64  `json:"platform_revenue_minor"`
 	OrganizerPayableMinor     int64  `json:"organizer_payable_minor"`
 	PendingPayoutsCount       int64  `json:"pending_payouts_count"`
 	PendingPayoutsMinor       int64  `json:"pending_payouts_minor"`
+	ApprovedPayoutsCount      int64  `json:"approved_payouts_count"`
+	RejectedPayoutsCount      int64  `json:"rejected_payouts_count"`
 	ApprovedPayoutsTotalMinor int64  `json:"approved_payouts_total_minor"`
 	LedgerReconciled          bool   `json:"ledger_reconciled"`
 }
@@ -239,13 +253,17 @@ type RefundReviewRequest struct {
 
 func ToPlatformSettingsResponse(s *domain.PlatformSettings) PlatformSettingsResponse {
 	return PlatformSettingsResponse{
-		DefaultCurrency:     s.DefaultCurrency,
-		PlatformFeeBPS:      s.PlatformFeeBPS,
-		PayoutFeeBPS:        s.PayoutFeeBPS,
-		Timezone:            s.Timezone,
-		SupportEmail:        s.SupportEmail,
-		PayoutAccountSchema: s.PayoutAccountSchema,
-		UpdatedAt:           s.UpdatedAt,
+		DefaultCurrency:         s.DefaultCurrency,
+		PlatformFeeBPS:          s.PlatformFeeBPS,
+		PayoutFeeBPS:            s.PayoutFeeBPS,
+		Timezone:                s.Timezone,
+		SupportEmail:            s.SupportEmail,
+		PayoutAccountSchema:     s.PayoutAccountSchema,
+		RefundEnabledForOnline:  s.RefundEnabledForOnline,
+		RefundEnabledForPOS:     s.RefundEnabledForPOS,
+		RefundMinTakePercentBPS: s.RefundMinTakePercentBPS,
+		POSCanScan:              s.POSCanScan,
+		UpdatedAt:               s.UpdatedAt,
 	}
 }
 
@@ -349,6 +367,7 @@ func ToOrganizerDashboardResponse(d *domain.OrganizerDashboard) OrganizerDashboa
 		AvailableMinor:       d.AvailableMinor,
 		LifetimeGrossMinor:   d.LifetimeGrossMinor,
 		LifetimeFeesMinor:    d.LifetimeFeesMinor,
+		NetPayableMinor:      d.NetPayableMinor,
 		LifetimePayoutsMinor: d.LifetimePayoutsMinor,
 		EventsTotal:          d.EventsTotal,
 		EventsPublished:      d.EventsPublished,
@@ -358,6 +377,8 @@ func ToOrganizerDashboardResponse(d *domain.OrganizerDashboard) OrganizerDashboa
 		POSBookingsCount:     d.POSBookingsCount,
 		PendingPayoutsCount:  d.PendingPayoutsCount,
 		PendingPayoutsMinor:  d.PendingPayoutsMinor,
+		ApprovedPayoutsCount: d.ApprovedPayoutsCount,
+		ApprovedPayoutsMinor: d.ApprovedPayoutsMinor,
 		Events:               events,
 	}
 }
@@ -375,12 +396,15 @@ func ToAdminDashboardResponse(d *domain.AdminDashboard) AdminDashboardResponse {
 		OnlineBookingsCount:       d.OnlineBookingsCount,
 		POSBookingsCount:          d.POSBookingsCount,
 		TicketsIssued:             d.TicketsIssued,
+		TicketsSold:               d.TicketsSold,
 		TicketsCheckedIn:          d.TicketsCheckedIn,
 		GrossSalesMinor:           d.GrossSalesMinor,
 		PlatformRevenueMinor:      d.PlatformRevenueMinor,
 		OrganizerPayableMinor:     d.OrganizerPayableMinor,
 		PendingPayoutsCount:       d.PendingPayoutsCount,
 		PendingPayoutsMinor:       d.PendingPayoutsMinor,
+		ApprovedPayoutsCount:      d.ApprovedPayoutsCount,
+		RejectedPayoutsCount:      d.RejectedPayoutsCount,
 		ApprovedPayoutsTotalMinor: d.ApprovedPayoutsTotalMinor,
 		LedgerReconciled:          d.LedgerReconciled,
 	}

@@ -24,6 +24,7 @@ type StaffUseCase interface {
 	// ListMyStaffEventDetails returns full event details for events the
 	// authenticated staff member is assigned to.
 	ListMyStaffEventDetails(ctx context.Context, userID uuid.UUID) ([]*domain.Event, error)
+	UpdateStaffAccount(ctx context.Context, actorID uuid.UUID, actorRole domain.Role, staffUserID uuid.UUID, in UpdateStaffInput) (*domain.User, error)
 }
 
 type CreateStaffInput struct {
@@ -33,11 +34,26 @@ type CreateStaffInput struct {
 	OrganizerID uuid.UUID
 }
 
+type UpdateStaffInput struct {
+	Name     *string
+	Status   *domain.UserStatus
+	Password *string
+}
+
 type staffUseCase struct {
 	userRepo       domain.UserRepository
 	organizerRepo  domain.OrganizerRepository
 	eventRepo      domain.EventRepository
 	assignmentRepo domain.EventAssignmentRepository
+	sessionRepo    domain.SessionRepository
+}
+
+type StaffUseCaseOption func(*staffUseCase)
+
+func WithStaffSessionRepo(sr domain.SessionRepository) StaffUseCaseOption {
+	return func(s *staffUseCase) {
+		s.sessionRepo = sr
+	}
 }
 
 // NewStaffUseCase constructs the staff service.
@@ -46,13 +62,18 @@ func NewStaffUseCase(
 	organizerRepo domain.OrganizerRepository,
 	eventRepo domain.EventRepository,
 	assignmentRepo domain.EventAssignmentRepository,
+	opts ...StaffUseCaseOption,
 ) StaffUseCase {
-	return &staffUseCase{
+	uc := &staffUseCase{
 		userRepo:       userRepo,
 		organizerRepo:  organizerRepo,
 		eventRepo:      eventRepo,
 		assignmentRepo: assignmentRepo,
 	}
+	for _, opt := range opts {
+		opt(uc)
+	}
+	return uc
 }
 
 func (s *staffUseCase) CreateStaffAccount(ctx context.Context, actorID uuid.UUID, role domain.Role, in CreateStaffInput) (*domain.User, error) {
@@ -260,4 +281,67 @@ func (s *staffUseCase) ListMyStaffEventDetails(ctx context.Context, userID uuid.
 		events = append(events, event)
 	}
 	return events, nil
+}
+
+func (s *staffUseCase) UpdateStaffAccount(ctx context.Context, actorID uuid.UUID, actorRole domain.Role, staffUserID uuid.UUID, in UpdateStaffInput) (*domain.User, error) {
+	if actorRole != domain.RoleAdmin && actorRole != domain.RoleOrganizer {
+		return nil, domain.NewForbidden("only administrators and organizers can update staff accounts")
+	}
+
+	staffUser, err := s.userRepo.FindByID(ctx, staffUserID)
+	if err != nil {
+		return nil, err
+	}
+	if !staffUser.Role.IsStaff() {
+		return nil, domain.NewNotFound("staff_user", staffUserID)
+	}
+
+	if actorRole == domain.RoleOrganizer {
+		profile, err := s.organizerRepo.FindByUserID(ctx, actorID)
+		if err != nil {
+			return nil, err
+		}
+		if staffUser.OrganizerID == nil || *staffUser.OrganizerID != profile.ID {
+			return nil, domain.NewNotFound("staff_user", staffUserID)
+		}
+	}
+
+	revokeSessions := false
+	if in.Name != nil {
+		trimmed := strings.TrimSpace(*in.Name)
+		if len(trimmed) < 2 || len(trimmed) > 150 {
+			return nil, domain.NewValidation(map[string]string{"name": "must be between 2 and 150 characters"})
+		}
+		staffUser.Name = trimmed
+	}
+	if in.Status != nil {
+		if *in.Status != domain.UserStatusActive && *in.Status != domain.UserStatusSuspended {
+			return nil, domain.NewValidation(map[string]string{"status": "must be active or suspended"})
+		}
+		if staffUser.Status != *in.Status && *in.Status == domain.UserStatusSuspended {
+			revokeSessions = true
+		}
+		staffUser.Status = *in.Status
+	}
+	if in.Password != nil {
+		pw := *in.Password
+		if len(pw) < 8 || len(pw) > 128 {
+			return nil, domain.NewValidation(map[string]string{"password": "must be between 8 and 128 characters"})
+		}
+		hash, err := crypto.HashPassword(pw)
+		if err != nil {
+			return nil, domain.NewBadRequest("failed to hash password")
+		}
+		staffUser.PasswordHash = hash
+		staffUser.MustChangePassword = true
+		revokeSessions = true
+	}
+
+	if err := s.userRepo.Update(ctx, staffUser); err != nil {
+		return nil, err
+	}
+	if revokeSessions && s.sessionRepo != nil {
+		_ = s.sessionRepo.DeleteByUserID(ctx, staffUser.ID)
+	}
+	return staffUser, nil
 }

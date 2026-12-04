@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   Building2,
   Loader2,
@@ -6,7 +7,7 @@ import {
   Wallet,
   XCircle,
 } from "lucide-react"
-import { useEffect, useState, type FormEvent } from "react"
+import { useMemo, useState, type FormEvent } from "react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -34,15 +35,9 @@ import { formatCurrency, formatDateTime } from "@/lib/format"
 import { salesApi } from "@/lib/sales-api"
 
 export function OrganizerFinancePage() {
-  const [balance, setBalance] = useState<OrganizerBalance | null>(null)
+  const queryClient = useQueryClient()
   const [refundRef, setRefundRef] = useState("")
   const [refunding, setRefunding] = useState(false)
-  const [schema, setSchema] = useState<PayoutAccountSchema>({})
-  const [accounts, setAccounts] = useState<PayoutAccount[]>([])
-  const [payouts, setPayouts] = useState<PayoutRequest[]>([])
-  const [ledger, setLedger] = useState<LedgerEntry[]>([])
-  const [loading, setLoading] = useState(true)
-  const [refreshTick, setRefreshTick] = useState(0)
 
   const [accountType, setAccountType] = useState<PayoutAccountType>("bank")
   const [label, setLabel] = useState("")
@@ -55,44 +50,44 @@ export function OrganizerFinancePage() {
   const [amountETB, setAmountETB] = useState("")
   const [requestingPayout, setRequestingPayout] = useState(false)
 
-  useEffect(() => {
-    let active = true
-    async function loadAll() {
-      try {
-        setLoading(true)
-        const [balRes, schemaRes, accRes, payRes, ledRes] = await Promise.all([
-          financeApi.getOrganizerBalance(),
-          financeApi.getPayoutSchema(),
-          financeApi.listPayoutAccounts(),
-          financeApi.listOrganizerPayouts(1, 20),
-          financeApi.listOrganizerLedger(1, 25),
-        ])
-        if (!active) return
-        setBalance(balRes)
-        setSchema(schemaRes.payout_account_schema ?? {})
-        const list = accRes ?? []
-        setAccounts(list)
-        setPayouts(payRes.data ?? [])
-        setLedger(ledRes.data ?? [])
-        if (list.length > 0) {
-          setSelectedAccountId((prev) => {
-            if (prev) return prev
-            const def = list.find((a) => a.is_default) ?? list[0]
-            return def.id
-          })
-        }
-      } catch (err) {
-        if (!active) return
-        toast.error(err instanceof Error ? err.message : "Failed to load finance")
-      } finally {
-        if (active) setLoading(false)
+  const financeQuery = useQuery({
+    queryKey: ["organizer-finance"],
+    queryFn: async () => {
+      const [balRes, schemaRes, accRes, payRes, ledRes] = await Promise.all([
+        financeApi.getOrganizerBalance(),
+        financeApi.getPayoutSchema(),
+        financeApi.listPayoutAccounts(),
+        financeApi.listOrganizerPayouts(1, 20),
+        financeApi.listOrganizerLedger(1, 25),
+      ])
+      return {
+        balance: balRes,
+        schema: schemaRes.payout_account_schema ?? {},
+        accounts: accRes ?? [],
+        payouts: payRes.data ?? [],
+        ledger: ledRes.data ?? [],
       }
-    }
-    void loadAll()
-    return () => {
-      active = false
-    }
-  }, [refreshTick])
+    },
+  })
+
+  const balance: OrganizerBalance | null = financeQuery.data?.balance ?? null
+  const schema: PayoutAccountSchema = financeQuery.data?.schema ?? {}
+  const accounts: PayoutAccount[] = useMemo(
+    () => financeQuery.data?.accounts ?? [],
+    [financeQuery.data?.accounts],
+  )
+  const payouts: PayoutRequest[] = financeQuery.data?.payouts ?? []
+  const ledger: LedgerEntry[] = financeQuery.data?.ledger ?? []
+  const loading = financeQuery.isLoading
+
+  const effectiveSelectedAccountId =
+    selectedAccountId ||
+    (accounts.find((a) => a.is_default) ?? accounts[0])?.id ||
+    ""
+
+  const triggerRefresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["organizer-finance"] })
+  }
 
   const institutions =
     accountType === "wallet" ? (schema.wallets ?? []) : (schema.banks ?? [])
@@ -119,7 +114,7 @@ export function OrganizerFinancePage() {
       setAccountNumber("")
       setInstitutionCode("")
       setSelectedAccountId(created.id)
-      setRefreshTick((n) => n + 1)
+      triggerRefresh()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to add account")
     } finally {
@@ -131,7 +126,7 @@ export function OrganizerFinancePage() {
     try {
       await financeApi.deactivatePayoutAccount(id)
       toast.success("Payout account removed")
-      setRefreshTick((n) => n + 1)
+      triggerRefresh()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to remove")
     }
@@ -140,20 +135,20 @@ export function OrganizerFinancePage() {
   async function handleRequestPayout(e: FormEvent) {
     e.preventDefault()
     const amountMinor = Math.round(Number(amountETB) * 100)
-    if (!selectedAccountId || !Number.isFinite(amountMinor) || amountMinor <= 0) {
+    if (!effectiveSelectedAccountId || !Number.isFinite(amountMinor) || amountMinor <= 0) {
       toast.error("Select an account and enter a valid positive amount")
       return
     }
     setRequestingPayout(true)
     try {
       await financeApi.createPayoutRequest({
-        payout_account_id: selectedAccountId,
+        payout_account_id: effectiveSelectedAccountId,
         amount_minor: amountMinor,
-        idempotency_key: `payout-${selectedAccountId}-${Date.now()}`,
+        idempotency_key: `payout-${effectiveSelectedAccountId}-${Date.now()}`,
       })
       toast.success("Payout request submitted")
       setAmountETB("")
-      setRefreshTick((n) => n + 1)
+      triggerRefresh()
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to submit payout request",
@@ -167,7 +162,7 @@ export function OrganizerFinancePage() {
     try {
       await financeApi.cancelPayoutRequest(id)
       toast.success("Payout request cancelled and funds released")
-      setRefreshTick((n) => n + 1)
+      triggerRefresh()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to cancel")
     }
@@ -185,7 +180,7 @@ export function OrganizerFinancePage() {
       await salesApi.refundBooking(ref)
       toast.success(`Booking ${ref} refunded`)
       setRefundRef("")
-      setRefreshTick((n) => n + 1)
+      triggerRefresh()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Refund failed")
     } finally {

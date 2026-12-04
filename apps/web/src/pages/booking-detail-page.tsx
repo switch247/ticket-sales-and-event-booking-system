@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useParams } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 import {
@@ -10,7 +11,7 @@ import {
   Ticket as TicketIcon,
 } from "lucide-react"
 import { QRCodeSVG } from "qrcode.react"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -55,74 +56,53 @@ const SIMULATED_OUTCOMES: Array<{
 
 export function BookingDetailPage() {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
   const params = useParams({ strict: false }) as { bookingId?: string }
   const bookingId = params.bookingId ?? ""
 
-  const [booking, setBooking] = useState<Booking | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [paying, setPaying] = useState(false)
   const [provider, setProvider] = useState<PaymentProvider>("telebirr")
   const [payerPhone, setPayerPhone] = useState("")
   const [simulateOutcome, setSimulateOutcome] =
     useState<SimulatedPaymentOutcome>("succeed")
   const [lastPaymentError, setLastPaymentError] = useState<string | null>(null)
 
-  async function refreshBooking(id: string) {
-    const result = await salesApi.getBooking(id)
-    setBooking(result)
-  }
+  const bookingQuery = useQuery({
+    queryKey: ["booking", bookingId],
+    queryFn: () => salesApi.getBooking(bookingId),
+    enabled: Boolean(bookingId),
+  })
 
-  useEffect(() => {
-    let active = true
-    async function loadBooking() {
-      if (!bookingId) {
-        setLoading(false)
-        return
-      }
-      try {
-        setLoading(true)
-        const result = await salesApi.getBooking(bookingId)
-        if (!active) return
-        setBooking(result)
-      } catch (err) {
-        if (!active) return
-        toast.error(err instanceof Error ? err.message : t("common.error"))
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-    void loadBooking()
-    return () => {
-      active = false
-    }
-  }, [bookingId, t])
-
-  async function handlePay() {
-    if (!booking) return
-    setPaying(true)
-    setLastPaymentError(null)
-    try {
-      const result = await salesApi.payBooking(booking.id, {
+  const payMutation = useMutation({
+    mutationFn: (id: string) =>
+      salesApi.payBooking(id, {
         method: "online",
         provider,
         payer_phone: payerPhone.trim() || undefined,
         simulate_outcome: simulateOutcome,
-        idempotency_key: `pay-${booking.id}-${Date.now()}`,
-      })
-      setBooking(result)
+        idempotency_key: `pay-${id}-${Date.now()}`,
+      }),
+    onSuccess: async (result) => {
+      setLastPaymentError(null)
+      queryClient.setQueryData(["booking", bookingId], result)
+      await queryClient.invalidateQueries({ queryKey: ["my-bookings"] })
       toast.success(t("bookings.paymentSuccess"))
-    } catch (err) {
+    },
+    onError: async (err) => {
       const msg = err instanceof Error ? err.message : t("common.error")
       setLastPaymentError(msg)
       toast.error(msg)
-      try {
-        await refreshBooking(booking.id)
-      } catch {
-        // ignore secondary refresh error
-      }
-    } finally {
-      setPaying(false)
-    }
+      await queryClient.invalidateQueries({ queryKey: ["booking", bookingId] })
+    },
+  })
+
+  const booking: Booking | null = bookingQuery.data ?? null
+  const loading = bookingQuery.isLoading
+  const paying = payMutation.isPending
+
+  function handlePay() {
+    if (!booking) return
+    setLastPaymentError(null)
+    payMutation.mutate(booking.id)
   }
 
   function downloadQR(ticket: Ticket) {

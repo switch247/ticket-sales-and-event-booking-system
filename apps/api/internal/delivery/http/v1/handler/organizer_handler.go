@@ -38,6 +38,32 @@ func (h *OrganizerHandler) Me(c *gin.Context) {
 	response.OK(c, dto.ToOrganizerProfileResponse(profile))
 }
 
+// UpdateMe updates the authenticated organizer's business profile without resetting approval status.
+func (h *OrganizerHandler) UpdateMe(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	var req dto.UpdateOrganizerProfileRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid request payload", err.Error())
+		return
+	}
+
+	profile, err := h.organizerUC.UpdateMe(c.Request.Context(), claims.UserID, application.UpdateOrganizerProfileInput{
+		BusinessName:  req.BusinessName,
+		BusinessPhone: req.BusinessPhone,
+		TaxID:         req.TaxID,
+		Description:   req.Description,
+	})
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToOrganizerProfileResponse(profile))
+}
+
 // Get returns a single organizer profile (administrators).
 func (h *OrganizerHandler) Get(c *gin.Context) {
 	organizerID, ok := parseOrganizerID(c)

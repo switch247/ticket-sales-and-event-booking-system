@@ -1,196 +1,182 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { Loader2, RefreshCw } from "lucide-react"
+import { toast } from "sonner"
 
 import { useAuth } from "@/app/auth-context"
-import { toast } from "sonner"
+import { DataTable, type DataColumn } from "@/components/data/data-table"
+import { Pagination } from "@/components/data/pagination"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import { Select } from "@/components/ui/select"
-import {
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import type { Role, UserStatus } from "@/lib/auth-api"
 import { financeApi, type AdminUser } from "@/lib/finance-api"
-import { formatDateTime } from "@/lib/format"
+
+const ROLES: Role[] = ["attendee", "organizer", "pos", "scanner", "admin"]
 
 export function AdminUsersPage() {
-  const { user } = useAuth()
-  const [users, setUsers] = useState<AdminUser[]>([])
-  const [loading, setLoading] = useState(false)
-  const [saving, setSaving] = useState<Set<string>>(new Set())
+  const { user: currentUser } = useAuth()
+  const queryClient = useQueryClient()
+  const [roleFilter, setRoleFilter] = useState<string>("")
+  const [page, setPage] = useState(1)
 
-  const isSelf = (id: string) => user?.id === id
+  const usersQuery = useQuery({
+    queryKey: ["admin-users", roleFilter, page],
+    queryFn: () => financeApi.listAdminUsers(roleFilter || undefined, page, 25),
+  })
 
-  async function load() {
-    setLoading(true)
-    try {
-      const res = await financeApi.listAdminUsers(undefined, 1, 100)
-      setUsers(res.data ?? [])
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to load users")
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  async function handleUpdate(id: string, field: "role" | "status", value: string) {
-    if (isSelf(id) && field === "role") {
-      toast.error("You cannot change your own role")
-      return
-    }
-    setSaving((prev) => new Set([...prev, id]))
-    try {
-      const patch: { role?: Role; status?: UserStatus } = {}
-      if (field === "role") patch.role = value as Role
-      if (field === "status") patch.status = value as UserStatus
-      await financeApi.updateAdminUser(id, patch)
-      setUsers((prev) =>
-        prev.map((u) => (u.id === id ? { ...u, [field]: value } : u)),
-      )
+  const updateUserMutation = useMutation({
+    mutationFn: (vars: { id: string; role?: Role; status?: UserStatus }) =>
+      financeApi.updateAdminUser(vars.id, {
+        ...(vars.role ? { role: vars.role } : {}),
+        ...(vars.status ? { status: vars.status } : {}),
+      }),
+    onSuccess: async () => {
       toast.success("User updated")
-    } catch (err) {
+      await queryClient.invalidateQueries({ queryKey: ["admin-users"] })
+    },
+    onError: (err) => {
       toast.error(err instanceof Error ? err.message : "Failed to update user")
-    } finally {
-      setSaving((prev) => {
-        const next = new Set(prev)
-        next.delete(id)
-        return next
-      })
-    }
-  }
+    },
+  })
 
-  if (loading) {
-    return (
-      <div className="container py-10">
-        <div className="space-y-3">
-          {[1, 2, 3].map((i) => (
-            <Loader2 key={i} className="h-5 w-5 animate-spin" />
-          ))}
+  const users = usersQuery.data?.data ?? []
+  const total = usersQuery.data?.meta?.total ?? 0
+
+  const columns: DataColumn<AdminUser>[] = [
+    {
+      key: "user",
+      header: "User",
+      render: (u) => (
+        <div>
+          <p className="font-semibold">{u.name}</p>
+          <p className="text-xs text-muted-foreground">{u.email}</p>
         </div>
-      </div>
-    )
-  }
+      ),
+    },
+    {
+      key: "role",
+      header: "Role",
+      render: (u) => {
+        const self = currentUser?.id === u.id
+        return (
+          <select
+            aria-label={`Role for ${u.email}`}
+            disabled={self || updateUserMutation.isPending}
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs capitalize disabled:opacity-50"
+            value={u.role}
+            onChange={(e) =>
+              updateUserMutation.mutate({
+                id: u.id,
+                role: e.target.value as Role,
+              })
+            }
+          >
+            {ROLES.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        )
+      },
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (u) => (
+        <Badge
+          variant={
+            u.status === "active"
+              ? "default"
+              : u.status === "suspended"
+                ? "destructive"
+                : "secondary"
+          }
+          className="rounded-full capitalize"
+        >
+          {u.status}
+        </Badge>
+      ),
+    },
+    {
+      key: "actions",
+      header: "",
+      className: "text-right",
+      render: (u) => {
+        const self = currentUser?.id === u.id
+        if (self) {
+          return (
+            <span className="text-xs text-muted-foreground">Current admin</span>
+          )
+        }
+        const suspended = u.status === "suspended"
+        return (
+          <Button
+            size="sm"
+            variant={suspended ? "outline" : "destructive"}
+            className="rounded-full"
+            disabled={updateUserMutation.isPending}
+            onClick={() =>
+              updateUserMutation.mutate({
+                id: u.id,
+                status: suspended ? "active" : "suspended",
+              })
+            }
+          >
+            {suspended ? "Activate" : "Suspend"}
+          </Button>
+        )
+      },
+    },
+  ]
 
   return (
-    <div className="container space-y-6 py-10">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Platform Users</h1>
-          <p className="mt-1 text-muted-foreground">
-            Manage platform accounts, roles, and account status.
-          </p>
-        </div>
-        <Button onClick={() => void load()}>
-          <RefreshCw className="mr-2 h-4 w-4" />
-          Refresh
-        </Button>
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-3xl font-bold tracking-tight">
+          Platform Users
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Manage attendees, organizers, POS/scanner staff, and administrator accounts.
+        </p>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Users &amp; Roles</CardTitle>
+      <Card className="rounded-2xl">
+        <CardHeader className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <CardTitle className="font-display text-lg">
+            Users ({total})
+          </CardTitle>
+          <div className="flex flex-wrap gap-1.5">
+            {["", ...ROLES].map((r) => (
+              <Button
+                key={r || "all"}
+                size="sm"
+                variant={roleFilter === r ? "default" : "outline"}
+                className="rounded-full capitalize"
+                onClick={() => {
+                  setRoleFilter(r)
+                  setPage(1)
+                }}
+              >
+                {r || "All"}
+              </Button>
+            ))}
+          </div>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-32">Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead className="w-48">Role</TableHead>
-                  <TableHead className="w-48">Status</TableHead>
-                  <TableHead className="w-40">Organizer</TableHead>
-                  <TableHead className="w-32">Created</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {users.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                      No users found.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  users.map((u) => (
-                    <TableRow key={u.id}>
-                      <TableCell className="font-medium">
-                        {u.name}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground">
-                        {u.email}
-                      </TableCell>
-                      <TableCell>
-                        <Select
-                          onValueChange={(value) =>
-                            void handleUpdate(u.id, "role", value)
-                          }
-                          disabled={saving.has(u.id)}
-                        >
-                          <SelectTrigger className="w-32 h-9">
-                            <SelectValue placeholder={u.role} />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {[
-                              "attendee",
-                              "organizer",
-                              "pos",
-                              "scanner",
-                              "admin",
-                            ].map((r) => (
-                              <SelectItem key={r} value={r}>
-                                {r}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell>
-                        <Select
-                          onValueChange={(value) =>
-                            void handleUpdate(u.id, "status", value)
-                          }
-                          disabled={saving.has(u.id)}
-                        >
-                          <SelectTrigger className="w-32 h-9">
-                            <SelectValue placeholder={u.status} />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {["active", "suspended", "pending"].map((st) => (
-                              <SelectItem key={st} value={st}>
-                                {st}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground text-sm">
-                        {u.organizer_id ?? "—"}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground text-sm">
-                        {formatDateTime(u.created_at)}
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
+          <DataTable
+            columns={columns}
+            rows={users}
+            rowKey={(u) => u.id}
+            loading={usersQuery.isLoading}
+            emptyTitle="No users found"
+          />
+          <Pagination
+            page={page}
+            limit={25}
+            total={total}
+            onPageChange={setPage}
+          />
         </CardContent>
       </Card>
     </div>

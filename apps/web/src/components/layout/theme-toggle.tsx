@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { Moon, Sun } from "lucide-react"
+import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
 import { appConfig, type ThemeMode } from "@/config/app"
@@ -14,6 +15,7 @@ function readMode(): ThemeMode {
 }
 
 export function ThemeToggle() {
+  const { t } = useTranslation()
   const [mode, setMode] = useState<ThemeMode>(() => readMode())
 
   useEffect(() => {
@@ -27,7 +29,7 @@ export function ThemeToggle() {
     <Button
       variant="ghost"
       size="icon"
-      aria-label="Toggle theme"
+      aria-label={t("common.toggleTheme", { defaultValue: "Toggle theme" })}
       onClick={() => setMode(isDark ? "light" : "dark")}
     >
       {isDark ? (

@@ -175,7 +175,7 @@ func main() {
 	organizerUC := application.NewOrganizerUseCase(organizerRepo)
 	eventUC := application.NewEventUseCase(eventRepo)
 	ticketTypeUC := application.NewTicketTypeUseCase(ticketTypeRepo, eventRepo)
-	staffUC := application.NewStaffUseCase(userRepo, organizerRepo, eventRepo, eventAssignmentRepo)
+	staffUC := application.NewStaffUseCase(userRepo, organizerRepo, eventRepo, eventAssignmentRepo, application.WithStaffSessionRepo(sessionRepo))
 
 	// Background worker: releases expired pending booking reservations and restores inventory.
 	expirationReaper := application.NewExpirationReaper(bookingUC, time.Minute)

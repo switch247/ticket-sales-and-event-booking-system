@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   CalendarDays,
@@ -11,7 +12,7 @@ import {
   Ticket,
   Upload,
 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -65,7 +66,7 @@ function slugify(value: string): string {
 
 export function EventCreatePage() {
   const { t } = useTranslation()
-  const { user } = useAuth()
+  const { user, organizer } = useAuth()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
@@ -105,12 +106,6 @@ export function EventCreatePage() {
   const [slugTouched, setSlugTouched] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
-  // Title -> slug auto-generation
-  useEffect(() => {
-    if (!slugTouched && form.title) {
-      setForm((prev) => ({ ...prev, slug: slugify(prev.title) }))
-    }
-  }, [form.title, slugTouched])
 
   const createMutation = useMutation({
     mutationFn: async (input: typeof form) => {
@@ -308,6 +303,37 @@ export function EventCreatePage() {
             </div>
           </div>
         </section>
+      </div>
+    )
+  }
+
+  if (isOrganizer && organizer && organizer.approval_status !== "approved") {
+    return (
+      <div className="mx-auto max-w-2xl py-8">
+        <Card className="rounded-2xl border-amber-500/40 bg-amber-500/10">
+          <CardContent className="space-y-4 p-6">
+            <div className="flex items-center gap-2.5 text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="h-5 w-5 shrink-0" />
+              <h1 className="font-display text-xl font-bold">
+                Organizer verification required
+              </h1>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Your organization status is{" "}
+              <strong className="capitalize">{organizer.approval_status}</strong>
+              . You can create and publish events once an administrator approves
+              your organizer profile.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="outline" className="rounded-full">
+                <Link to="/organizer">Back to Overview</Link>
+              </Button>
+              <Button asChild className="rounded-full">
+                <Link to="/organizer/my-account">Manage Business Profile</Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     )
   }

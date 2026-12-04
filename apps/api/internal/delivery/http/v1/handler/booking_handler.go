@@ -379,21 +379,21 @@ func (h *TicketHandler) ValidateTicket(c *gin.Context) {
 	})
 }
 
-// CheckInTicket checks in a ticket (scanner only, must be assigned to event).
+// CheckInTicket checks in a ticket (scanner, or POS when enabled by administrator).
 func (h *TicketHandler) CheckInTicket(c *gin.Context) {
 	claims, ok := middleware.UserFromCtx(c)
 	if !ok {
 		response.Unauthorized(c, "missing authorization token")
 		return
 	}
-	if claims.Role != domain.RoleScanner {
+	if claims.Role != domain.RoleScanner && claims.Role != domain.RolePOS {
 		response.Forbidden(c, "only scanners can check in tickets")
 		return
 	}
 
 	qrToken := c.Param("qrToken")
 
-	ticket, err := h.bookingUC.CheckInTicket(c.Request.Context(), qrToken, claims.UserID)
+	ticket, err := h.bookingUC.CheckInTicketWithRole(c.Request.Context(), qrToken, claims.UserID, claims.Role)
 	if err != nil {
 		response.HandleError(c, err)
 		return

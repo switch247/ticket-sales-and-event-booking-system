@@ -20,6 +20,7 @@ type PlatformSettings struct {
 	RefundEnabledForOnline  bool
 	RefundEnabledForPOS     bool
 	RefundMinTakePercentBPS int
+	POSCanScan              bool
 	UpdatedBy               *uuid.UUID
 	UpdatedAt               time.Time
 }

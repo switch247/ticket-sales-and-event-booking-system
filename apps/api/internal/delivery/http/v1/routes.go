@@ -76,6 +76,7 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 	if handlers.Organizer != nil {
 		organizerGroup := rg.Group("/organizers")
 		organizerGroup.GET("/me", authMW, middleware.RequireRole(domain.RoleOrganizer), handlers.Organizer.Me)
+		organizerGroup.PUT("/me", authMW, middleware.RequireRole(domain.RoleOrganizer), handlers.Organizer.UpdateMe)
 
 		adminGroup := rg.Group("/admin")
 		adminGroup.Use(authMW, middleware.RequireRole(domain.RoleAdmin))
@@ -84,6 +85,9 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		adminGroup.GET("/organizers/:id/events", handlers.Event.AdminListByOrganizer)
 		adminGroup.POST("/organizers/:id/approve", handlers.Organizer.Approve)
 		adminGroup.POST("/organizers/:id/reject", handlers.Organizer.Reject)
+		if handlers.Event != nil {
+			adminGroup.POST("/events/:id/cancel", handlers.Event.AdminCancel)
+		}
 	}
 
 	if handlers.Event != nil {
@@ -123,6 +127,7 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		staffGroup := rg.Group("/staff")
 		staffGroup.POST("", authMW, middleware.RequireRole(domain.RoleAdmin, domain.RoleOrganizer), handlers.Staff.CreateStaffAccount)
 		staffGroup.GET("", authMW, middleware.RequireRole(domain.RoleAdmin, domain.RoleOrganizer), handlers.Staff.ListStaff)
+		staffGroup.PUT("/:userId", authMW, middleware.RequireRole(domain.RoleAdmin, domain.RoleOrganizer), handlers.Staff.UpdateStaffAccount)
 		staffGroup.GET("/me/events", authMW, handlers.Staff.ListMyStaffEvents)
 		staffGroup.GET("/me/events/details", authMW, handlers.Staff.ListMyStaffEventDetails)
 		staffGroup.GET("/:userId/events", authMW, handlers.Staff.ListStaffEvents)
@@ -164,6 +169,9 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 	}
 
 	if handlers.Finance != nil {
+		// Safe public settings (currency, fee, pos_can_scan)
+		rg.GET("/settings/public", handlers.Finance.GetPublicSettings)
+
 		// Config-driven payout account schema (authenticated organizers/admins)
 		rg.GET("/payout-schema", authMW, handlers.Finance.GetPayoutSchema)
 
@@ -176,6 +184,7 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		// Organizer finance, payouts, ledger & dashboard
 		orgFinance := rg.Group("/organizer", authMW, middleware.RequireRole(domain.RoleOrganizer))
 		orgFinance.GET("/dashboard", handlers.Finance.GetOrganizerDashboard)
+		orgFinance.GET("/events/:id/sales", handlers.Finance.ListOrganizerEventSales)
 		orgFinance.GET("/balance", handlers.Finance.GetOrganizerBalance)
 		orgFinance.GET("/ledger", handlers.Finance.ListOrganizerLedger)
 		orgFinance.POST("/payout-accounts", handlers.Finance.CreatePayoutAccount)
@@ -193,6 +202,8 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		// Admin finance, payouts, settings, ledger, dashboards & management
 		adminFinance := rg.Group("/admin", authMW, middleware.RequireRole(domain.RoleAdmin))
 		adminFinance.GET("/dashboard", handlers.Finance.GetAdminDashboard)
+		adminFinance.GET("/organizers/:id/dashboard", handlers.Finance.AdminGetOrganizerDashboard)
+		adminFinance.GET("/organizers/:id/payouts", handlers.Finance.AdminListOrganizerPayouts)
 		adminFinance.GET("/settings", handlers.Finance.GetSettings)
 		adminFinance.PUT("/settings", handlers.Finance.UpdateSettings)
 		adminFinance.GET("/payouts", handlers.Finance.ListAllPayoutRequests)

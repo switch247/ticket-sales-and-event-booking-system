@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
 import {
   AlertCircle,
@@ -10,7 +11,7 @@ import {
   Video,
   WifiOff,
 } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { useAuth } from "@/app/auth-context"
@@ -39,17 +40,16 @@ import {
 export function ScanPage() {
   const { t } = useTranslation()
   const { user } = useAuth()
+  const queryClient = useQueryClient()
   const [qrToken, setQrToken] = useState("")
   const [scanning, setScanning] = useState(false)
   const [result, setResult] = useState<ValidateTicketResponse | null>(null)
-  const [attendance, setAttendance] = useState<AttendanceRecord[]>([])
-  const [attTick, setAttTick] = useState(0)
   const [cameraActive, setCameraActive] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [offline, setOffline] = useState(!navigator.onLine)
   const [pendingCount, setPendingCount] = useState(0)
 
-  const scannerRef = useRef<any>(null)
+  const scannerRef = useRef<Html5Qrcode | null>(null)
 
   const isScanner =
     user?.role === "scanner" ||
@@ -58,22 +58,16 @@ export function ScanPage() {
     user?.role === "organizer"
 
   const eventId = result?.booking.event_id
-  useEffect(() => {
-    if (!eventId) return
-    let active = true
-    async function loadAttendance() {
-      try {
-        const res = await salesApi.listEventAttendance(eventId!, 1, 25)
-        if (active) setAttendance(res.data ?? [])
-      } catch {
-        // ignore if user lacks permission on this event
-      }
-    }
-    void loadAttendance()
-    return () => {
-      active = false
-    }
-  }, [eventId, attTick])
+  const attendanceQuery = useQuery({
+    queryKey: ["event-attendance", eventId],
+    queryFn: () => salesApi.listEventAttendance(eventId!, 1, 25),
+    enabled: Boolean(eventId),
+    retry: false,
+  })
+  const attendance: AttendanceRecord[] = attendanceQuery.data?.data ?? []
+  const setAttTick = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ["event-attendance", eventId] })
+  }, [queryClient, eventId])
 
   useEffect(() => {
     const handleOnline = () => setOffline(false)
@@ -102,7 +96,7 @@ export function ScanPage() {
     }
   }, [])
 
-  async function syncPending() {
+  const syncPending = useCallback(async () => {
     const pending = await getPendingValidations()
     let synced = 0
     for (const p of pending) {
@@ -117,9 +111,9 @@ export function ScanPage() {
     setPendingCount(pending.length - synced)
     if (synced > 0) {
       toast.success(`${synced} offline validation(s) synced`)
-      setAttTick((n) => n + 1)
+      setAttTick()
     }
-  }
+  }, [setAttTick])
 
   useEffect(() => {
     if (!offline || pendingCount === 0) return
@@ -127,7 +121,7 @@ export function ScanPage() {
       if (navigator.onLine) void syncPending()
     }, 5000)
     return () => clearInterval(timer)
-  }, [offline, pendingCount])
+  }, [offline, pendingCount, syncPending])
 
   async function handleValidate(token: string) {
     if (!token.trim()) return
@@ -141,7 +135,7 @@ export function ScanPage() {
       } else {
         toast.error(validation.reason || t("scan.invalidTicket"))
       }
-    } catch (err) {
+    } catch {
       // Offline or API failure: queue for later sync
       await savePendingValidation(token)
       const pending = await getPendingValidations()
@@ -192,7 +186,7 @@ export function ScanPage() {
           : null,
       )
       toast.success(t("scan.checkedIn"))
-      setAttTick((n) => n + 1)
+      setAttTick()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("common.error"))
     } finally {
@@ -210,7 +204,7 @@ export function ScanPage() {
       }
       // Prefer the rear/environment camera for scanning.
       const back = cameras.find(
-        (c: any) =>
+        (c: { id: string; label?: string }) =>
           /back|rear|environment/i.test(c.label || ""),
       ) ?? cameras[0]
       const reader = document.createElement("div")

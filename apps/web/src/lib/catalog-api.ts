@@ -209,6 +209,10 @@ export const catalogApi = {
     return apiFetch<Event>(`/events/${id}/cancel`, { method: "POST" })
   },
 
+  adminCancelEvent(id: string) {
+    return apiFetch<Event>(`/admin/events/${id}/cancel`, { method: "POST" })
+  },
+
   async listByOrganizer(filter: EventFilterRequest = {}) {
     const params = new URLSearchParams()
     if (filter.search) params.set("search", filter.search)
@@ -277,6 +281,16 @@ export const catalogApi = {
 
   async listStaff() {
     return apiFetch<StaffUser[]>(`/staff`)
+  },
+
+  updateStaff(
+    userId: string,
+    input: { name?: string; status?: "active" | "suspended"; password?: string },
+  ) {
+    return apiFetch<StaffUser>(`/staff/${userId}`, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    })
   },
 
   unassignStaffFromEvent(eventId: string, staffUserId: string) {

@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 import {
@@ -16,7 +17,7 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 
 import { useAuth } from "@/app/auth-context"
-import { getCategoryLabel } from "@/components/events/event-card"
+import { getCategoryLabel } from "@/lib/constants"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -34,52 +35,33 @@ export function EventDetailPage() {
   const { t } = useTranslation()
   const { user } = useAuth()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const params = useParams({ strict: false }) as { eventId?: string }
   const eventId = params.eventId ?? ""
 
-  const [event, setEvent] = useState<Event | null>(null)
-  const [ticketTypes, setTicketTypes] = useState<TicketType[]>([])
-  const [loading, setLoading] = useState(true)
   const [selectedTierId, setSelectedTierId] = useState<string>("")
   const [quantities, setQuantities] = useState<Record<string, number>>({})
-  const [bookingTicketTypeId, setBookingTicketTypeId] = useState<string | null>(
-    null,
-  )
 
-  useEffect(() => {
-    let active = true
-    async function loadEvent() {
-      if (!eventId) {
-        setLoading(false)
-        return
-      }
-      try {
-        setLoading(true)
-        const [eventResult, typesResult] = await Promise.all([
-          catalogApi.get(eventId),
-          catalogApi.listByEvent(eventId),
-        ])
-        if (!active) return
-        const types = typesResult ?? []
-        setEvent(eventResult)
-        setTicketTypes(types)
-        const firstAvailable =
-          types.find((tt) => tt.remaining > 0) ?? types[0]
-        if (firstAvailable) {
-          setSelectedTierId(firstAvailable.id)
-        }
-      } catch (err) {
-        if (!active) return
-        toast.error(err instanceof Error ? err.message : t("common.error"))
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-    void loadEvent()
-    return () => {
-      active = false
-    }
-  }, [eventId, t])
+  const eventQuery = useQuery({
+    queryKey: ["event", eventId],
+    queryFn: () => catalogApi.get(eventId),
+    enabled: Boolean(eventId),
+  })
+
+  const ticketTypesQuery = useQuery({
+    queryKey: ["event-ticket-types", eventId],
+    queryFn: () => catalogApi.listByEvent(eventId),
+    enabled: Boolean(eventId),
+  })
+
+  const event: Event | null = eventQuery.data ?? null
+  const ticketTypes: TicketType[] = ticketTypesQuery.data ?? []
+  const loading = eventQuery.isLoading || ticketTypesQuery.isLoading
+
+  const effectiveTierId =
+    selectedTierId ||
+    (ticketTypes.find((tt) => tt.remaining > 0) ?? ticketTypes[0])?.id ||
+    ""
 
   const isOrganizer = user?.role === "organizer"
   const organizerCanEdit = isOrganizer && event?.status !== "cancelled"
@@ -101,11 +83,15 @@ export function EventDetailPage() {
           quantity_sold: number
           remaining: number
         }>
-        setTicketTypes((prev) =>
-          prev.map((tt) => {
-            const d = data.find((x) => x.id === tt.id)
-            return d ? { ...tt, quantity_sold: d.quantity_sold, remaining: d.remaining } : tt
-          }),
+        queryClient.setQueryData<TicketType[]>(
+          ["event-ticket-types", eventId],
+          (prev) =>
+            (prev ?? []).map((tt) => {
+              const d = data.find((x) => x.id === tt.id)
+              return d
+                ? { ...tt, quantity_sold: d.quantity_sold, remaining: d.remaining }
+                : tt
+            }),
         )
       } catch {
         // ignore malformed frames
@@ -117,7 +103,7 @@ export function EventDetailPage() {
     return () => {
       es.close()
     }
-  }, [eventId])
+  }, [eventId, queryClient])
 
   async function handleShare() {
     try {
@@ -128,34 +114,44 @@ export function EventDetailPage() {
     }
   }
 
-  async function handleBook(tt: TicketType) {
-    if (!event) return
-    if (!user) {
-      void navigate({ to: "/login" })
-      return
-    }
-    const qty = quantities[tt.id] ?? 1
-    setBookingTicketTypeId(tt.id)
-    try {
-      const booking = await salesApi.createBooking({
+  const bookMutation = useMutation({
+    mutationFn: (tt: TicketType) => {
+      if (!event || !user) throw new Error("Authentication required")
+      const qty = quantities[tt.id] ?? 1
+      return salesApi.createBooking({
         event_id: event.id,
         ticket_type_id: tt.id,
         quantity: qty,
         idempotency_key: `bk-${event.id}-${tt.id}-${crypto.randomUUID()}`,
         customer_name: user.name,
       })
+    },
+    onSuccess: async (booking) => {
       toast.success(
         "Tickets reserved! Complete payment to receive your QR tickets.",
       )
+      await queryClient.invalidateQueries({ queryKey: ["my-bookings"] })
       void navigate({
         to: "/bookings/$bookingId",
         params: { bookingId: booking.id },
       })
-    } catch (err) {
+    },
+    onError: (err) => {
       toast.error(err instanceof Error ? err.message : t("common.error"))
-    } finally {
-      setBookingTicketTypeId(null)
+    },
+  })
+
+  const bookingTicketTypeId = bookMutation.isPending
+    ? (bookMutation.variables?.id ?? null)
+    : null
+
+  function handleBook(tt: TicketType) {
+    if (!event) return
+    if (!user) {
+      void navigate({ to: "/login" })
+      return
     }
+    bookMutation.mutate(tt)
   }
 
   if (loading) {
@@ -184,7 +180,7 @@ export function EventDetailPage() {
   }
 
   const selectedTier =
-    ticketTypes.find((tt) => tt.id === selectedTierId) ?? ticketTypes[0]
+    ticketTypes.find((tt) => tt.id === effectiveTierId) ?? ticketTypes[0]
   const selectedQty = selectedTier ? (quantities[selectedTier.id] ?? 1) : 1
   const selectedMax = selectedTier
     ? Math.max(1, Math.min(selectedTier.max_per_order, selectedTier.remaining))

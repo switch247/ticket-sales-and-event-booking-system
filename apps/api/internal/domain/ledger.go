@@ -117,6 +117,7 @@ type OrganizerDashboard struct {
 	AvailableMinor       int64
 	LifetimeGrossMinor   int64
 	LifetimeFeesMinor    int64
+	NetPayableMinor      int64
 	LifetimePayoutsMinor int64
 	EventsTotal          int64
 	EventsPublished      int64
@@ -126,6 +127,8 @@ type OrganizerDashboard struct {
 	POSBookingsCount     int64
 	PendingPayoutsCount  int64
 	PendingPayoutsMinor  int64
+	ApprovedPayoutsCount int64
+	ApprovedPayoutsMinor int64
 	Events               []EventSalesSummary
 }
 
@@ -142,12 +145,15 @@ type AdminDashboard struct {
 	OnlineBookingsCount       int64
 	POSBookingsCount          int64
 	TicketsIssued             int64
+	TicketsSold               int64
 	TicketsCheckedIn          int64
 	GrossSalesMinor           int64
 	PlatformRevenueMinor      int64
 	OrganizerPayableMinor     int64
 	PendingPayoutsCount       int64
 	PendingPayoutsMinor       int64
+	ApprovedPayoutsCount      int64
+	RejectedPayoutsCount      int64
 	ApprovedPayoutsTotalMinor int64
 	LedgerReconciled          bool
 }

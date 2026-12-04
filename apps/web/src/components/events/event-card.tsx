@@ -30,9 +30,6 @@ const CATEGORY_META: Record<
   },
 }
 
-export function getCategoryLabel(category: EventCategory): string {
-  return CATEGORY_META[category]?.label ?? category
-}
 
 function formatShortDate(iso: string): string {
   const d = new Date(iso)

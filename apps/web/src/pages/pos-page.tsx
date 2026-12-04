@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
 import {
   CalendarDays,
@@ -12,7 +13,7 @@ import {
   Ticket,
 } from "lucide-react"
 import { QRCodeSVG } from "qrcode.react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { useAuth } from "@/app/auth-context"
@@ -52,73 +53,54 @@ type EventOption = {
 export function POSPage() {
   const { t } = useTranslation()
   const { user } = useAuth()
-  const [events, setEvents] = useState<EventOption[]>([])
-  const [filteredEvents, setFilteredEvents] = useState<EventOption[]>([])
+  const queryClient = useQueryClient()
   const [selectedEvent, setSelectedEvent] = useState<EventOption | null>(null)
   const [eventSearch, setEventSearch] = useState("")
   const [eventDropdownOpen, setEventDropdownOpen] = useState(false)
   const eventDropdownRef = useRef<HTMLDivElement>(null)
-  const [ticketTypes, setTicketTypes] = useState<TicketType[]>([])
   const [selectedTicketTypeId, setSelectedTicketTypeId] = useState("")
   const [quantity, setQuantity] = useState(1)
   const [form, setForm] = useState({ customer_name: "", customer_email: "" })
   const [submitting, setSubmitting] = useState(false)
   const [lastSale, setLastSale] = useState<Booking | null>(null)
-  const [history, setHistory] = useState<Booking[]>([])
-  const [loading, setLoading] = useState(false)
 
   const isStaff =
     user?.role === "pos" ||
     user?.role === "admin" ||
     user?.role === "organizer"
 
-  const loadEvents = useCallback(async () => {
-    setLoading(true)
-    try {
-      let all: EventOption[] = []
+  const eventsQuery = useQuery({
+    queryKey: ["pos-events", user?.role],
+    queryFn: async (): Promise<EventOption[]> => {
       if (user?.role === "pos") {
-        // POS staff only see events they are assigned to.
-        all = await catalogApi.listMyStaffEventDetails()
-      } else {
-        // Organizers and admins see all published events.
-        const result = await catalogApi.listPublished({ page: 1, limit: 100 })
-        all = (result.data ?? []).map((e) => ({
-          id: e.id,
-          title: e.title,
-          slug: e.slug,
-          description: e.description,
-          category: e.category,
-          venue: e.venue,
-          start_at: e.start_at,
-          end_at: e.end_at,
-          cover_image_url: e.cover_image_url,
-          currency: e.currency,
-          status: e.status,
-        }))
+        return catalogApi.listMyStaffEventDetails()
       }
-      setEvents(all)
-      setFilteredEvents(all)
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("common.error"))
-    } finally {
-      setLoading(false)
-    }
-  }, [user?.role, t])
+      const result = await catalogApi.listPublished({ page: 1, limit: 100 })
+      return (result.data ?? []).map((e) => ({
+        id: e.id,
+        title: e.title,
+        slug: e.slug,
+        description: e.description,
+        category: e.category,
+        venue: e.venue,
+        start_at: e.start_at,
+        end_at: e.end_at,
+        cover_image_url: e.cover_image_url,
+        currency: e.currency,
+        status: e.status,
+      }))
+    },
+    enabled: isStaff,
+  })
 
-  useEffect(() => {
-    void loadEvents()
-  }, [loadEvents])
-
-  useEffect(() => {
-    if (eventSearch.trim() === "") {
-      setFilteredEvents(events)
-    } else {
-      const q = eventSearch.toLowerCase()
-      setFilteredEvents(
-        events.filter((e) => e.title.toLowerCase().includes(q)),
-      )
-    }
-  }, [eventSearch, events])
+  const events: EventOption[] = eventsQuery.data ?? []
+  const loading = eventsQuery.isLoading
+  const filteredEvents =
+    eventSearch.trim() === ""
+      ? events
+      : events.filter((e) =>
+          e.title.toLowerCase().includes(eventSearch.trim().toLowerCase()),
+        )
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -135,37 +117,24 @@ export function POSPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside)
   }, [eventDropdownOpen])
 
-  const loadHistory = useCallback(async () => {
-    try {
-      const res = await salesApi.listPOSSales(
-        selectedEvent?.id || undefined,
-        1,
-        15,
-      )
-      if (selectedEvent?.id) setHistory(res.data ?? [])
-    } catch {
-      // ignore if user has no POS history yet
-    }
-  }, [selectedEvent])
+  const historyQuery = useQuery({
+    queryKey: ["pos-history", selectedEvent?.id],
+    queryFn: () => salesApi.listPOSSales(selectedEvent?.id || undefined, 1, 15),
+    enabled: Boolean(selectedEvent?.id),
+    retry: false,
+  })
+  const history: Booking[] = historyQuery.data?.data ?? []
 
-  useEffect(() => {
-    void loadHistory()
-  }, [loadHistory])
+  const ticketTypesQuery = useQuery({
+    queryKey: ["pos-ticket-types", selectedEvent?.id],
+    queryFn: () => catalogApi.listByEvent(selectedEvent!.id),
+    enabled: Boolean(selectedEvent?.id),
+  })
+  const ticketTypes: TicketType[] = ticketTypesQuery.data ?? []
 
-  const loadTicketTypes = useCallback(async () => {
-    if (!selectedEvent?.id) return
-    try {
-      const result = await catalogApi.listByEvent(selectedEvent.id)
-      setTicketTypes(result ?? [])
-      setSelectedTicketTypeId("")
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("common.error"))
-    }
-  }, [selectedEvent])
-
-  useEffect(() => {
-    void loadTicketTypes()
-  }, [loadTicketTypes])
+  const loadHistory = () => {
+    void queryClient.invalidateQueries({ queryKey: ["pos-history", selectedEvent?.id] })
+  }
 
   const selectedTicketType = ticketTypes.find(
     (tt) => tt.id === selectedTicketTypeId,
@@ -174,14 +143,12 @@ export function POSPage() {
     ? selectedTicketType.price_minor * quantity
     : 0
 
-  async function handleSelectEvent(event: EventOption) {
+  function handleSelectEvent(event: EventOption) {
     setSelectedEvent(event)
     setEventSearch(event.title)
     setEventDropdownOpen(false)
-    setTicketTypes([])
     setSelectedTicketTypeId("")
     setQuantity(1)
-    void loadTicketTypes()
   }
 
   async function handleSubmit() {

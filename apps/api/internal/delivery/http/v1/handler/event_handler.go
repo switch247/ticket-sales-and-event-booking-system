@@ -28,6 +28,22 @@ func NewEventHandler(eventUC application.EventUseCase, ttRepo domain.TicketTypeR
 	return &EventHandler{eventUC: eventUC, ttRepo: ttRepo, organizerUC: organizerUC}
 }
 
+func (h *EventHandler) resolveOrganizer(c *gin.Context, userID uuid.UUID, requireApproved bool) (uuid.UUID, bool) {
+	if h.organizerUC == nil {
+		return userID, true
+	}
+	profile, err := h.organizerUC.FindOrganizerByUserID(c.Request.Context(), userID)
+	if err != nil {
+		response.HandleError(c, err)
+		return uuid.Nil, false
+	}
+	if requireApproved && profile.ApprovalStatus != domain.OrganizerApproved {
+		response.Forbidden(c, "organizer account must be approved before creating or publishing events")
+		return uuid.Nil, false
+	}
+	return profile.ID, true
+}
+
 // Create creates a new event (organizer only).
 func (h *EventHandler) Create(c *gin.Context) {
 	claims, ok := middleware.UserFromCtx(c)
@@ -57,7 +73,12 @@ func (h *EventHandler) Create(c *gin.Context) {
 		return
 	}
 
-	event, err := h.eventUC.Create(c.Request.Context(), claims.UserID, claims.UserID, application.CreateEventInput{
+	organizerID, ok := h.resolveOrganizer(c, claims.UserID, true)
+	if !ok {
+		return
+	}
+
+	event, err := h.eventUC.Create(c.Request.Context(), organizerID, claims.UserID, application.CreateEventInput{
 		Title:       req.Title,
 		Slug:        req.Slug,
 		Description: req.Description,
@@ -94,7 +115,12 @@ func (h *EventHandler) Publish(c *gin.Context) {
 		return
 	}
 
-	event, err := h.eventUC.Publish(c.Request.Context(), eventID, claims.UserID)
+	organizerID, ok := h.resolveOrganizer(c, claims.UserID, true)
+	if !ok {
+		return
+	}
+
+	event, err := h.eventUC.Publish(c.Request.Context(), eventID, organizerID)
 	if err != nil {
 		response.HandleError(c, err)
 		return
@@ -120,7 +146,28 @@ func (h *EventHandler) Cancel(c *gin.Context) {
 		return
 	}
 
-	event, err := h.eventUC.Cancel(c.Request.Context(), eventID, claims.UserID)
+	organizerID, ok := h.resolveOrganizer(c, claims.UserID, false)
+	if !ok {
+		return
+	}
+
+	event, err := h.eventUC.Cancel(c.Request.Context(), eventID, organizerID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToEventResponse(event))
+}
+
+// AdminCancel cancels any event (administrator moderation).
+func (h *EventHandler) AdminCancel(c *gin.Context) {
+	eventID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid event id", "id must be a UUID")
+		return
+	}
+
+	event, err := h.eventUC.AdminCancel(c.Request.Context(), eventID)
 	if err != nil {
 		response.HandleError(c, err)
 		return
@@ -218,7 +265,12 @@ func (h *EventHandler) Update(c *gin.Context) {
 		input.CoverImage = req.CoverImage
 	}
 
-	event, err := h.eventUC.Update(c.Request.Context(), eventID, claims.UserID, input)
+	organizerID, ok := h.resolveOrganizer(c, claims.UserID, false)
+	if !ok {
+		return
+	}
+
+	event, err := h.eventUC.Update(c.Request.Context(), eventID, organizerID, input)
 	if err != nil {
 		response.HandleError(c, err)
 		return
@@ -297,7 +349,7 @@ func (h *EventHandler) ListPublished(c *gin.Context) {
 
 // AdminListByOrganizer returns all events owned by an organizer (administrators).
 func (h *EventHandler) AdminListByOrganizer(c *gin.Context) {
-	organizerID, err := uuid.Parse(c.Param("organizerId"))
+	organizerID, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		response.BadRequest(c, "VALIDATION_FAILED", "invalid organizer id", "must be a UUID")
 		return

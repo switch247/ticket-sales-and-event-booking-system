@@ -1,14 +1,20 @@
 import { Link, useRouterState } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 import {
+  BarChart3,
+  BookOpen,
+  CalendarDays,
   ExternalLink,
   LayoutDashboard,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   ShieldCheck,
-  Sliders,
+  User,
   UserCheck,
+  Users,
   Wallet,
   X,
 } from "lucide-react"
@@ -22,50 +28,93 @@ import { Button } from "@/components/ui/button"
 import { appConfig } from "@/config/app"
 
 const ADMIN_NAV = [
-  { to: "/admin", label: "Admin Dashboard", icon: LayoutDashboard, exact: true },
-  { to: "/admin/organizers", label: "Organizer Approvals", icon: UserCheck },
-  { to: "/admin/users", label: "Users", icon: Sliders },
-  { to: "/admin/events", label: "Events", icon: LayoutDashboard },
+  { to: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
+  { to: "/admin/organizers", label: "Organizers", icon: UserCheck },
+  { to: "/admin/users", label: "Users", icon: Users },
+  { to: "/admin/events", label: "Events", icon: CalendarDays },
+  { to: "/admin/sales", label: "Sales", icon: BarChart3 },
   { to: "/admin/payouts", label: "Payouts", icon: Wallet },
+  { to: "/admin/finance", label: "Financial Reports", icon: BookOpen },
   { to: "/admin/settings", label: "Platform Settings", icon: Settings },
+  { to: "/admin/my-account", label: "My Account", icon: User },
 ]
 
 export function AdminLayout({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const { user, logout } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("tf_admin_sidebar_collapsed") === "true"
+    } catch {
+      return false
+    }
+  })
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col justify-between p-4 text-zinc-100">
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem("tf_admin_sidebar_collapsed", String(next))
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }
+
+  const renderSidebarContent = (isCollapsed: boolean) => (
+    <div
+      className={`flex h-full flex-col justify-between text-zinc-100 ${
+        isCollapsed ? "p-2.5" : "p-4"
+      }`}
+    >
       <div className="space-y-6">
-        <Link to="/admin" className="flex items-center gap-2.5 px-2 font-bold">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-foreground shadow">
+        <Link
+          to="/admin"
+          title={`${appConfig.name} Admin Console`}
+          className={`flex items-center font-bold ${
+            isCollapsed ? "justify-center px-0" : "gap-2.5 px-2"
+          }`}
+        >
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow">
             <ShieldCheck className="h-5 w-5" />
           </span>
-          <div>
-            <p className="font-display text-base leading-none tracking-tight text-white">
-              {appConfig.name}
-            </p>
-            <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-primary">
-              Admin Console
-            </p>
-          </div>
+          {!isCollapsed ? (
+            <div>
+              <p className="font-display text-base leading-none tracking-tight text-white">
+                {appConfig.name}
+              </p>
+              <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-primary">
+                Admin Console
+              </p>
+            </div>
+          ) : null}
         </Link>
 
         {user ? (
-          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
-            <p className="truncate text-sm font-semibold text-white">
-              {user.name}
-            </p>
-            <p className="truncate text-xs text-zinc-400">{user.email}</p>
-            <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5 text-xs">
-              <span className="text-zinc-400">Role</span>
-              <Badge className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">
-                Administrator
-              </Badge>
+          isCollapsed ? (
+            <div
+              title={`${user.name} (${user.email}) · Administrator`}
+              className="mx-auto grid h-9 w-9 place-items-center rounded-full border border-white/15 bg-white/[0.06] text-xs font-bold text-white"
+            >
+              {user.name.slice(0, 1).toUpperCase()}
             </div>
-          </div>
+          ) : (
+            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
+              <p className="truncate text-sm font-semibold text-white">
+                {user.name}
+              </p>
+              <p className="truncate text-xs text-zinc-400">{user.email}</p>
+              <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5 text-xs">
+                <span className="text-zinc-400">{t("dashboard.role")}</span>
+                <Badge className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">
+                  Administrator
+                </Badge>
+              </div>
+            </div>
+          )
         ) : null}
 
         <nav className="space-y-1">
@@ -77,15 +126,18 @@ export function AdminLayout({ children }: { children: ReactNode }) {
               <Link
                 key={item.to}
                 to={item.to}
+                title={item.label}
                 onClick={() => setMobileOpen(false)}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                className={`flex items-center rounded-xl py-2.5 text-sm font-medium transition-colors ${
+                  isCollapsed ? "justify-center px-2" : "gap-3 px-3"
+                } ${
                   active
                     ? "bg-primary text-primary-foreground shadow-sm"
                     : "text-zinc-300 hover:bg-white/[0.06] hover:text-white"
                 }`}
               >
                 <item.icon className="h-4 w-4 shrink-0" />
-                {item.label}
+                {!isCollapsed ? <span>{item.label}</span> : null}
               </Link>
             )
           })}
@@ -95,18 +147,24 @@ export function AdminLayout({ children }: { children: ReactNode }) {
       <div className="space-y-2 border-t border-white/10 pt-4">
         <Link
           to="/"
-          className="flex items-center justify-between rounded-xl px-3 py-2 text-sm text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white"
+          title="Public Storefront"
+          className={`flex items-center rounded-xl py-2 text-sm text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white ${
+            isCollapsed ? "justify-center px-2" : "justify-between px-3"
+          }`}
         >
-          <span>Public Storefront</span>
-          <ExternalLink className="h-3.5 w-3.5" />
+          {!isCollapsed ? <span>Public Storefront</span> : null}
+          <ExternalLink className="h-3.5 w-3.5 shrink-0" />
         </Link>
         <Button
           variant="ghost"
-          className="w-full justify-start gap-3 rounded-xl text-zinc-300 hover:bg-white/[0.06] hover:text-red-400"
+          title={t("nav.logout")}
+          className={`w-full rounded-xl text-zinc-300 hover:bg-white/[0.06] hover:text-red-400 ${
+            isCollapsed ? "justify-center px-2" : "justify-start gap-3"
+          }`}
           onClick={() => void logout()}
         >
-          <LogOut className="h-4 w-4" />
-          {t("nav.logout")}
+          <LogOut className="h-4 w-4 shrink-0" />
+          {!isCollapsed ? <span>{t("nav.logout")}</span> : null}
         </Button>
       </div>
     </div>
@@ -115,9 +173,13 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen bg-background">
       {/* Dedicated Dark Admin Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-white/10 bg-[#0D1017] lg:block">
+      <aside
+        className={`hidden shrink-0 border-r border-white/10 bg-[#0D1017] transition-[width] duration-200 lg:block ${
+          collapsed ? "w-[72px]" : "w-64"
+        }`}
+      >
         <div className="sticky top-0 h-screen overflow-y-auto">
-          {sidebarContent}
+          {renderSidebarContent(collapsed)}
         </div>
       </aside>
 
@@ -140,7 +202,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                 <X className="h-5 w-5" />
               </Button>
             </div>
-            {sidebarContent}
+            {renderSidebarContent(false)}
           </aside>
         </div>
       ) : null}
@@ -157,8 +219,22 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             >
               <Menu className="h-5 w-5" />
             </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="hidden lg:inline-flex"
+              onClick={toggleCollapsed}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="h-5 w-5" />
+              ) : (
+                <PanelLeftClose className="h-5 w-5" />
+              )}
+            </Button>
             <div className="flex items-center gap-2">
-              <Badge className="rounded-full bg-primary/15 text-primary border border-primary/30">
+              <Badge className="rounded-full border border-primary/30 bg-primary/15 text-primary">
                 Admin
               </Badge>
               <span className="font-display text-sm font-semibold sm:text-base">

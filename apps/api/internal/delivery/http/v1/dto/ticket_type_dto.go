@@ -128,6 +128,13 @@ type AssignStaffRequest struct {
 	StaffUserID string `json:"staff_user_id" binding:"required,uuid"`
 }
 
+// UpdateStaffRequest updates mutable staff properties (name, status, or password reset).
+type UpdateStaffRequest struct {
+	Name     *string `json:"name" binding:"omitempty,min=2,max=150"`
+	Status   *string `json:"status" binding:"omitempty,oneof=active suspended"`
+	Password *string `json:"password" binding:"omitempty,min=8,max=128"`
+}
+
 // EventAssignmentResponse represents a staff assignment returned by the API.
 type EventAssignmentResponse struct {
 	ID             uuid.UUID   `json:"id"`

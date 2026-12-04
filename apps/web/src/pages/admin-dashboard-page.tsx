@@ -1,16 +1,27 @@
+import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import {
   ArrowRight,
+  BarChart3,
+  BookOpen,
+  CalendarDays,
   CheckCircle2,
+  Clock3,
+  CreditCard,
+  DollarSign,
   Settings,
   ShieldAlert,
-  Sliders,
+  Ticket,
+  TrendingUp,
   UserCheck,
+  Users,
   Wallet,
+  XCircle,
 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useTranslation } from "react-i18next"
 
 import { useAuth } from "@/app/auth-context"
+import { StatCard } from "@/components/data/stat-card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -21,31 +32,19 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { financeApi, type AdminDashboard } from "@/lib/finance-api"
+import { financeApi } from "@/lib/finance-api"
 import { formatCurrency } from "@/lib/format"
 
 export function AdminDashboardPage() {
+  const { t } = useTranslation()
   const { user } = useAuth()
-  const [stats, setStats] = useState<AdminDashboard | null>(null)
-  const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    let active = true
-    async function load() {
-      try {
-        const data = await financeApi.getAdminDashboard()
-        if (active) setStats(data)
-      } catch {
-        // non-blocking
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-    void load()
-    return () => {
-      active = false
-    }
-  }, [])
+  const statsQuery = useQuery({
+    queryKey: ["admin-dashboard"],
+    queryFn: financeApi.getAdminDashboard,
+  })
+
+  const stats = statsQuery.data
 
   return (
     <div className="space-y-8">
@@ -58,109 +57,146 @@ export function AdminDashboardPage() {
             Platform Overview
           </h1>
           <p className="text-sm text-muted-foreground">
-            Signed in as {user?.name} ({user?.email})
+            {user?.name} ({user?.email})
           </p>
         </div>
         <Badge variant="outline" className="w-fit rounded-full px-3 py-1">
-          Role: {user?.role}
+          {t("dashboard.role")}: {user?.role}
         </Badge>
       </div>
 
-      {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-32 rounded-2xl" />
+      {statsQuery.isLoading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <Skeleton key={i} className="h-28 rounded-2xl" />
           ))}
         </div>
       ) : stats ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card className="rounded-2xl">
-            <CardHeader className="pb-2">
-              <CardDescription>Gross Sales</CardDescription>
-              <CardTitle className="font-display text-2xl">
-                {formatCurrency(stats.gross_sales_minor, stats.currency)}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              {stats.online_bookings_count} online · {stats.pos_bookings_count}{" "}
-              POS
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-2xl">
-            <CardHeader className="pb-2">
-              <CardDescription>Platform Revenue</CardDescription>
-              <CardTitle className="font-display text-2xl text-primary">
-                {formatCurrency(stats.platform_revenue_minor, stats.currency)}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              {stats.ledger_reconciled ? (
-                <>
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                  Ledger reconciled
-                </>
-              ) : (
-                <>
-                  <ShieldAlert className="h-3.5 w-3.5 text-destructive" />
-                  Attention needed
-                </>
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <StatCard
+              label="Total Organizers"
+              value={stats.total_organizers}
+              hint={`${stats.pending_organizers} pending · ${stats.approved_organizers} approved`}
+              icon={Users}
+            />
+            <StatCard
+              label="Total Events"
+              value={stats.total_events}
+              hint={`${stats.published_events} published`}
+              icon={CalendarDays}
+            />
+            <StatCard
+              label="Tickets Sold"
+              value={stats.tickets_sold}
+              hint={`${stats.tickets_checked_in} checked in`}
+              icon={Ticket}
+            />
+            <StatCard
+              label="Online Sales"
+              value={stats.online_bookings_count}
+              icon={TrendingUp}
+            />
+            <StatCard
+              label="POS Sales"
+              value={stats.pos_bookings_count}
+              icon={CreditCard}
+            />
+            <StatCard
+              label="Total Ticket Revenue"
+              value={formatCurrency(stats.gross_sales_minor, stats.currency)}
+              icon={DollarSign}
+            />
+            <StatCard
+              label="Platform Fees"
+              value={formatCurrency(stats.platform_revenue_minor, stats.currency)}
+              hint={
+                stats.ledger_reconciled
+                  ? "Ledger reconciled"
+                  : "Attention needed"
+              }
+              icon={stats.ledger_reconciled ? CheckCircle2 : ShieldAlert}
+              highlight
+            />
+            <StatCard
+              label="Pending Payouts"
+              value={stats.pending_payouts_count}
+              hint={formatCurrency(stats.pending_payouts_minor, stats.currency)}
+              icon={Clock3}
+            />
+            <StatCard
+              label="Approved Payouts"
+              value={stats.approved_payouts_count}
+              hint={formatCurrency(
+                stats.approved_payouts_total_minor,
+                stats.currency,
               )}
-            </CardContent>
-          </Card>
+              icon={Wallet}
+            />
+            <StatCard
+              label="Rejected Payouts"
+              value={stats.rejected_payouts_count}
+              icon={XCircle}
+            />
+          </div>
 
-          <Card className="rounded-2xl">
-            <CardHeader className="pb-2">
-              <CardDescription>Pending Payouts</CardDescription>
-              <CardTitle className="font-display text-2xl">
-                {stats.pending_payouts_count}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              {formatCurrency(stats.pending_payouts_minor, stats.currency)}{" "}
-              queued
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-2xl">
-            <CardHeader className="pb-2">
-              <CardDescription>Events &amp; Attendance</CardDescription>
-              <CardTitle className="font-display text-2xl">
-                {stats.published_events} / {stats.total_events}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              {stats.pending_organizers} pending organizers ·{" "}
-              {stats.tickets_checked_in}/{stats.tickets_issued} checked in
-            </CardContent>
-          </Card>
-        </div>
+          {(stats.pending_organizers > 0 || stats.pending_payouts_count > 0) && (
+            <Card className="rounded-2xl border-primary/30 bg-primary/5">
+              <CardHeader>
+                <CardTitle className="font-display text-lg">
+                  Needs Attention
+                </CardTitle>
+                <CardDescription>
+                  Pending reviews requiring administrator action.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-wrap gap-3">
+                {stats.pending_organizers > 0 ? (
+                  <Button asChild size="sm" className="rounded-full">
+                    <Link to="/admin/organizers">
+                      {stats.pending_organizers} Pending Organizers
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                ) : null}
+                {stats.pending_payouts_count > 0 ? (
+                  <Button asChild size="sm" variant="outline" className="rounded-full">
+                    <Link to="/admin/payouts">
+                      {stats.pending_payouts_count} Pending Payouts
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                ) : null}
+              </CardContent>
+            </Card>
+          )}
+        </>
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           {
             to: "/admin/organizers",
-            title: "Organizer Approvals",
-            desc: "Review pending organizer applications.",
+            title: "Organizer Directory",
+            desc: "Review applications and inspect organizer balances.",
             icon: UserCheck,
           },
           {
-            to: "/admin/payouts",
-            title: "Payouts Queue",
-            desc: "Approve, process, or reject organizer payouts.",
-            icon: Wallet,
+            to: "/admin/sales",
+            title: "Platform Sales",
+            desc: "Monitor online & POS sales and export CSV reports.",
+            icon: BarChart3,
           },
           {
-            to: "/admin/users",
-            title: "Users & Roles",
-            desc: "Manage platform accounts, roles, and account status.",
-            icon: Sliders,
+            to: "/admin/finance",
+            title: "Financial Reports",
+            desc: "Audit the append-only ledger and reconciliation.",
+            icon: BookOpen,
           },
           {
             to: "/admin/settings",
             title: "Platform Settings",
-            desc: "Configure platform fees and payout rules.",
+            desc: "Configure fees, refund rules, and POS scan access.",
             icon: Settings,
           },
         ].map((card) => (
@@ -175,7 +211,12 @@ export function AdminDashboardPage() {
               <CardDescription>{card.desc}</CardDescription>
             </CardHeader>
             <CardContent>
-              <Button asChild variant="outline" size="sm" className="w-full rounded-full">
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="w-full rounded-full"
+              >
                 <Link to={card.to}>
                   Open
                   <ArrowRight className="h-3.5 w-3.5" />

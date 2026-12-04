@@ -1,8 +1,11 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
-import { Loader2, UserPlus } from "lucide-react"
-import { useEffect, useState, type FormEvent } from "react"
+import { KeyRound, Loader2, ShieldBan, ShieldCheck, UserPlus } from "lucide-react"
+import { useState, type FormEvent } from "react"
 import { toast } from "sonner"
 
+import { useAuth } from "@/app/auth-context"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -10,9 +13,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Badge } from "@/components/ui/badge"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -21,13 +22,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import {
   Table,
   TableBody,
@@ -36,17 +32,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { useAuth } from "@/app/auth-context"
-import {
-  catalogApi,
-  type Event,
-  type StaffUser,
-} from "@/lib/catalog-api"
-import { formatDateTime } from "@/lib/format"
+import { catalogApi, type Event, type StaffUser } from "@/lib/catalog-api"
 
 export function StaffPage() {
   const { t } = useTranslation()
   const { user } = useAuth()
+  const queryClient = useQueryClient()
+
+  const isAdmin = user?.role === "admin"
+  const isOrganizer = user?.role === "organizer"
+
+  const [addStaffDialog, setAddStaffDialog] = useState(false)
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -54,34 +50,46 @@ export function StaffPage() {
     role: "pos" as "pos" | "scanner",
     organizer_id: "",
   })
-  const [submitting, setSubmitting] = useState(false)
 
-  const [staff, setStaff] = useState<StaffUser[]>([])
-  const [events, setEvents] = useState<Event[]>([])
-  const [staffLoading, setStaffLoading] = useState(true)
+  const [assignStaff, setAssignStaff] = useState<StaffUser | null>(null)
+  const [resetTarget, setResetTarget] = useState<StaffUser | null>(null)
+  const [newPassword, setNewPassword] = useState("")
 
-  const [assignDialog, setAssignDialog] = useState(false)
-  const [addStaffDialog, setAddStaffDialog] = useState(false)
-  const [assignStaffId, setAssignStaffId] = useState("")
-  const [assignStaffName, setAssignStaffName] = useState("")
-  const [assignments, setAssignments] = useState<Record<string, boolean>>({})
+  const staffQuery = useQuery({
+    queryKey: ["organizer-staff"],
+    queryFn: () => catalogApi.listStaff(),
+    enabled: isAdmin || isOrganizer,
+  })
 
-  const isAdmin = user?.role === "admin"
-  const isOrganizer = user?.role === "organizer"
+  const eventsQuery = useQuery({
+    queryKey: ["staff-assignable-events", user?.role],
+    queryFn: () =>
+      isOrganizer
+        ? catalogApi.listByOrganizer({ page: 1, limit: 200 })
+        : catalogApi.listPublished({ page: 1, limit: 200 }),
+    enabled: isAdmin || isOrganizer,
+  })
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSubmitting(true)
-    try {
-      const input = {
-        name: form.name,
-        email: form.email,
+  const staffAssignmentsQuery = useQuery({
+    queryKey: ["staff-events", assignStaff?.id],
+    queryFn: () => catalogApi.listStaffEvents(assignStaff!.id),
+    enabled: Boolean(assignStaff?.id),
+  })
+
+  const createStaffMutation = useMutation({
+    mutationFn: () =>
+      catalogApi.createStaff({
+        name: form.name.trim(),
+        email: form.email.trim(),
         password: form.password,
         role: form.role,
-        ...(isAdmin && form.organizer_id ? { organizer_id: form.organizer_id } : {}),
-      }
-      await catalogApi.createStaff(input)
+        ...(isAdmin && form.organizer_id
+          ? { organizer_id: form.organizer_id.trim() }
+          : {}),
+      }),
+    onSuccess: async () => {
       toast.success(t("events.staffCreated"))
+      setAddStaffDialog(false)
       setForm({
         name: "",
         email: "",
@@ -89,127 +97,106 @@ export function StaffPage() {
         role: "pos",
         organizer_id: "",
       })
-      await loadStaff()
-    } catch (err) {
+      await queryClient.invalidateQueries({ queryKey: ["organizer-staff"] })
+    },
+    onError: (err) => {
       toast.error(err instanceof Error ? err.message : t("common.error"))
-    } finally {
-      setSubmitting(false)
-    }
-  }
+    },
+  })
 
-  async function loadStaff() {
-    setStaffLoading(true)
-    try {
-      const [staffRes, eventsRes] = await Promise.all([
-        catalogApi.listStaff(),
-        isOrganizer ? catalogApi.listByOrganizer() : catalogApi.listPublished({ page: 1, limit: 200 }),
-      ])
-      setStaff(staffRes ?? [])
-      setEvents(
-        Array.isArray(eventsRes) ? eventsRes : (eventsRes.data ?? []),
-      )
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to load staff")
-    } finally {
-      setStaffLoading(false)
-    }
-  }
+  const updateStaffMutation = useMutation({
+    mutationFn: (vars: {
+      userId: string
+      status?: "active" | "suspended"
+      password?: string
+    }) =>
+      catalogApi.updateStaff(vars.userId, {
+        ...(vars.status ? { status: vars.status } : {}),
+        ...(vars.password ? { password: vars.password } : {}),
+      }),
+    onSuccess: async () => {
+      toast.success("Staff account updated.")
+      setResetTarget(null)
+      setNewPassword("")
+      await queryClient.invalidateQueries({ queryKey: ["organizer-staff"] })
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : t("common.error"))
+    },
+  })
 
-  useEffect(() => {
-    void loadStaff()
-  }, [])
-
-  const normalizedEvents = events
-
-  useEffect(() => {
-    if (!assignDialog || !assignStaffId) return
-    let active = true
-    async function load() {
-      try {
-        const eventIds = await catalogApi.listStaffEvents(assignStaffId)
-        const map = Object.fromEntries(
-          normalizedEvents.map((e) => [e.id, false]),
-        )
-        for (const id of eventIds) map[id] = true
-        if (active) setAssignments(map)
-      } catch {
-        // ignore assignment load errors; toggles still work
+  const toggleAssignMutation = useMutation({
+    mutationFn: async (vars: {
+      eventId: string
+      staffId: string
+      assign: boolean
+    }) => {
+      if (vars.assign) {
+        await catalogApi.assignStaffToEvent(vars.eventId, {
+          staff_user_id: vars.staffId,
+        })
+      } else {
+        await catalogApi.unassignStaffFromEvent(vars.eventId, vars.staffId)
       }
-    }
-    void load()
-    return () => {
-      active = false
-    }
-  }, [assignDialog, assignStaffId, normalizedEvents])
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["staff-events", assignStaff?.id],
+      })
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof Error ? err.message : "Assignment update failed",
+      )
+    },
+  })
 
   if (!isAdmin && !isOrganizer) {
     return (
-      <div className="container py-10 text-center">
+      <div className="py-10 text-center">
         <h1 className="text-2xl font-semibold">{t("events.staffOnly")}</h1>
-        <p className="mt-2 text-muted-foreground">{t("events.staffManagementDesc")}</p>
       </div>
     )
   }
 
-  async function toggleAssignment(eventId: string, checked: boolean) {
-    if (!assignStaffId) return
-    try {
-      if (checked) {
-        await catalogApi.assignStaffToEvent(eventId, { staff_user_id: assignStaffId })
-      } else {
-        await catalogApi.unassignStaffFromEvent(eventId, assignStaffId)
-      }
-      setAssignments((prev) => ({ ...prev, [eventId]: checked }))
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Assignment update failed")
-      setAssignments((prev) => ({ ...prev, [eventId]: !checked }))
-    }
-  }
+  const staff = staffQuery.data ?? []
+  const events: Event[] = eventsQuery.data?.data ?? []
+  const assignedEventIds = new Set(staffAssignmentsQuery.data ?? [])
 
   return (
-    <div className="container py-10">
-      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center mb-6">
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">
+          <h1 className="font-display text-3xl font-bold tracking-tight">
             {t("events.staffManagement")}
           </h1>
-          <p className="mt-2 text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             {t("events.staffManagementDesc")}
           </p>
         </div>
-      </div>
 
-      <div className="flex items-center justify-between">
         <Button
-          variant="outline"
-          onClick={() => {
-            setForm({
-              name: "",
-              email: "",
-              password: "",
-              role: "pos",
-              organizer_id: "",
-            })
-            setAddStaffDialog(true)
-          }}
-          className="w-full md:w-auto"
+          onClick={() => setAddStaffDialog(true)}
+          className="w-fit rounded-full"
         >
-          <UserPlus className="mr-2 h-4 w-4" />
+          <UserPlus className="h-4 w-4" />
           {t("events.addStaff")}
         </Button>
       </div>
 
-      <Card>
+      <Card className="rounded-2xl">
         <CardHeader>
-          <CardTitle>{t("events.currentStaff")}</CardTitle>
+          <CardTitle className="font-display text-lg">
+            {t("events.currentStaff")}
+          </CardTitle>
         </CardHeader>
         <CardContent>
-          {staffLoading && staff.length === 0 ? (
-            <div className="h-64 flex items-center justify-center">
+          {staffQuery.isLoading ? (
+            <div className="flex h-48 items-center justify-center">
               <Loader2 className="h-6 w-6 animate-spin" />
             </div>
           ) : staff.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-8">
+            <p className="py-8 text-center text-sm text-muted-foreground">
               {t("events.noStaff")}
             </p>
           ) : (
@@ -217,47 +204,89 @@ export function StaffPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-40">Name</TableHead>
+                    <TableHead>Name</TableHead>
                     <TableHead>Email</TableHead>
-                    <TableHead className="w-32">Role</TableHead>
-                    <TableHead className="w-32">Organization</TableHead>
-                    <TableHead className="w-40">Assigned Events</TableHead>
-                    <TableHead className="w-32">Actions</TableHead>
+                    <TableHead>Role</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {staff.map((s) => (
-                    <TableRow key={s.id}>
-                      <TableCell className="font-medium">{s.name}</TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground">
-                        {s.email}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="capitalize">
-                          {s.role}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground text-sm">
-                        {s.organizer_id ?? "—"}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground text-sm">
-                        —
-                      </TableCell>
-                      <TableCell>
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            setAssignStaffId(s.id)
-                            setAssignStaffName(s.name)
-                            setAssignments({})
-                            setAssignDialog(true)
-                          }}
-                        >
-                          Manage Events
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {staff.map((s) => {
+                    const suspended = s.status === "suspended"
+                    return (
+                      <TableRow key={s.id}>
+                        <TableCell className="font-medium">{s.name}</TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {s.email}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant="outline"
+                            className="rounded-full uppercase"
+                          >
+                            {s.role}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={suspended ? "destructive" : "secondary"}
+                            className="rounded-full capitalize"
+                          >
+                            {s.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="rounded-full"
+                              onClick={() => setAssignStaff(s)}
+                            >
+                              Events
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="rounded-full"
+                              onClick={() => {
+                                setResetTarget(s)
+                                setNewPassword("")
+                              }}
+                            >
+                              <KeyRound className="h-3.5 w-3.5" />
+                              Reset PW
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant={suspended ? "default" : "destructive"}
+                              className="rounded-full"
+                              disabled={updateStaffMutation.isPending}
+                              onClick={() =>
+                                updateStaffMutation.mutate({
+                                  userId: s.id,
+                                  status: suspended ? "active" : "suspended",
+                                })
+                              }
+                            >
+                              {suspended ? (
+                                <>
+                                  <ShieldCheck className="h-3.5 w-3.5" />
+                                  Reactivate
+                                </>
+                              ) : (
+                                <>
+                                  <ShieldBan className="h-3.5 w-3.5" />
+                                  Suspend
+                                </>
+                              )}
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
                 </TableBody>
               </Table>
             </div>
@@ -265,105 +294,32 @@ export function StaffPage() {
         </CardContent>
       </Card>
 
-      <Dialog
-        open={assignDialog}
-        onOpenChange={(open) => {
-          setAssignDialog(open)
-          if (!open) {
-            setAssignStaffId("")
-            setAssignStaffName("")
-            setAssignments({})
-          }
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Event Assignments</DialogTitle>
-            <DialogDescription>
-              Assign {assignStaffName} to events
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2 max-h-[60vh] overflow-y-auto">
-            {normalizedEvents.map((ev: Event) => {
-              const checked = assignments[ev.id] ?? false
-              return (
-                <div
-                  key={ev.id}
-                  className="flex items-center justify-between gap-2 p-3 rounded-lg border bg-muted/50"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="font-medium truncate w-48">
-                      {ev.title}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {formatDateTime(ev.start_at)}
-                    </span>
-                  </div>
-                  <Select
-                    onValueChange={(value) =>
-                      toggleAssignment(ev.id, value === "assigned")
-                    }
-                    defaultValue={checked ? "assigned" : "unassigned"}
-                  >
-                    <SelectTrigger className="w-32 h-9">
-                      <SelectValue
-                        placeholder={checked ? "Assigned" : "Unassigned"}
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="assigned">Assign</SelectItem>
-                      <SelectItem value="unassigned">Unassign</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              )
-            })}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAssignDialog(false)}>
-              Done
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Add staff member modal */}
-      <Dialog
-        open={addStaffDialog}
-        onOpenChange={(open) => {
-          setAddStaffDialog(open)
-          if (!open) {
-            setForm({
-              name: "",
-              email: "",
-              password: "",
-              role: "pos",
-              organizer_id: "",
-            })
-          }
-        }}
-      >
+      {/* Add Staff Dialog */}
+      <Dialog open={addStaffDialog} onOpenChange={setAddStaffDialog}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("events.addStaff")}</DialogTitle>
-            <DialogDescription>
-              {t("events.staffManagementDesc")}
-            </DialogDescription>
           </DialogHeader>
-          <form id="add-staff-form" className="space-y-5" onSubmit={handleSubmit}>
+          <form
+            className="space-y-4"
+            onSubmit={(e: FormEvent) => {
+              e.preventDefault()
+              createStaffMutation.mutate()
+            }}
+          >
             <div className="space-y-2">
-              <Label htmlFor="add-staff-name">{t("events.name")}</Label>
+              <Label htmlFor="staff-name">{t("events.name")}</Label>
               <Input
-                id="add-staff-name"
+                id="staff-name"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 required
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="add-staff-email">{t("events.email")}</Label>
+              <Label htmlFor="staff-email">{t("auth.email")}</Label>
               <Input
-                id="add-staff-email"
+                id="staff-email"
                 type="email"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -371,39 +327,38 @@ export function StaffPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="add-staff-password">{t("events.password")}</Label>
+              <Label htmlFor="staff-password">{t("auth.password")}</Label>
               <Input
-                id="add-staff-password"
+                id="staff-password"
                 type="password"
-                value={form.password}
-                onChange={(e) =>
-                  setForm({ ...form, password: e.target.value })
-                }
-                required
                 minLength={8}
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                required
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="add-staff-role">{t("events.role")}</Label>
-              <Select
-                onValueChange={(value: string) =>
-                  setForm({ ...form, role: value as "pos" | "scanner" })
+              <Label htmlFor="staff-role">{t("events.role")}</Label>
+              <select
+                id="staff-role"
+                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                value={form.role}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    role: e.target.value as "pos" | "scanner",
+                  })
                 }
               >
-                <SelectTrigger className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
-                  <SelectValue placeholder={form.role} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="pos">{t("events.rolePos")}</SelectItem>
-                  <SelectItem value="scanner">{t("events.roleScanner")}</SelectItem>
-                </SelectContent>
-              </Select>
+                <option value="pos">{t("events.rolePos")}</option>
+                <option value="scanner">{t("events.roleScanner")}</option>
+              </select>
             </div>
             {isAdmin ? (
               <div className="space-y-2">
-                <Label htmlFor="add-staff-organizer_id">{t("events.organizer")}</Label>
+                <Label htmlFor="staff-org-id">{t("events.organizer")}</Label>
                 <Input
-                  id="add-staff-organizer_id"
+                  id="staff-org-id"
                   value={form.organizer_id}
                   onChange={(e) =>
                     setForm({ ...form, organizer_id: e.target.value })
@@ -412,27 +367,123 @@ export function StaffPage() {
                 />
               </div>
             ) : null}
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setAddStaffDialog(false)}
+              >
+                {t("admin.cancel")}
+              </Button>
+              <Button type="submit" disabled={createStaffMutation.isPending}>
+                {createStaffMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : null}
+                {t("events.createStaff")}
+              </Button>
+            </DialogFooter>
           </form>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setAddStaffDialog(false)}
-              disabled={submitting}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="add-staff-form"
-              disabled={submitting}
-            >
-              {submitting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : null}
-              <UserPlus className="h-4 w-4 mr-2" />
-              {t("events.createStaff")}
-            </Button>
-          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Assign Staff to Events Dialog */}
+      <Dialog
+        open={Boolean(assignStaff)}
+        onOpenChange={(open) => {
+          if (!open) setAssignStaff(null)
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Event Assignments</DialogTitle>
+            <DialogDescription>
+              Assign {assignStaff?.name} to specific events
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[60vh] space-y-2 overflow-y-auto">
+            {events.map((ev) => {
+              const checked = assignedEventIds.has(ev.id)
+              return (
+                <div
+                  key={ev.id}
+                  className="flex items-center justify-between rounded-xl border p-3 text-sm"
+                >
+                  <div>
+                    <p className="font-medium">{ev.title}</p>
+                    <p className="text-xs text-muted-foreground">{ev.venue}</p>
+                  </div>
+                  <Checkbox
+                    checked={checked}
+                    disabled={toggleAssignMutation.isPending}
+                    onCheckedChange={(val) => {
+                      if (!assignStaff) return
+                      toggleAssignMutation.mutate({
+                        eventId: ev.id,
+                        staffId: assignStaff.id,
+                        assign: val === true,
+                      })
+                    }}
+                  />
+                </div>
+              )
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reset Password Dialog */}
+      <Dialog
+        open={Boolean(resetTarget)}
+        onOpenChange={(open) => {
+          if (!open) setResetTarget(null)
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reset Staff Password</DialogTitle>
+            <DialogDescription>
+              Set a new temporary password for {resetTarget?.name}. Active
+              sessions will be signed out.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!resetTarget) return
+              updateStaffMutation.mutate({
+                userId: resetTarget.id,
+                password: newPassword,
+              })
+            }}
+          >
+            <div className="space-y-2">
+              <Label htmlFor="reset-staff-pw">New Password</Label>
+              <Input
+                id="reset-staff-pw"
+                type="password"
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setResetTarget(null)}
+              >
+                {t("admin.cancel")}
+              </Button>
+              <Button type="submit" disabled={updateStaffMutation.isPending}>
+                {updateStaffMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : null}
+                Update Password
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -44,8 +45,15 @@ function renderWithRole(
     logout: vi.fn(),
     refreshUser: vi.fn(),
   }
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+    },
+  })
   return render(
-    <AuthContext.Provider value={authValue}>{ui}</AuthContext.Provider>,
+    <QueryClientProvider client={queryClient}>
+      <AuthContext.Provider value={authValue}>{ui}</AuthContext.Provider>
+    </QueryClientProvider>,
   )
 }
 
@@ -136,27 +144,31 @@ describe("Frontend core flows (P11-P12)", () => {
   it("completes a POS cash sale and displays issued receipt", async () => {
     const user = userEvent.setup()
 
+    const sampleEvents = [
+      {
+        id: "ev-1",
+        organizer_id: "org-1",
+        title: "Addis Music Festival",
+        slug: "addis-music",
+        description: "Live music",
+        category: "concert" as const,
+        venue: "Millennium Hall",
+        start_at: new Date().toISOString(),
+        end_at: new Date().toISOString(),
+        timezone: "Africa/Addis_Ababa",
+        currency: "ETB",
+        status: "published" as const,
+        created_by: "u1",
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    ]
     vi.spyOn(catalogApi, "listPublished").mockResolvedValue({
-      data: [
-        {
-          id: "ev-1",
-          organizer_id: "org-1",
-          title: "Addis Music Festival",
-          slug: "addis-music",
-          description: "Live music",
-          category: "concert",
-          venue: "Millennium Hall",
-          start_at: new Date().toISOString(),
-          end_at: new Date().toISOString(),
-          timezone: "Africa/Addis_Ababa",
-          currency: "ETB",
-          status: "published",
-          created_by: "u1",
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-      ],
+      data: sampleEvents,
     })
+    vi.spyOn(catalogApi, "listMyStaffEventDetails").mockResolvedValue(
+      sampleEvents,
+    )
     vi.spyOn(catalogApi, "listByEvent").mockResolvedValue([
       {
         id: "tt-1",

@@ -248,6 +248,22 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+    put:
+      tags: [Organizers]
+      summary: Update authenticated organizer business profile (keeps approval status)
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Updated organizer profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizerProfileEnvelope"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/v1/admin/organizers:
     get:
       tags: [Admin]
@@ -349,6 +365,22 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+    put:
+      tags: [Organizers]
+      summary: Update authenticated organizer business profile (keeps approval status)
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Updated organizer profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizerProfileEnvelope"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
           $ref: "#/components/responses/Error"
   /api/v1/admin/organizers:
     get:
@@ -867,6 +899,85 @@ paths:
             text/csv:
               schema:
                 type: string
+  /api/v1/settings/public:
+    get:
+      tags: [Platform]
+      summary: Return public platform flags (including pos_can_scan)
+      responses:
+        "200":
+          description: Public platform settings
+  /api/v1/staff/{userId}:
+    put:
+      tags: [Staff]
+      summary: Update organizer staff account (name, status, or password reset)
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Updated staff user
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/events/{id}/cancel:
+    post:
+      tags: [Admin]
+      summary: Admin moderation cancel event
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Event cancelled
+  /api/v1/organizer/events/{id}/sales:
+    get:
+      tags: [Finance]
+      summary: Paginated sales for an organizer-owned event
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Paginated event bookings
+  /api/v1/admin/organizers/{id}/dashboard:
+    get:
+      tags: [Admin]
+      summary: Organizer financial summary for admin inspection
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Organizer dashboard metrics
+  /api/v1/admin/organizers/{id}/payouts:
+    get:
+      tags: [Admin]
+      summary: Paginated payout history for a specific organizer
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Paginated organizer payouts
 components:
   securitySchemes:
     BearerAuth:

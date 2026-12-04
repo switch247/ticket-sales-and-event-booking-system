@@ -9,7 +9,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader />
-      <main className="flex-1">{children}</main>
+      <main className="flex-1 px-6">{children}</main>
       <footer className="border-t bg-card/40 py-12">
         <div className="container grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3">

@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   PlusCircle,
@@ -52,7 +53,10 @@ const statusVariant: Record<
 
 export function OrganizerEventsPage() {
   const { t } = useTranslation()
-  const { user } = useAuth()
+  const { user, organizer } = useAuth()
+  const isApprovedOrganizer =
+    user?.role === "organizer" &&
+    (!organizer || organizer.approval_status === "approved")
   const queryClient = useQueryClient()
   const [filter, setFilter] = useState({
     search: "",
@@ -153,15 +157,29 @@ export function OrganizerEventsPage() {
             {t("events.myEventsDesc")}
           </p>
         </div>
-        {isOrganizer && (
+        {isOrganizer && isApprovedOrganizer ? (
           <Button asChild>
             <Link to="/organizer/events/create">
               <PlusCircle className="mr-2 h-4 w-4" />
               {t("events.createEvent")}
             </Link>
           </Button>
-        )}
+        ) : null}
       </div>
+
+      {isOrganizer && organizer && organizer.approval_status !== "approved" ? (
+        <Card className="border-amber-500/40 bg-amber-500/10">
+          <CardContent className="flex items-center gap-3 p-4 text-sm">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              Your organizer account is currently{" "}
+              <strong className="capitalize">{organizer.approval_status}</strong>
+              . Event creation and publishing are disabled until an administrator
+              approves your organization.
+            </span>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Filters */}
       <Card>
@@ -331,13 +349,31 @@ export function OrganizerEventsPage() {
                       </TableCell>
                       {isOrganizer ? (
                         <TableCell>
-                          <div className="flex gap-2">
+                          <div className="flex flex-wrap gap-2">
+                            <Button asChild size="sm" variant="default">
+                              <Link
+                                to="/organizer/events/$eventId"
+                                params={{ eventId: ev.id }}
+                              >
+                                Manage
+                              </Link>
+                            </Button>
+                            {ev.status !== "cancelled" ? (
+                              <Button asChild size="sm" variant="outline">
+                                <Link
+                                  to="/organizer/events/$eventId/edit"
+                                  params={{ eventId: ev.id }}
+                                >
+                                  Edit
+                                </Link>
+                              </Button>
+                            ) : null}
                             <Button
                               asChild
                               size="sm"
                               variant="outline"
                             >
-                              <Link to="/events/$eventId/ticket-types" params={{ eventId: ev.id }}>
+                              <Link to="/organizer/events/$eventId/ticket-types" params={{ eventId: ev.id }}>
                                 {t("events.viewTicketTypes")}
                               </Link>
                             </Button>

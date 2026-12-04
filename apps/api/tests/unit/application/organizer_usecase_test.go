@@ -28,6 +28,16 @@ func TestOrganizerUseCase_List(t *testing.T) {
 		assert.Equal(t, int64(1), total)
 	})
 
+	t.Run("supports_all_filter", func(t *testing.T) {
+		repo.On("List", ctx, domain.OrganizerApprovalStatus(""), 1, 20).
+			Return([]*domain.OrganizerProfile{{ID: uuid.New()}}, int64(1), nil).Once()
+
+		items, total, err := uc.List(ctx, domain.OrganizerApprovalStatus("all"), 1, 20)
+		require.NoError(t, err)
+		assert.Len(t, items, 1)
+		assert.Equal(t, int64(1), total)
+	})
+
 	t.Run("rejects_unknown_status", func(t *testing.T) {
 		_, _, err := uc.List(ctx, domain.OrganizerApprovalStatus("unknown"), 1, 20)
 		assert.ErrorIs(t, err, domain.ErrValidation)

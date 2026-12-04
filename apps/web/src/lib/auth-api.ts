@@ -81,13 +81,52 @@ export const authApi = {
     return apiFetch<User>("/auth/me")
   },
 
+  updateMe(input: { name?: string; email?: string; phone?: string }) {
+    return apiFetch<User>("/auth/me", {
+      method: "PUT",
+      body: JSON.stringify(input),
+    })
+  },
+
+  changePassword(input: { current_password: string; new_password: string }) {
+    return apiFetch<{ message: string }>("/auth/password", {
+      method: "PUT",
+      body: JSON.stringify(input),
+    })
+  },
+
+  deleteAccount() {
+    return apiFetch<void>("/auth/me", { method: "DELETE" })
+  },
+
   organizerMe() {
     return apiFetch<OrganizerProfile>("/organizers/me")
   },
 
-  listOrganizers(status: OrganizerApprovalStatus = "pending") {
+  updateOrganizerMe(input: {
+    business_name: string
+    business_phone?: string
+    tax_id?: string
+    description?: string
+  }) {
+    return apiFetch<OrganizerProfile>("/organizers/me", {
+      method: "PUT",
+      body: JSON.stringify(input),
+    })
+  },
+
+  listOrganizers(
+    status: OrganizerApprovalStatus | "all" = "all",
+    page = 1,
+    limit = 12,
+  ) {
+    const params = new URLSearchParams({
+      status,
+      page: String(page),
+      limit: String(limit),
+    })
     return apiFetchWithMeta<OrganizerProfile[]>(
-      `/admin/organizers?status=${status}`,
+      `/admin/organizers?${params.toString()}`,
     )
   },
 

@@ -301,6 +301,14 @@ func (a *authUseCase) ChangePassword(ctx context.Context, in ChangePasswordInput
 }
 
 func (a *authUseCase) DeleteAccount(ctx context.Context, userID uuid.UUID) error {
+	user, err := a.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if user.Role != domain.RoleAttendee {
+		return domain.NewForbidden("only attendee accounts may be self-deleted")
+	}
+
 	anonEmail := fmt.Sprintf("deleted_%s@anonymized.local", userID.String())
 
 	if err := a.userRepo.AnonymizeAndDelete(ctx, userID, anonEmail); err != nil {

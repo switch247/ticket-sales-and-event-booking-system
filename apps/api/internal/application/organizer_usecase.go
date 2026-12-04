@@ -13,6 +13,7 @@ import (
 // OrganizerUseCase exposes organizer profile management and the admin approval queue.
 type OrganizerUseCase interface {
 	Me(ctx context.Context, userID uuid.UUID) (*domain.OrganizerProfile, error)
+	UpdateMe(ctx context.Context, userID uuid.UUID, in UpdateOrganizerProfileInput) (*domain.OrganizerProfile, error)
 	// FindOrganizer returns a single organizer profile by ID (administrators).
 	FindOrganizer(ctx context.Context, organizerID uuid.UUID) (*domain.OrganizerProfile, error)
 	// FindOrganizerByUserID returns the organizer profile owned by a user.
@@ -31,8 +32,48 @@ func NewOrganizerUseCase(organizerRepo domain.OrganizerRepository) OrganizerUseC
 	return &organizerUseCase{organizerRepo: organizerRepo}
 }
 
+type UpdateOrganizerProfileInput struct {
+	BusinessName  string
+	BusinessPhone *string
+	TaxID         *string
+	Description   *string
+}
+
 func (o *organizerUseCase) Me(ctx context.Context, userID uuid.UUID) (*domain.OrganizerProfile, error) {
 	return o.organizerRepo.FindByUserID(ctx, userID)
+}
+
+func (o *organizerUseCase) UpdateMe(ctx context.Context, userID uuid.UUID, in UpdateOrganizerProfileInput) (*domain.OrganizerProfile, error) {
+	name := strings.TrimSpace(in.BusinessName)
+	if len(name) < 2 || len(name) > 200 {
+		return nil, domain.NewValidation(map[string]string{"business_name": "must be between 2 and 200 characters"})
+	}
+
+	profile, err := o.organizerRepo.FindByUserID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	profile.BusinessName = name
+	profile.BusinessPhone = trimOptionalString(in.BusinessPhone)
+	profile.TaxID = trimOptionalString(in.TaxID)
+	profile.Description = trimOptionalString(in.Description)
+
+	if err := o.organizerRepo.Update(ctx, profile); err != nil {
+		return nil, err
+	}
+	return profile, nil
+}
+
+func trimOptionalString(s *string) *string {
+	if s == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*s)
+	if trimmed == "" {
+		return nil
+	}
+	return &trimmed
 }
 
 func (o *organizerUseCase) FindOrganizer(ctx context.Context, organizerID uuid.UUID) (*domain.OrganizerProfile, error) {
@@ -44,8 +85,11 @@ func (o *organizerUseCase) FindOrganizerByUserID(ctx context.Context, userID uui
 }
 
 func (o *organizerUseCase) List(ctx context.Context, status domain.OrganizerApprovalStatus, page, limit int) ([]*domain.OrganizerProfile, int64, error) {
-	if strings.TrimSpace(string(status)) == "" {
+	trimmed := strings.TrimSpace(string(status))
+	if trimmed == "" {
 		status = domain.OrganizerPending
+	} else if strings.EqualFold(trimmed, "all") {
+		return o.organizerRepo.List(ctx, "", page, limit)
 	}
 	if !status.IsValid() {
 		return nil, 0, domain.NewBadRequest("invalid organizer approval status")

@@ -1,25 +1,33 @@
 import {
+  Navigate,
   Outlet,
   createRootRoute,
   createRoute,
   createRouter,
 } from "@tanstack/react-router"
 
-import { useAuth } from "@/app/auth-context"
 import { RequireAuth } from "@/components/auth/require-auth"
-import { AccountLayout } from "@/components/layout/account-layout"
 import { AdminLayout } from "@/components/layout/admin-layout"
 import { AppShellLayout } from "@/components/layout/app-shell-layout"
 import { PublicLayout } from "@/components/layout/root-layout"
+import {
+  CreateEventRouteComponent,
+  DashboardRedirect,
+  TicketTypesRedirect,
+} from "@/components/layout/route-helpers"
 import { AdminDashboardPage } from "@/pages/admin-dashboard-page"
-import { AdminOrganizersPage } from "@/pages/admin-organizers-page"
-import { AdminOrganizerDetailPage } from "@/pages/admin-organizer-detail-page"
+import { AdminEventDetailPage } from "@/pages/admin-event-detail-page"
 import { AdminEventsPage } from "@/pages/admin-events-page"
+import { AdminFinancePage } from "@/pages/admin-finance-page"
+import { AdminMyAccountPage } from "@/pages/admin-my-account-page"
+import { AdminOrganizerDetailPage } from "@/pages/admin-organizer-detail-page"
+import { AdminOrganizersPage } from "@/pages/admin-organizers-page"
 import { AdminPayoutsPage } from "@/pages/admin-payouts-page"
+import { AdminSalesPage } from "@/pages/admin-sales-page"
 import { AdminSettingsPage } from "@/pages/admin-settings-page"
 import { AdminUsersPage } from "@/pages/admin-users-page"
-import { BookingsPage } from "@/pages/bookings-page"
 import { BookingDetailPage } from "@/pages/booking-detail-page"
+import { BookingsPage } from "@/pages/bookings-page"
 import { DashboardPage } from "@/pages/dashboard-page"
 import { EventCreatePage } from "@/pages/event-create-page"
 import { EventDetailPage } from "@/pages/event-detail-page"
@@ -28,29 +36,17 @@ import { HomePage } from "@/pages/home-page"
 import { LoginPage } from "@/pages/login-page"
 import { MyAccountPage } from "@/pages/my-account-page"
 import { NotFoundPage } from "@/pages/not-found-page"
+import { OrganizerEventDetailPage } from "@/pages/organizer-event-detail-page"
+import { OrganizerEventEditPage } from "@/pages/organizer-event-edit-page"
 import { OrganizerEventsPage } from "@/pages/organizer-events-page"
 import { OrganizerFinancePage } from "@/pages/organizer-finance-page"
+import { OrganizerMyAccountPage } from "@/pages/organizer-my-account-page"
 import { POSPage } from "@/pages/pos-page"
 import { RegisterPage } from "@/pages/register-page"
 import { ScanPage } from "@/pages/scan-page"
 import { StaffPage } from "@/pages/staff-page"
 import { TicketTypesPage } from "@/pages/ticket-types-page"
 
-function CreateEventRouteComponent() {
-  const { user } = useAuth()
-  if (user?.role === "organizer") {
-    return (
-      <AppShellLayout>
-        <EventCreatePage />
-      </AppShellLayout>
-    )
-  }
-  return (
-    <PublicLayout>
-      <EventCreatePage />
-    </PublicLayout>
-  )
-}
 
 const rootRoute = createRootRoute({
   component: () => <Outlet />,
@@ -61,7 +57,7 @@ const rootRoute = createRootRoute({
   ),
 })
 
-// 1. Default / Attendee Public Storefront & Account Profile (/my-account)
+// 1. Default / Attendee Public Storefront (PublicLayout, no extra sidebar)
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
@@ -122,10 +118,10 @@ const myAccountRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/my-account",
   component: () => (
-    <RequireAuth role={["attendee", "organizer", "pos", "scanner", "admin"] as const}>
-      <AccountLayout>
+    <RequireAuth role="attendee">
+      <PublicLayout>
         <MyAccountPage />
-      </AccountLayout>
+      </PublicLayout>
     </RequireAuth>
   ),
 })
@@ -135,9 +131,9 @@ const bookingsRoute = createRoute({
   path: "/bookings",
   component: () => (
     <RequireAuth role="attendee">
-      <AccountLayout>
+      <PublicLayout>
         <BookingsPage />
-      </AccountLayout>
+      </PublicLayout>
     </RequireAuth>
   ),
 })
@@ -147,14 +143,14 @@ const bookingDetailRoute = createRoute({
   path: "/bookings/$bookingId",
   component: () => (
     <RequireAuth role="attendee">
-      <AccountLayout>
+      <PublicLayout>
         <BookingDetailPage />
-      </AccountLayout>
+      </PublicLayout>
     </RequireAuth>
   ),
 })
 
-// 2. Organizer & Operations Slug (/organizer/* — includes Organizer Dashboard, POS 2.4, Scanner 2.5)
+// 2. Organizer & Operations Slug (/organizer/* — AppShellLayout)
 const organizerDashboardRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/organizer",
@@ -186,6 +182,30 @@ const organizerCreateEventRoute = createRoute({
     <RequireAuth role="organizer">
       <AppShellLayout>
         <EventCreatePage />
+      </AppShellLayout>
+    </RequireAuth>
+  ),
+})
+
+const organizerEventDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/organizer/events/$eventId",
+  component: () => (
+    <RequireAuth role="organizer">
+      <AppShellLayout>
+        <OrganizerEventDetailPage />
+      </AppShellLayout>
+    </RequireAuth>
+  ),
+})
+
+const organizerEventEditRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/organizer/events/$eventId/edit",
+  component: () => (
+    <RequireAuth role="organizer">
+      <AppShellLayout>
+        <OrganizerEventEditPage />
       </AppShellLayout>
     </RequireAuth>
   ),
@@ -251,15 +271,25 @@ const organizerScanRoute = createRoute({
   ),
 })
 
-// Backward-compatible aliases for existing links
+const organizerMyAccountRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/organizer/my-account",
+  component: () => (
+    <RequireAuth role={["organizer", "pos", "scanner"] as const}>
+      <AppShellLayout>
+        <OrganizerMyAccountPage />
+      </AppShellLayout>
+    </RequireAuth>
+  ),
+})
+
+// Redirects for legacy alias paths
 const dashboardAliasRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/dashboard",
   component: () => (
     <RequireAuth>
-      <AppShellLayout>
-        <DashboardPage />
-      </AppShellLayout>
+      <DashboardRedirect />
     </RequireAuth>
   ),
 })
@@ -269,9 +299,7 @@ const ticketTypesAliasRoute = createRoute({
   path: "/events/$eventId/ticket-types",
   component: () => (
     <RequireAuth role="organizer">
-      <AppShellLayout>
-        <TicketTypesPage />
-      </AppShellLayout>
+      <TicketTypesRedirect />
     </RequireAuth>
   ),
 })
@@ -279,40 +307,22 @@ const ticketTypesAliasRoute = createRoute({
 const staffAliasRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/staff",
-  component: () => (
-    <RequireAuth role={["admin", "organizer"] as const}>
-      <AppShellLayout>
-        <StaffPage />
-      </AppShellLayout>
-    </RequireAuth>
-  ),
+  component: () => <Navigate to="/organizer/staff" />,
 })
 
 const posAliasRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/pos",
-  component: () => (
-    <RequireAuth role={["admin", "organizer", "pos"] as const}>
-      <AppShellLayout>
-        <POSPage />
-      </AppShellLayout>
-    </RequireAuth>
-  ),
+  component: () => <Navigate to="/organizer/pos" />,
 })
 
 const scanAliasRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/scan",
-  component: () => (
-    <RequireAuth role={["scanner", "pos"] as const}>
-      <AppShellLayout>
-        <ScanPage />
-      </AppShellLayout>
-    </RequireAuth>
-  ),
+  component: () => <Navigate to="/organizer/scan" />,
 })
 
-// 3. Dedicated Admin Console Slug (/admin/*)
+// 3. Dedicated Admin Console Slug (/admin/* — AdminLayout)
 const adminDashboardRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin",
@@ -373,6 +383,30 @@ const adminEventsRoute = createRoute({
   ),
 })
 
+const adminEventDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/events/$eventId",
+  component: () => (
+    <RequireAuth role="admin">
+      <AdminLayout>
+        <AdminEventDetailPage />
+      </AdminLayout>
+    </RequireAuth>
+  ),
+})
+
+const adminSalesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/sales",
+  component: () => (
+    <RequireAuth role="admin">
+      <AdminLayout>
+        <AdminSalesPage />
+      </AdminLayout>
+    </RequireAuth>
+  ),
+})
+
 const adminPayoutsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/payouts",
@@ -385,6 +419,18 @@ const adminPayoutsRoute = createRoute({
   ),
 })
 
+const adminFinanceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/finance",
+  component: () => (
+    <RequireAuth role="admin">
+      <AdminLayout>
+        <AdminFinancePage />
+      </AdminLayout>
+    </RequireAuth>
+  ),
+})
+
 const adminSettingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/settings",
@@ -392,6 +438,18 @@ const adminSettingsRoute = createRoute({
     <RequireAuth role="admin">
       <AdminLayout>
         <AdminSettingsPage />
+      </AdminLayout>
+    </RequireAuth>
+  ),
+})
+
+const adminMyAccountRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/my-account",
+  component: () => (
+    <RequireAuth role="admin">
+      <AdminLayout>
+        <AdminMyAccountPage />
       </AdminLayout>
     </RequireAuth>
   ),
@@ -410,11 +468,14 @@ const routeTree = rootRoute.addChildren([
   organizerDashboardRoute,
   organizerEventsRoute,
   organizerCreateEventRoute,
+  organizerEventDetailRoute,
+  organizerEventEditRoute,
   organizerTicketTypesRoute,
   organizerFinanceRoute,
   organizerStaffRoute,
   organizerPosRoute,
   organizerScanRoute,
+  organizerMyAccountRoute,
   dashboardAliasRoute,
   ticketTypesAliasRoute,
   staffAliasRoute,
@@ -425,8 +486,12 @@ const routeTree = rootRoute.addChildren([
   adminOrganizerDetailRoute,
   adminUsersRoute,
   adminEventsRoute,
+  adminEventDetailRoute,
+  adminSalesRoute,
   adminPayoutsRoute,
+  adminFinanceRoute,
   adminSettingsRoute,
+  adminMyAccountRoute,
 ])
 
 export const router = createRouter({

@@ -273,4 +273,46 @@ func (h *StaffHandler) UnassignStaffFromEvent(c *gin.Context) {
 	response.NoContent(c)
 }
 
+// UpdateStaffAccount updates a staff user's name, status (active/suspended), or resets password.
+func (h *StaffHandler) UpdateStaffAccount(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	if claims.Role != domain.RoleAdmin && claims.Role != domain.RoleOrganizer {
+		response.Forbidden(c, "only administrators and organizers can update staff accounts")
+		return
+	}
+
+	staffUserID, err := uuid.Parse(c.Param("userId"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid user id", "userId must be a UUID")
+		return
+	}
+
+	var req dto.UpdateStaffRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid request payload", err.Error())
+		return
+	}
+
+	var status *domain.UserStatus
+	if req.Status != nil {
+		st := domain.UserStatus(*req.Status)
+		status = &st
+	}
+
+	updated, err := h.staffUC.UpdateStaffAccount(c.Request.Context(), claims.UserID, claims.Role, staffUserID, application.UpdateStaffInput{
+		Name:     req.Name,
+		Status:   status,
+		Password: req.Password,
+	})
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	response.OK(c, dto.ToStaffResponse(updated))
+}
+
 var _ = http.StatusOK

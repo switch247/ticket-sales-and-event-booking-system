@@ -52,14 +52,18 @@ func (r *platformSettingsRepo) Get(ctx context.Context) (*domain.PlatformSetting
 func (r *platformSettingsRepo) Update(ctx context.Context, s *domain.PlatformSettings) error {
 	now := time.Now().UTC()
 	updates := map[string]any{
-		"default_currency":      s.DefaultCurrency,
-		"platform_fee_bps":      s.PlatformFeeBPS,
-		"payout_fee_bps":        s.PayoutFeeBPS,
-		"timezone":              s.Timezone,
-		"support_email":         s.SupportEmail,
-		"payout_account_schema": model.JSONMap(s.PayoutAccountSchema),
-		"updated_by":            s.UpdatedBy,
-		"updated_at":            now,
+		"default_currency":            s.DefaultCurrency,
+		"platform_fee_bps":            s.PlatformFeeBPS,
+		"payout_fee_bps":              s.PayoutFeeBPS,
+		"timezone":                    s.Timezone,
+		"support_email":               s.SupportEmail,
+		"payout_account_schema":       model.JSONMap(s.PayoutAccountSchema),
+		"refund_enabled_for_online":   s.RefundEnabledForOnline,
+		"refund_enabled_for_pos":      s.RefundEnabledForPOS,
+		"refund_min_take_percent_bps": s.RefundMinTakePercentBPS,
+		"pos_can_scan":                s.POSCanScan,
+		"updated_by":                  s.UpdatedBy,
+		"updated_at":                  now,
 	}
 	res := r.db.WithContext(ctx).Model(&model.PlatformSettingsModel{}).Where("id = ?", 1).Updates(updates)
 	if res.Error != nil {
@@ -825,6 +829,7 @@ func (r *ledgerRepo) GetOrganizerDashboard(ctx context.Context, organizerID uuid
 		AvailableMinor:       bal.Available(),
 		LifetimeGrossMinor:   bal.LifetimeGrossMinor,
 		LifetimeFeesMinor:    bal.LifetimeFeesMinor,
+		NetPayableMinor:      bal.LifetimeGrossMinor - bal.LifetimeFeesMinor,
 		LifetimePayoutsMinor: bal.LifetimePayoutsMinor,
 		Events:               []domain.EventSalesSummary{},
 	}
@@ -882,22 +887,28 @@ func (r *ledgerRepo) GetOrganizerDashboard(ctx context.Context, organizerID uuid
 	dash.TicketsSold = ts.Sold
 	dash.TicketsCheckedIn = ts.CheckedIn
 
-	type pendingPayouts struct {
-		Count       int64
-		AmountMinor int64
+	type payoutSummary struct {
+		PendingCount  int64
+		PendingMinor  int64
+		ApprovedCount int64
+		ApprovedMinor int64
 	}
-	var pp pendingPayouts
+	var pp payoutSummary
 	if err := r.db.WithContext(ctx).Raw(`
 		SELECT
-			COUNT(*) AS count,
-			COALESCE(SUM(amount_minor), 0) AS amount_minor
+			COUNT(*) FILTER (WHERE status = 'pending') AS pending_count,
+			COALESCE(SUM(amount_minor) FILTER (WHERE status = 'pending'), 0) AS pending_minor,
+			COUNT(*) FILTER (WHERE status = 'approved') AS approved_count,
+			COALESCE(SUM(amount_minor) FILTER (WHERE status = 'approved'), 0) AS approved_minor
 		FROM payout_requests
-		WHERE organizer_id = ? AND status = 'pending'
+		WHERE organizer_id = ?
 	`, organizerID).Scan(&pp).Error; err != nil {
-		return nil, fmt.Errorf("organizer dashboard pending payouts: %w", err)
+		return nil, fmt.Errorf("organizer dashboard payouts: %w", err)
 	}
-	dash.PendingPayoutsCount = pp.Count
-	dash.PendingPayoutsMinor = pp.AmountMinor
+	dash.PendingPayoutsCount = pp.PendingCount
+	dash.PendingPayoutsMinor = pp.PendingMinor
+	dash.ApprovedPayoutsCount = pp.ApprovedCount
+	dash.ApprovedPayoutsMinor = pp.ApprovedMinor
 
 	type eventRow struct {
 		EventID          uuid.UUID
@@ -1036,11 +1047,14 @@ func (r *ledgerRepo) GetAdminDashboard(ctx context.Context) (*domain.AdminDashbo
 		return nil, fmt.Errorf("admin dashboard ticket counts: %w", err)
 	}
 	dash.TicketsIssued = tc.Issued
+	dash.TicketsSold = tc.Issued
 	dash.TicketsCheckedIn = tc.CheckedIn
 
 	type payoutStats struct {
 		PendingCount  int64
 		PendingMinor  int64
+		ApprovedCount int64
+		RejectedCount int64
 		ApprovedMinor int64
 	}
 	var ps payoutStats
@@ -1048,6 +1062,8 @@ func (r *ledgerRepo) GetAdminDashboard(ctx context.Context) (*domain.AdminDashbo
 		SELECT
 			COUNT(*) FILTER (WHERE status = 'pending') AS pending_count,
 			COALESCE(SUM(amount_minor) FILTER (WHERE status = 'pending'), 0) AS pending_minor,
+			COUNT(*) FILTER (WHERE status = 'approved') AS approved_count,
+			COUNT(*) FILTER (WHERE status = 'rejected') AS rejected_count,
 			COALESCE(SUM(amount_minor) FILTER (WHERE status = 'approved'), 0) AS approved_minor
 		FROM payout_requests
 	`).Scan(&ps).Error; err != nil {
@@ -1055,6 +1071,8 @@ func (r *ledgerRepo) GetAdminDashboard(ctx context.Context) (*domain.AdminDashbo
 	}
 	dash.PendingPayoutsCount = ps.PendingCount
 	dash.PendingPayoutsMinor = ps.PendingMinor
+	dash.ApprovedPayoutsCount = ps.ApprovedCount
+	dash.RejectedPayoutsCount = ps.RejectedCount
 	dash.ApprovedPayoutsTotalMinor = ps.ApprovedMinor
 
 	recon, err := r.ReconcilePlatform(ctx)

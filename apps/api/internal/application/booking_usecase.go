@@ -31,6 +31,7 @@ type BookingUseCase interface {
 	GetEvent(ctx context.Context, eventID uuid.UUID) (*domain.Event, error)
 	ValidateTicket(ctx context.Context, qrToken string) (*domain.Ticket, *domain.Booking, error)
 	CheckInTicket(ctx context.Context, qrToken string, scannerID uuid.UUID) (*domain.Ticket, error)
+	CheckInTicketWithRole(ctx context.Context, qrToken string, actorID uuid.UUID, actorRole domain.Role) (*domain.Ticket, error)
 	CreatePOSSale(ctx context.Context, posUserID uuid.UUID, actorRole domain.Role, in CreatePOSSaleInput) (*domain.Booking, error)
 	// RefundBooking reverses a paid booking (organizer/admin for their events).
 	RefundBooking(ctx context.Context, bookingID uuid.UUID, actorID uuid.UUID, actorRole domain.Role) (*domain.Booking, error)
@@ -606,19 +607,43 @@ func (u *bookingUseCase) ValidateTicket(ctx context.Context, qrToken string) (*d
 }
 
 func (u *bookingUseCase) CheckInTicket(ctx context.Context, qrToken string, scannerID uuid.UUID) (*domain.Ticket, error) {
+	return u.CheckInTicketWithRole(ctx, qrToken, scannerID, domain.RoleScanner)
+}
+
+func (u *bookingUseCase) CheckInTicketWithRole(ctx context.Context, qrToken string, actorID uuid.UUID, actorRole domain.Role) (*domain.Ticket, error) {
+	if actorRole == domain.RolePOS {
+		settings, err := u.settingsRepo.Get(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !settings.POSCanScan {
+			return nil, domain.NewForbidden("POS scanning is disabled by administrator")
+		}
+	} else if actorRole != domain.RoleScanner {
+		return nil, domain.NewForbidden("only scanners can check in tickets")
+	}
+
 	ticket, err := u.ticketRepo.FindByQRToken(ctx, qrToken)
 	if err != nil {
 		return nil, err
 	}
 
-	// Verify scanner is assigned to this event
-	assigned, err := u.assignmentRepo.Exists(ctx, ticket.EventID, scannerID, domain.RoleScanner)
+	// Verify staff member is assigned to this event (scanner or POS when enabled)
+	assigned, err := u.assignmentRepo.Exists(ctx, ticket.EventID, actorID, actorRole)
 	if err != nil {
 		return nil, err
 	}
-	if !assigned {
-		return nil, domain.NewForbidden("scanner is not assigned to this event")
+	if !assigned && actorRole == domain.RolePOS {
+		assigned, err = u.assignmentRepo.Exists(ctx, ticket.EventID, actorID, domain.RoleScanner)
+		if err != nil {
+			return nil, err
+		}
 	}
+	if !assigned {
+		return nil, domain.NewForbidden("staff member is not assigned to this event")
+	}
+
+	scannerID := actorID
 
 	now := time.Now().UTC()
 	var checkedIn *domain.Ticket
