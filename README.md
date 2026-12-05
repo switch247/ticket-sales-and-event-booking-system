@@ -1,25 +1,16 @@
 # TicketFlow — Ticket Sales & Event Booking System
 
-Full-stack monorepo for an Ethiopian ticket sales, event booking, point-of-sale (POS), QR gate check-in, and double-entry organizer payout platform.
+Event ticketing, point-of-sale (POS), QR gate validation, and double-entry organizer payout platform built with Go, React, TypeScript, PostgreSQL, and Docker.
 
-## Architecture
+## Applications
 
-| Component | Stack | Purpose |
+| Path | Stack | Purpose |
 |---|---|---|
-| `apps/api` | Go, Gin, GORM, PostgreSQL, golang-migrate | Clean-architecture REST API (`domain`, `application`, `infrastructure`, `delivery`) |
-| `apps/web` | React 19, TypeScript, Vite, TanStack Router/Query, Tailwind, shadcn/ui | Public catalog, attendee checkout/QR tickets, POS desk, gate scanner (PWA), organizer finance, and admin console |
-| `compose.yaml` | Docker Compose | PostgreSQL 16, migration runner, API, web (nginx), optional MinIO & MailHog profiles |
+| `apps/api` | Go, Gin, GORM, PostgreSQL, golang-migrate | Clean-architecture REST API: auth, RBAC, catalog, bookings, payment gateway adapter, POS, QR check-in, double-entry ledger & payouts |
+| `apps/web` | React 19, TypeScript, Vite, TanStack Router/Query, Tailwind, shadcn/ui | Public catalog, attendee checkout & QR tickets, POS desk, offline-capable PWA gate scanner, organizer finance, and admin console |
+| `compose.yaml` | Docker Compose | PostgreSQL 16, migration runner, API, web (nginx), plus optional MinIO & MailHog profiles |
 
-### Key Capabilities
-- **Multi-role RBAC:** Backend-enforced access for `admin`, `organizer`, `pos`, `scanner`, and `attendee` (`users.organizer_id` scopes POS/scanner staff to a single organizer and their assigned events).
-- **Real-time & Offline Gate Ops:** Live ticket availability via SSE (`/events/:id/availability/stream`), `html5-qrcode` camera + manual QR validation, and an IndexedDB offline check-in queue with server-side conflict tracking (`check_in_conflicts`).
-- **Multi-Currency & Double-Entry Ledger:** Integer minor-unit accounting (`BIGINT`), per-currency `organizer_balances (organizer_id, currency)`, admin-configurable `exchange_rates`, `SELECT ... FOR UPDATE` inventory & balance locks, and balanced `ledger_transactions` / `ledger_entries`.
-- **Simulated Payments & Payouts:** Pluggable `PaymentGateway` (`SimulatedGateway` in-process or `HTTPGateway` external service), reservation TTL reaper, refund simulation, and two-step payout disbursement (`pending → processing → approved / failed`).
-- **Reporting & Notifications:** Admin sales CSV export (`/admin/reports/sales.csv`) and async SMTP email notifications (MailHog in dev).
-
----
-
-## Setup Instructions (Docker Compose)
+## Quick Start (Docker Compose)
 
 1. **Clone & configure environment variables:**
    ```bash
@@ -31,8 +22,7 @@ Full-stack monorepo for an Ethiopian ticket sales, event booking, point-of-sale 
    ```bash
    docker compose up --build -d
    ```
-   *(Optional profiles for MinIO object storage and MailHog: `docker compose --profile storage --profile mail up -d`)*
-3. **Apply database migrations** *(runs automatically via the `migrate` service in Compose, or manually)*:
+3. **Apply database migrations** *(runs automatically via `migrate` in Compose, or manually)*:
    ```bash
    docker compose run --rm migrate
    # Local Go alternative: cd apps/api && go run ./cmd/migrate up
@@ -44,89 +34,101 @@ Full-stack monorepo for an Ethiopian ticket sales, event booking, point-of-sale 
      -password 'Admin123!ChangeMe' \
      -name 'Platform Admin'
    ```
-5. **Load idempotent sample data** *(events, ticket types, sales, multi-currency balances, payouts, and check-in conflicts)*:
+5. **Load idempotent demo data** *(users, ETB/USD events, bookings, payouts, and check-in conflict samples)*:
    ```bash
    docker compose exec api /app/seed
    ```
-6. **Access the application & API docs:**
+6. **Access the application & API documentation:**
    - **Web UI:** <http://localhost:3000> (Docker) or <http://localhost:5173> (`npm run dev` in `apps/web`)
-   - **API & Swagger UI:** <http://localhost:8080> · <http://localhost:8080/docs> ([`openapi.yaml`](apps/api/docs/openapi.yaml))
-   - **Health:** <http://localhost:8080/healthz> · <http://localhost:8080/readyz>
+   - **API & Swagger UI:** <http://localhost:8080> · Interactive docs at <http://localhost:8080/docs>
+   - **Health Checks:** <http://localhost:8080/healthz> · <http://localhost:8080/readyz>
 
-### Demo Credentials
+To also start MinIO (object storage) and MailHog (local SMTP catcher):
 
-All seeded accounts share password `Password123!` (except the CLI-created admin):
+```bash
+docker compose --profile storage --profile mail up -d
+```
 
-| Role | Email | Portal |
+## Demo Credentials
+
+Seeded demo accounts share password `Password123!` (except the CLI-created admin):
+
+| Role | Email | Portal & Access |
 |---|---|---|
-| Admin | `admin@ticketflow.local` | `/admin` (`Admin123!ChangeMe`) |
-| Organizer | `organizer@ticketflow.local` | `/organizer` |
-| Attendee | `attendee@ticketflow.local` | `/my-account`, `/bookings` |
-| POS Staff | `pos@ticketflow.local` | `/organizer/pos` |
-| Scanner Staff | `scanner@ticketflow.local` | `/organizer/scan` |
+| Admin | `admin@ticketflow.local` | `/admin` — platform KPIs, organizer/payout approvals, users, settings, sales & ledger |
+| Organizer | `organizer@ticketflow.local` | `/organizer` — events, ticket types, staff, finance, payouts, POS & gate scanner |
+| Attendee | `attendee@ticketflow.local` | `/events`, `/bookings`, `/my-account` — online checkout & QR tickets |
+| Attendee 2 | `attendee2@ticketflow.local` | Clean attendee account |
+| POS Staff | `pos@ticketflow.local` | `/organizer/pos` — cash sales for assigned events |
+| Scanner Staff | `scanner@ticketflow.local` | `/organizer/scan` — camera/manual QR check-in for assigned events |
 
----
+## Architecture & Core Design
 
-## Database Design
+- **Backend Clean Architecture (`apps/api`):**
+  - `internal/domain`: Pure entities, financial math (`CalculateFee` in integer minor units), and repository/gateway interfaces.
+  - `internal/application`: Use cases enforcing ownership, RBAC, reservation TTLs, idempotency, and double-entry ledger posting.
+  - `internal/infrastructure`: PostgreSQL/GORM repositories, `SimulatedGateway` / `HTTPGateway` payment adapters (`PAYMENT_PROVIDER_MODE=simulator|http`), SMTP dispatcher, and background `ExpirationReaper`.
+  - `internal/delivery/http`: Gin router, JWT auth & RBAC middleware, structured request logging, OWASP security headers, CORS, and tiered rate limiting.
+- **Staff Membership Model:** `users.organizer_id` links each POS or scanner account to a single organizer, scoping sales and gate validation exclusively to events assigned via `event_assignments`.
+- **Real-Time, Offline & Multi-Currency Capabilities:**
+  - Live ticket availability via SSE (`GET /api/v1/events/:id/availability/stream`) and automatic expiration of unpaid pending bookings.
+  - Installable PWA gate scanner (`/organizer/scan`) with IndexedDB offline check-in queue, auto-sync on reconnect, and `check_in_conflicts` audit tracking.
+  - Per-currency `organizer_balances (organizer_id, currency)` with admin-configurable exchange rates and simulated/async payout disbursement states (`pending → processing → approved | failed`).
 
-PostgreSQL 16 is the source of truth for inventory, bookings, check-ins, and financial balances. All monetary columns use `BIGINT` minor units (`100` = `1.00`), and payout account numbers are encrypted at rest with AES-256-GCM (`ENCRYPTION_KEY`).
+## Database Design & ERD
 
 ```mermaid
 erDiagram
     users ||--o| organizer_profiles : "owns"
-    users ||--o{ sessions : "authenticates"
-    users ||--o{ bookings : "books online"
-    users ||--o{ event_assignments : "assigned staff"
-
+    users ||--o{ sessions : "has"
+    users ||--o{ bookings : "places"
+    users ||--o{ event_assignments : "assigned as staff"
     organizer_profiles ||--o{ events : "organizes"
-    organizer_profiles ||--o{ organizer_balances : "per currency"
+    organizer_profiles ||--o{ organizer_balances : "holds per currency"
     organizer_profiles ||--o{ payout_accounts : "receives via"
     organizer_profiles ||--o{ payout_requests : "requests"
-
-    events ||--o{ ticket_types : "offers"
-    events ||--o{ event_assignments : "staffs"
-    events ||--o{ bookings : "booked for"
-
-    ticket_types ||--o{ booking_items : "line items"
+    events ||--o{ ticket_types : "defines"
+    events ||--o{ event_assignments : "staffed by"
+    events ||--o{ bookings : "receives"
+    ticket_types ||--o{ booking_items : "allocated in"
     bookings ||--o{ booking_items : "contains"
-    bookings ||--o{ payments : "paid via"
+    bookings ||--o{ payments : "settled via"
     bookings ||--o{ tickets : "issues"
-
-    tickets ||--o| check_ins : "checked in once"
-    tickets ||--o{ check_in_conflicts : "offline duplicates"
+    tickets ||--o| check_ins : "validated once"
+    tickets ||--o{ check_in_conflicts : "logs duplicates"
     payout_accounts ||--o{ payout_requests : "destination"
     ledger_transactions ||--o{ ledger_entries : "balanced lines"
 ```
 
-- **Inventory & Check-In Integrity:** `ticket_types` enforces `CHECK (quantity_sold <= quantity_total)` with `SELECT ... FOR UPDATE` row locks; `check_ins` enforces a unique constraint on `ticket_id` so concurrent scans never double-admit.
-- **Double-Entry Ledger:** Every paid sale, refund, and approved payout writes a balanced `ledger_transactions` + `ledger_entries` set (`SUM(amount_minor) = 0`) atomically with `organizer_balances (organizer_id, currency)`.
-- Full schema & column reference: [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md).
+### Key Database & Financial Invariants
 
----
+- **Integer minor units (`BIGINT`):** Prices, fees, balances, and ledger entries are stored in minor units (`100` = `1.00`) to avoid floating-point drift.
+- **Concurrency & oversell protection:** `SELECT ... FOR UPDATE` row locks + `CHECK (quantity_sold <= quantity_total)` prevent overselling under concurrent load.
+- **Double-entry ledger:** Every paid sale, refund, and approved payout posts balanced `ledger_transactions` + `ledger_entries` (`SUM(amount_minor) = 0`) atomically with `organizer_balances`.
+- **Encrypted payout accounts:** Account/wallet numbers are encrypted at rest with AES-256-GCM (`ENCRYPTION_KEY`) and masked to `last4` in API responses.
+- **Single-use gate check-in:** Transactional row locking + `UNIQUE (ticket_id)` on `check_ins` ensures a ticket cannot be checked in twice online simultaneously.
 
-## Automated Tests
+## Automated Testing
 
-- **Backend unit tests (mocked repositories):**
-  ```bash
-  cd apps/api
-  go build ./...
-  go vet ./...
-  go test -count=1 ./tests/unit/...
-  ```
-- **Backend integration & concurrency tests (PostgreSQL):**
-  Create the isolated test database `ticketflow_test_db` (never point `DB_TEST_NAME` at your dev/demo database, as tests truncate tables between cases):
-  ```bash
-  docker compose exec postgres psql -U ticketflow -d postgres -c "CREATE DATABASE ticketflow_test_db;"
-  cd apps/api
-  DB_USER=ticketflow DB_PASSWORD=change-me-local-only DB_TEST_NAME=ticketflow_test_db go test -count=1 ./tests/integration/...
-  ```
-- **Frontend tests, lint, and build:**
-  ```bash
-  cd apps/web
-  npm run lint
-  npm test
-  npm run build
-  ```
+```bash
+# Backend unit tests (in-memory mocks, no DB required)
+cd apps/api
+go test -count=1 ./tests/unit/...
 
-## Additional Documentation
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/SPEC.md`](docs/SPEC.md) · [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md) · [`docs/USER_FLOWS.md`](docs/USER_FLOWS.md) · [`docs/DATA_FLOWS.md`](docs/DATA_FLOWS.md) · [`docs/API_GUIDE.md`](docs/API_GUIDE.md) · [`docs/TESTING_AND_CI.md`](docs/TESTING_AND_CI.md) · [`docs/ADMIN_AND_OPS_RUNBOOK.md`](docs/ADMIN_AND_OPS_RUNBOOK.md)
+# Backend PostgreSQL integration & concurrency tests (uses dedicated ticketflow_test_db)
+go test -count=1 ./tests/integration/...
+
+# Frontend lint, build, and Vitest suite
+cd apps/web
+npm run lint
+npm run build
+npm test
+```
+
+> **Note:** Integration tests default to `DB_TEST_NAME=ticketflow_test_db` and truncate tables between tests. Keep `DB_TEST_NAME` separate from your development/demo database (`ticketflow`).
+
+## Documentation
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/SPEC.md`](docs/SPEC.md) · [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md)
+- [`docs/USER_FLOWS.md`](docs/USER_FLOWS.md) · [`docs/DATA_FLOWS.md`](docs/DATA_FLOWS.md) · [`docs/API_GUIDE.md`](docs/API_GUIDE.md)
+- [`docs/TESTING_AND_CI.md`](docs/TESTING_AND_CI.md) · [`docs/ADMIN_AND_OPS_RUNBOOK.md`](docs/ADMIN_AND_OPS_RUNBOOK.md) · [`apps/api/docs/openapi.yaml`](apps/api/docs/openapi.yaml)
