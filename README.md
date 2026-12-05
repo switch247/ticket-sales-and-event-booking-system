@@ -14,29 +14,36 @@ No Nx workspace — each deployable uses its native toolchain.
 
 ## Quick start (Docker Compose)
 
-```bash
-cp .env.example .env
-docker compose up --build -d
-```
-
-- **Web UI:** <http://localhost:3000> (Docker) — or run `npm run dev` in `apps/web` for <http://localhost:5173> (proxies `/api` to `http://localhost:8080`)
-- **API:** <http://localhost:8080>
-- **Liveness / Readiness:** <http://localhost:8080/healthz>, <http://localhost:8080/readyz>
-
-Create an administrator (CLI only — admins cannot register publicly):
-
-```bash
-docker compose exec api /app/admin \
-  -email admin@ticketflow.local \
-  -password 'Admin123!ChangeMe' \
-  -name 'Platform Admin'
-```
-
-Seed idempotent demo data (organizer, attendees, POS/scanner staff, published & draft events, payout account, sample online & POS sales with balanced ledger entries):
-
-```bash
-docker compose exec api /app/seed
-```
+1. **Clone & configure environment variables:**
+   ```bash
+   git clone <repo-url>
+   cd ticket-sales-and-event-booking-system
+   cp .env.example .env
+   ```
+2. **Start services (PostgreSQL, migration runner, Go API, React/nginx web):**
+   ```bash
+   docker compose up --build -d
+   ```
+3. **Apply database migrations** *(runs automatically via `migrate` service in Compose, or manually)*:
+   ```bash
+   docker compose run --rm migrate
+   # Local Go alternative: cd apps/api && go run ./cmd/migrate up
+   ```
+4. **Create an administrator account (CLI only):**
+   ```bash
+   docker compose exec api /app/admin \
+     -email admin@ticketflow.local \
+     -password 'Admin123!ChangeMe' \
+     -name 'Platform Admin'
+   ```
+5. **Load idempotent demo data** *(users, multi-currency ETB/USD events & sales, payouts, and check-in conflicts)*:
+   ```bash
+   docker compose exec api /app/seed
+   ```
+6. **Access the application & API docs:**
+   - **Web UI:** <http://localhost:3000> (Docker) or <http://localhost:5173> (`npm run dev` in `apps/web`)
+   - **API & Swagger UI:** <http://localhost:8080> · Interactive docs at <http://localhost:8080/docs> ([`openapi.yaml`](http://localhost:8080/docs/openapi.yaml))
+   - **Health:** <http://localhost:8080/healthz> · <http://localhost:8080/readyz>
 
 Optional object storage (MinIO) and mail catcher (MailHog):
 
@@ -86,8 +93,8 @@ Every authenticated role can access `/my-account` (account details: name, email,
 | O5 | QR camera scanning | `html5-qrcode` camera scanner in `/organizer/scan` with manual fallback |
 | O6 | Sales reports CSV export | `GET /api/v1/admin/reports/sales.csv` + Export button on `/admin/events` |
 | O7 | Redis-based caching **or** background tasks | Background tasks implemented: async email dispatcher + expiration reaper worker |
-| O8 | Multi-currency support | `events.currency` field + event creation currency selector; ticket types/bookings settle in ticket currency |
-| O9 | Offline ticket validation | IndexedDB queue in scan page; validations attempted while offline are stored and auto-synced on reconnect |
+| O8 | Multi-currency support | Per-currency `organizer_balances (organizer_id, currency)`, event/ticket currency selection, admin-configurable `exchange_rates` in `/admin/settings`, and converted dashboard totals |
+| O9 | Offline ticket validation & conflict sync | IndexedDB check-in queue + offline mode indicator on `/organizer/scan`, auto-sync on reconnect via `checkInTicket`, and `check_in_conflicts` audit log surfaced in Event Attendance |
 
 
 ## Payment simulation layer (extractable to a standalone service)
