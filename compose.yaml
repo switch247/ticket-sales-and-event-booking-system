@@ -66,6 +66,7 @@ services:
       PAYMENT_PROVIDER_MODE: ${PAYMENT_PROVIDER_MODE:-simulator}
       PAYMENT_GATEWAY_URL: ${PAYMENT_GATEWAY_URL:-}
       PAYMENT_GATEWAY_API_KEY: ${PAYMENT_GATEWAY_API_KEY:-}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-dev-webhook-secret-change-me}
       PAYMENT_SIM_LATENCY_MS: ${PAYMENT_SIM_LATENCY_MS:-0}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
       MINIO_ENDPOINT: ${MINIO_ENDPOINT:-minio:9000}
@@ -160,6 +161,25 @@ services:
       - grafana-data:/var/lib/grafana
     depends_on:
       - prometheus
+
+  payment-mock:
+    build:
+      context: ./apps/payment-mock
+    profiles: ["payments"]
+    restart: unless-stopped
+    environment:
+      PAYMENT_GATEWAY_API_KEY: ${PAYMENT_GATEWAY_API_KEY:-}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-dev-webhook-secret-change-me}
+      TICKETFLOW_API_URL: http://api:8080
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:-http://localhost:8090}
+    ports:
+      - "${PAYMENT_MOCK_PORT:-8090}:8090"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
 volumes:
   postgres-data:

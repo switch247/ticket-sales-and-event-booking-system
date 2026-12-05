@@ -69,6 +69,7 @@ export type Booking = {
   payments?: PaymentAttempt[]
   tickets_total?: number
   tickets_checked_in?: number
+  checkout_url?: string
 }
 
 export type BookingListResponse = {
