@@ -1,13 +1,15 @@
 import { useQuery } from "@tanstack/react-query"
 import { useSearch } from "@tanstack/react-router"
-import { CalendarDays, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react"
+import { RotateCcw, Search, SlidersHorizontal, X } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Pagination } from "@/components/data/pagination"
 import { EventCard } from "@/components/events/event-card"
+import { DatePickerField } from "@/components/shared/date-picker-field"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -22,13 +24,15 @@ export function EventsPage() {
   const categories = useEventCategories()
   const searchParams = useSearch({ strict: false }) as {
     category?: EventCategory
+    sort?: "date" | "trending" | "featured"
   }
 
   const [filter, setFilter] = useState<EventFilterRequest>({
     search: "",
     from: undefined,
     to: undefined,
-    sort: "date",
+    sort: searchParams.sort ?? "date",
+    include_expired: false,
     page: 1,
     limit: 12,
   })
@@ -60,6 +64,7 @@ export function EventsPage() {
       effectiveCategory ||
       filter.from ||
       filter.to ||
+      filter.include_expired ||
       (filter.sort && filter.sort !== "date"),
   )
 
@@ -73,6 +78,7 @@ export function EventsPage() {
       from: undefined,
       to: undefined,
       sort: "date",
+      include_expired: false,
       page: 1,
       limit: filter.limit ?? 12,
     })
@@ -146,38 +152,47 @@ export function EventsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 md:col-span-7 md:justify-end">
-            <div className="relative flex items-center">
-              <CalendarDays className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-muted-foreground" />
-              <Input
-                type="date"
-                aria-label={t("events.fromDate", { defaultValue: "From date" })}
-                className="h-10 w-36 rounded-full pl-8 text-xs"
-                value={filter.from ? filter.from.slice(0, 10) : ""}
-                onChange={(e) =>
-                  setFilter((prev) => ({
-                    ...prev,
-                    from: e.target.value
-                      ? `${e.target.value}T00:00:00Z`
-                      : undefined,
-                    page: 1,
-                  }))
-                }
-              />
-            </div>
-            <span className="text-xs text-muted-foreground">–</span>
-            <Input
-              type="date"
-              aria-label={t("events.toDate", { defaultValue: "To date" })}
-              className="h-10 w-36 rounded-full text-xs"
-              value={filter.to ? filter.to.slice(0, 10) : ""}
-              onChange={(e) =>
+            <DatePickerField
+              value={filter.from ? filter.from.slice(0, 10) : undefined}
+              placeholder={t("events.fromDate", { defaultValue: "From date" })}
+              ariaLabel={t("events.fromDate", { defaultValue: "From date" })}
+              onChange={(dateStr) =>
                 setFilter((prev) => ({
                   ...prev,
-                  to: e.target.value ? `${e.target.value}T23:59:59Z` : undefined,
+                  from: dateStr ? `${dateStr}T00:00:00Z` : undefined,
                   page: 1,
                 }))
               }
             />
+            <span className="text-xs text-muted-foreground">–</span>
+            <DatePickerField
+              value={filter.to ? filter.to.slice(0, 10) : undefined}
+              placeholder={t("events.toDate", { defaultValue: "To date" })}
+              ariaLabel={t("events.toDate", { defaultValue: "To date" })}
+              onChange={(dateStr) =>
+                setFilter((prev) => ({
+                  ...prev,
+                  to: dateStr ? `${dateStr}T23:59:59Z` : undefined,
+                  page: 1,
+                }))
+              }
+            />
+
+            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-input bg-background px-3.5 text-xs font-medium">
+              <Checkbox
+                checked={Boolean(filter.include_expired)}
+                onCheckedChange={(checked) =>
+                  setFilter((prev) => ({
+                    ...prev,
+                    include_expired: checked === true,
+                    page: 1,
+                  }))
+                }
+              />
+              <span>
+                {t("events.includePast", { defaultValue: "Include past" })}
+              </span>
+            </label>
 
             <select
               aria-label={t("events.sortBy", { defaultValue: "Sort events" })}

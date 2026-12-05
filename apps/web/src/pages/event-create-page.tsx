@@ -335,14 +335,14 @@ export function EventCreatePage() {
               className={`flex items-center gap-3 rounded-xl px-3 py-2 transition-all ${active
                 ? "bg-primary/10 text-foreground border border-primary/50"
                 : completed
-                  ? "bg-emerald-50/50 text-emerald-600 border border-emerald-100"
+                  ? "bg-emerald-50/60 text-emerald-700 border border-emerald-200/70 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30"
                   : "text-muted-foreground"
                 }`}
             >
               <div className={`grid h-8 w-8 place-items-center rounded-full text-xs font-bold ${active
                 ? "bg-primary text-primary-foreground"
                 : completed
-                  ? "bg-emerald-600 text-white"
+                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-600 dark:text-white"
                   : "bg-muted text-muted-foreground"
                 }`}>
                 {step.step}

@@ -330,7 +330,7 @@ function AdminSettingsForm({
               <Input
                 type="number"
                 step="0.01"
-                min="0.0001"
+                min="0.01"
                 value={row.rate}
                 onChange={(e) =>
                   setRates((prev) =>

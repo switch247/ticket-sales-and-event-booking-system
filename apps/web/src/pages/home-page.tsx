@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Cpu,
+  Flame,
   MapPin,
   Music,
   Palette,
@@ -89,8 +90,16 @@ export function HomePage() {
 
   const eventsQuery = useQuery({
     queryKey: ["home-events"],
-    queryFn: () => catalogApi.listPublished({ page: 1, limit: 12 }),
+    queryFn: () =>
+      catalogApi.listPublished({ sort: "featured", page: 1, limit: 12 }),
   })
+
+  const trendingQuery = useQuery({
+    queryKey: ["home-trending-events"],
+    queryFn: () =>
+      catalogApi.listPublished({ sort: "trending", page: 1, limit: 4 }),
+  })
+  const trendingEvents = trendingQuery.data?.data ?? []
 
   const events = useMemo(() => {
     const items = eventsQuery.data?.data ?? []
@@ -119,16 +128,16 @@ export function HomePage() {
         {eventsQuery.isLoading ? (
           <Skeleton className="h-[420px] w-full rounded-3xl" />
         ) : activeHero ? (
-          <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#14171F] text-white shadow-2xl">
+          <div className="relative overflow-hidden rounded-3xl border border-border/60 bg-gradient-to-br from-muted/70 via-card to-muted/40 text-foreground shadow-xl dark:border-white/10 dark:bg-[#14171F] dark:text-white dark:shadow-2xl">
             {activeHero.cover_image_url ? (
               <img
                 src={activeHero.cover_image_url}
                 alt=""
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-xl"
+                className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-20 blur-xl dark:opacity-35"
               />
             ) : null}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B0D12] via-[#14171F]/90 to-[#14171F]/65" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-background/95 via-background/85 to-background/60 dark:from-[#0B0D12] dark:via-[#14171F]/90 dark:to-[#14171F]/65" />
 
             <div className="relative grid items-center gap-8 p-6 sm:p-10 md:grid-cols-12 md:p-12">
               <div className="space-y-5 md:col-span-7">
@@ -137,16 +146,16 @@ export function HomePage() {
                   Featured · {getCategoryLabel(activeHero.category)}
                 </div>
 
-                <h1 className="font-display text-3xl font-bold uppercase tracking-tight text-white sm:text-5xl">
+                <h1 className="font-display text-3xl font-bold uppercase tracking-tight text-foreground dark:text-white sm:text-5xl">
                   {activeHero.title}
                 </h1>
 
-                <p className="max-w-xl text-sm leading-relaxed text-zinc-300 line-clamp-3 sm:text-base">
+                <p className="max-w-xl text-sm leading-relaxed text-muted-foreground dark:text-zinc-300 line-clamp-3 sm:text-base">
                   {activeHero.description}
                 </p>
 
                 <div className="flex flex-wrap gap-3 text-xs sm:text-sm">
-                  <div className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-2 backdrop-blur-md">
+                  <div className="inline-flex items-center gap-2 rounded-xl border border-border/60 bg-background/70 px-3.5 py-2 backdrop-blur-md dark:border-white/10 dark:bg-white/[0.06]">
                     <CalendarDays className="h-4 w-4 text-primary" />
                     <span>
                       {new Date(activeHero.start_at).toLocaleDateString("en-US", {
@@ -157,7 +166,7 @@ export function HomePage() {
                       })}
                     </span>
                   </div>
-                  <div className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-2 backdrop-blur-md">
+                  <div className="inline-flex items-center gap-2 rounded-xl border border-border/60 bg-background/70 px-3.5 py-2 backdrop-blur-md dark:border-white/10 dark:bg-white/[0.06]">
                     <MapPin className="h-4 w-4 text-primary" />
                     <span>{activeHero.venue}</span>
                   </div>
@@ -181,7 +190,7 @@ export function HomePage() {
                     asChild
                     size="lg"
                     variant="outline"
-                    className="rounded-full border-white/20 bg-white/[0.05] text-white hover:bg-white/15 hover:text-white"
+                    className="rounded-full border-border bg-background/70 text-foreground hover:bg-accent dark:border-white/20 dark:bg-white/[0.05] dark:text-white dark:hover:bg-white/15 dark:hover:text-white"
                   >
                     <Link to="/events">
                       {t("home.browse")}
@@ -195,7 +204,7 @@ export function HomePage() {
                 <Link
                   to="/events/$eventId"
                   params={{ eventId: activeHero.id }}
-                  className="group relative aspect-[3/4] w-72 overflow-hidden rounded-2xl border border-white/15 bg-zinc-900 shadow-2xl transition-transform duration-300 hover:-translate-y-1"
+                  className="group relative aspect-[3/4] w-72 overflow-hidden rounded-2xl border border-border/60 bg-muted shadow-2xl transition-transform duration-300 hover:-translate-y-1 dark:border-white/15 dark:bg-zinc-900"
                 >
                   {activeHero.cover_image_url ? (
                     <img
@@ -204,7 +213,7 @@ export function HomePage() {
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-primary/20 to-zinc-900">
+                    <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-primary/20 to-muted dark:to-zinc-900">
                       <CalendarDays className="h-14 w-14 text-primary" />
                     </div>
                   )}
@@ -213,7 +222,7 @@ export function HomePage() {
             </div>
 
             {featured.length > 1 ? (
-              <div className="relative flex items-center justify-between border-t border-white/10 px-6 py-3 sm:px-12">
+              <div className="relative flex items-center justify-between border-t border-border/50 px-6 py-3 dark:border-white/10 sm:px-12">
                 <div className="flex items-center gap-2">
                   {featured.map((item, idx) => (
                     <button
@@ -224,7 +233,7 @@ export function HomePage() {
                       className={`h-2 rounded-full transition-all ${
                         idx === heroIndex
                           ? "w-7 bg-primary"
-                          : "w-2 bg-white/30 hover:bg-white/60"
+                          : "w-2 bg-foreground/25 hover:bg-foreground/50 dark:bg-white/30 dark:hover:bg-white/60"
                       }`}
                     />
                   ))}
@@ -238,7 +247,7 @@ export function HomePage() {
                         (prev) => (prev - 1 + featured.length) % featured.length,
                       )
                     }
-                    className="grid h-8 w-8 place-items-center rounded-full border border-white/15 bg-white/[0.06] text-white transition-colors hover:bg-white/15"
+                    className="grid h-8 w-8 place-items-center rounded-full border border-border/60 bg-background/70 text-foreground transition-colors hover:bg-accent dark:border-white/15 dark:bg-white/[0.06] dark:text-white dark:hover:bg-white/15"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
@@ -248,7 +257,7 @@ export function HomePage() {
                     onClick={() =>
                       setHeroIndex((prev) => (prev + 1) % featured.length)
                     }
-                    className="grid h-8 w-8 place-items-center rounded-full border border-white/15 bg-white/[0.06] text-white transition-colors hover:bg-white/15"
+                    className="grid h-8 w-8 place-items-center rounded-full border border-border/60 bg-background/70 text-foreground transition-colors hover:bg-accent dark:border-white/15 dark:bg-white/[0.06] dark:text-white dark:hover:bg-white/15"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
@@ -295,6 +304,34 @@ export function HomePage() {
           ))}
         </div>
       </section>
+
+      {/* Trending Now Section */}
+      {trendingEvents.length > 0 ? (
+        <section className="container mt-14">
+          <div className="mb-6 flex items-end justify-between gap-4">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-primary">
+                <Flame className="h-3.5 w-3.5" />
+                Trending Now
+              </p>
+              <h2 className="font-display mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
+                Popular Right Now
+              </h2>
+            </div>
+            <Button asChild variant="ghost" className="gap-1.5 rounded-full">
+              <Link to="/events" search={{ sort: "trending" }}>
+                View Trending
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </div>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {trendingEvents.slice(0, 4).map((ev) => (
+              <EventCard key={`trending-${ev.id}`} event={ev} />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {/* Upcoming Events Grid */}
       <section className="container mt-14">

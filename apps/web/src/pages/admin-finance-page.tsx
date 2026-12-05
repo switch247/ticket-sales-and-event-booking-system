@@ -166,14 +166,14 @@ export function AdminFinancePage() {
         <Card
           className={`rounded-2xl border ${
             recon.is_reconciled
-              ? "border-emerald-500/30 bg-emerald-500/5"
+              ? "border-emerald-200/80 bg-emerald-50/40 dark:border-emerald-500/30 dark:bg-emerald-500/5"
               : "border-destructive/40 bg-destructive/10"
           }`}
         >
           <CardContent className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
             <div className="flex items-center gap-3">
               {recon.is_reconciled ? (
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600/80 dark:text-emerald-400" />
               ) : (
                 <ShieldAlert className="h-5 w-5 shrink-0 text-destructive" />
               )}

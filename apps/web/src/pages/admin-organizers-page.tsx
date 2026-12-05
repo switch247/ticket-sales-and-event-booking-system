@@ -121,6 +121,16 @@ export function AdminOrganizersPage() {
           {profile.tax_id ? (
             <p className="font-mono text-[11px]">TIN: {profile.tax_id}</p>
           ) : null}
+          {profile.verification_doc_url ? (
+            <a
+              href={profile.verification_doc_url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-block text-[11px] font-medium text-primary hover:underline"
+            >
+              View verification doc
+            </a>
+          ) : null}
         </div>
       ),
     },

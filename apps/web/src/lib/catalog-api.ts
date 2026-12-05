@@ -47,6 +47,7 @@ export type EventFilterRequest = {
   from?: string
   to?: string
   sort?: "date" | "trending" | "featured"
+  include_expired?: boolean
   page?: number
   limit?: number
 }
@@ -183,6 +184,7 @@ export const catalogApi = {
     if (filter.from) params.set("from", filter.from)
     if (filter.to) params.set("to", filter.to)
     if (filter.sort) params.set("sort", filter.sort)
+    if (filter.include_expired) params.set("include_expired", "true")
     if (filter.page) params.set("page", String(filter.page))
     if (filter.limit) params.set("limit", String(filter.limit))
     const res = await apiFetchWithMeta<Event[] | EventListResponse>(
@@ -246,6 +248,7 @@ export const catalogApi = {
     if (filter.from) params.set("from", filter.from)
     if (filter.to) params.set("to", filter.to)
     if (filter.sort) params.set("sort", filter.sort)
+    if (filter.include_expired) params.set("include_expired", "true")
     if (filter.page) params.set("page", String(filter.page))
     if (filter.limit) params.set("limit", String(filter.limit))
     const res = await apiFetchWithMeta<Event[] | EventListResponse>(

@@ -30,7 +30,7 @@ export function LoginPage() {
         user.role === "admin"
           ? "/admin"
           : user.role === "attendee"
-            ? "/my-account"
+            ? "/bookings"
             : "/organizer"
       void navigate({ to: target })
     }
@@ -46,7 +46,7 @@ export function LoginPage() {
         signedIn.role === "admin"
           ? "/admin"
           : signedIn.role === "attendee"
-            ? "/my-account"
+            ? "/bookings"
             : "/organizer"
       void navigate({ to: target })
     } catch (err) {

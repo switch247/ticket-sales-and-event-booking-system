@@ -16,6 +16,7 @@ import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ReservationCountdown } from "@/components/shared/reservation-countdown"
 import {
   Card,
   CardContent,
@@ -66,6 +67,7 @@ export function BookingDetailPage() {
   const [simulateOutcome, setSimulateOutcome] =
     useState<SimulatedPaymentOutcome>("succeed")
   const [lastPaymentError, setLastPaymentError] = useState<string | null>(null)
+  const [reservationExpired, setReservationExpired] = useState(false)
 
   const bookingQuery = useQuery({
     queryKey: ["booking", bookingId],
@@ -330,17 +332,30 @@ export function BookingDetailPage() {
 
               <Button
                 onClick={() => void handlePay()}
-                disabled={paying}
+                disabled={paying || reservationExpired}
                 className="w-full"
               >
                 {paying ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                Pay {formatCurrency(booking.total_minor, booking.currency)}
+                {reservationExpired
+                  ? "Reservation Expired"
+                  : `Pay ${formatCurrency(booking.total_minor, booking.currency)}`}
               </Button>
 
               {booking.expires_at ? (
-                <p className="text-center text-xs text-muted-foreground">
-                  {t("bookings.expiresAt")} {formatDateTime(booking.expires_at)}
-                </p>
+                <div className="flex flex-col items-center gap-1.5 text-center text-xs text-muted-foreground">
+                  <ReservationCountdown
+                    expiresAt={booking.expires_at}
+                    onExpired={() => {
+                      setReservationExpired(true)
+                      void queryClient.invalidateQueries({
+                        queryKey: ["booking", bookingId],
+                      })
+                    }}
+                  />
+                  <span>
+                    {t("bookings.expiresAt")} {formatDateTime(booking.expires_at)}
+                  </span>
+                </div>
               ) : null}
             </CardContent>
           </Card>

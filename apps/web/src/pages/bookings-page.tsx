@@ -11,6 +11,8 @@ import {
 import { useState } from "react"
 import { toast } from "sonner"
 
+import { Pagination } from "@/components/data/pagination"
+import { ReservationCountdown } from "@/components/shared/reservation-countdown"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -42,12 +44,15 @@ export function BookingsPage() {
   const [refundDialog, setRefundDialog] = useState(false)
   const [refundBookingId, setRefundBookingId] = useState<string | null>(null)
   const [refundReason, setRefundReason] = useState("")
+  const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(10)
 
   const bookingsQuery = useQuery({
-    queryKey: ["my-bookings"],
-    queryFn: () => salesApi.listBookings(),
+    queryKey: ["my-bookings", page, limit],
+    queryFn: () => salesApi.listBookings(page, limit),
   })
   const bookings: Booking[] = bookingsQuery.data?.items ?? []
+  const total = bookingsQuery.data?.total ?? bookings.length
 
   const refundMutation = useMutation({
     mutationFn: (bookingId: string) => salesApi.requestRefund(bookingId),
@@ -110,9 +115,21 @@ export function BookingsPage() {
                 <CardTitle className="font-mono text-base font-semibold">
                   #{booking.reference}
                 </CardTitle>
-                <Badge variant={statusVariant[booking.status]} className="capitalize">
-                  {booking.status}
-                </Badge>
+                <div className="flex items-center gap-2">
+                  {booking.status === "pending" && booking.expires_at ? (
+                    <ReservationCountdown
+                      expiresAt={booking.expires_at}
+                      onExpired={() =>
+                        void queryClient.invalidateQueries({
+                          queryKey: ["my-bookings"],
+                        })
+                      }
+                    />
+                  ) : null}
+                  <Badge variant={statusVariant[booking.status]} className="capitalize">
+                    {booking.status}
+                  </Badge>
+                </div>
               </CardHeader>
               <CardContent className="pt-0">
                 <div className="grid gap-3 text-sm text-muted-foreground sm:grid-cols-3">
@@ -169,6 +186,16 @@ export function BookingsPage() {
               </CardContent>
             </Card>
           ))}
+          <Pagination
+            page={page}
+            limit={limit}
+            total={total}
+            onPageChange={setPage}
+            onLimitChange={(nextLimit) => {
+              setLimit(nextLimit)
+              setPage(1)
+            }}
+          />
         </div>
       )}
 

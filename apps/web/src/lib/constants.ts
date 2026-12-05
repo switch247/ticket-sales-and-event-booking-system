@@ -10,7 +10,7 @@ export const EVENT_CATEGORIES: Array<{
 }> = [
   { value: "concert", label: "Music & Concerts", badgeClass: "bg-sky-500/90 text-white" },
   { value: "conference", label: "Tech & Conferences", badgeClass: "bg-indigo-500/90 text-white" },
-  { value: "workshop", label: "Arts & Workshops", badgeClass: "bg-emerald-500/90 text-white" },
+  { value: "workshop", label: "Arts & Workshops", badgeClass: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/90 dark:text-white" },
   { value: "sports", label: "Sports", badgeClass: "bg-lime-500/90 text-zinc-950" },
   { value: "festival", label: "Festivals & Nightlife", badgeClass: "bg-amber-400/95 text-zinc-950" },
   { value: "other", label: "Other", badgeClass: "bg-zinc-600 text-white" },

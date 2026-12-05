@@ -27,6 +27,7 @@ export type OrganizerProfile = {
   business_phone?: string
   tax_id?: string
   description?: string
+  verification_doc_url?: string
   approval_status: OrganizerApprovalStatus
   rejection_reason?: string
   approved_by?: string
@@ -52,6 +53,9 @@ export type RegisterInput = {
   role: "attendee" | "organizer"
   business_name?: string
   business_phone?: string
+  tax_id?: string
+  description?: string
+  verification_doc_url?: string
 }
 
 export const authApi = {
