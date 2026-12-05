@@ -128,6 +128,16 @@ npm test
 
 > **Note:** Integration tests default to `DB_TEST_NAME=ticketflow_test_db` and truncate tables between tests. Keep `DB_TEST_NAME` separate from your development/demo database (`ticketflow`).
 
+## Screenshots
+
+| Home & Featured Events | Events Catalog & Filters |
+|---|---|
+| ![Home & Featured Events](docs/screenshots/home-catalog.png) | ![Events Catalog & Filters](docs/screenshots/events-filters.png) |
+
+| Admin Dashboard & Analytics | Grafana API & Operations |
+|---|---|
+| ![Admin Dashboard & Analytics](docs/screenshots/admin-dashboard.png) | ![Grafana API & Operations](docs/screenshots/grafana-observability.png) |
+
 ## Documentation
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/SPEC.md`](docs/SPEC.md) · [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md)
