@@ -15,6 +15,7 @@ import { toast } from "sonner"
 
 import { useAuth } from "@/app/auth-context"
 import { QrCameraScanner } from "@/components/finance/qr-camera-scanner"
+import { PwaInstallButton } from "@/components/shared/pwa-install-button"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -271,7 +272,8 @@ export function ScanPage() {
           </h1>
           <p className="mt-2 text-muted-foreground">{t("scan.subtitle")}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <PwaInstallButton label="Install Scanner App" />
           {offline ? (
             <Badge variant="destructive" className="flex items-center gap-1">
               <WifiOff className="h-3.5 w-3.5" />
