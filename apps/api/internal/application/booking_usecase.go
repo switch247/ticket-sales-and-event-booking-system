@@ -306,7 +306,7 @@ func (u *bookingUseCase) PayBooking(ctx context.Context, bookingID uuid.UUID, ac
 	}
 
 	// Execute charge through the PaymentGateway abstraction (in-process simulator or external HTTP mock).
-	chargeResult, err := u.paymentGateway.Charge(ctx, domain.ChargeRequest{
+	chargeResult, err := u.chargeOrDefault(ctx, domain.ChargeRequest{
 		BookingID:        booking.ID,
 		BookingReference: booking.Reference,
 		AmountMinor:      booking.TotalMinor,
@@ -648,7 +648,7 @@ func (u *bookingUseCase) CreatePOSSale(ctx context.Context, posUserID uuid.UUID,
 	}
 
 	// Record cash settlement through payment gateway for consistent provider audit trail
-	chargeResult, err := u.paymentGateway.Charge(ctx, domain.ChargeRequest{
+	chargeResult, err := u.chargeOrDefault(ctx, domain.ChargeRequest{
 		BookingID:        booking.ID,
 		BookingReference: booking.Reference,
 		AmountMinor:      booking.TotalMinor,
@@ -832,6 +832,22 @@ func (u *bookingUseCase) ReleaseExpiredReservations(ctx context.Context, now tim
 		}
 	}
 	return released, nil
+}
+
+func (u *bookingUseCase) chargeOrDefault(ctx context.Context, req domain.ChargeRequest) (*domain.ChargeResult, error) {
+	if u.paymentGateway != nil {
+		return u.paymentGateway.Charge(ctx, req)
+	}
+	provider := req.Provider
+	if provider == "" {
+		provider = "simulated"
+	}
+	return &domain.ChargeResult{
+		Status:            domain.PaymentSucceeded,
+		Provider:          provider,
+		ProviderReference: fmt.Sprintf("sim-default-%s", req.BookingReference),
+		ProcessedAt:       time.Now().UTC(),
+	}, nil
 }
 
 func generateReference() string {

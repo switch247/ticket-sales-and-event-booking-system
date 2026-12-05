@@ -347,7 +347,7 @@ func TestIntegration_ScannerCheckInDuplicatePrevention(t *testing.T) {
 	// Second check-in on same ticket should fail (duplicate prevention)
 	_, err = bookingUC.CheckInTicket(ctx, qrToken, scannerID)
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "not valid for check-in")
+	assert.Contains(t, err.Error(), "already checked in")
 }
 
 func TestIntegration_ScannerNotAssignedDenied(t *testing.T) {

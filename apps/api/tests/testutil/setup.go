@@ -3,6 +3,7 @@ package testutil
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"testing"
@@ -18,10 +19,10 @@ import (
 func SetupTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 
-	dbHost := getEnv("DB_HOST", "localhost")
-	dbPort := getEnvAsInt("DB_PORT", 5432)
-	dbUser := getEnv("DB_USER", "postgres")
-	dbPassword := getEnv("DB_PASSWORD", "postgres")
+	dbHost := getEnv("DB_TEST_HOST", getEnv("DB_HOST", "localhost"))
+	dbPort := resolveTestDBPort(dbHost)
+	dbUser := getEnv("DB_TEST_USER", getEnv("DB_USER", "postgres"))
+	dbPassword := getEnv("DB_TEST_PASSWORD", getEnv("DB_PASSWORD", "postgres"))
 	dbName := getEnv("DB_TEST_NAME", "ticketflow_test_db")
 	sslMode := getEnv("DB_SSL_MODE", "disable")
 
@@ -87,6 +88,27 @@ func getEnv(key, fallback string) string {
 		return val
 	}
 	return fallback
+}
+
+func resolveTestDBPort(host string) int {
+	if val := os.Getenv("DB_TEST_PORT"); val != "" {
+		if n, err := strconv.Atoi(val); err == nil {
+			return n
+		}
+	}
+	if val := os.Getenv("DB_PORT"); val != "" {
+		if n, err := strconv.Atoi(val); err == nil {
+			return n
+		}
+	}
+	for _, candidate := range []int{5432, 55432} {
+		conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(candidate)), 300*time.Millisecond)
+		if err == nil {
+			_ = conn.Close()
+			return candidate
+		}
+	}
+	return 5432
 }
 
 func getEnvAsInt(key string, fallback int) int {
