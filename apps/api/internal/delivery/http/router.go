@@ -10,8 +10,10 @@ import (
 	v1 "github.com/brothers-it/ticket-platform/api/internal/delivery/http/v1"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/db"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/jwt"
+	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/metrics"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/ratelimit"
 	"github.com/gin-gonic/gin"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 // RouterConfig defines dependencies and environment settings for the HTTP router.
@@ -34,11 +36,22 @@ func NewRouter(cfg RouterConfig) *gin.Engine {
 		gin.SetMode(gin.DebugMode)
 	}
 
+	metrics.InitTracing()
+	if cfg.Database != nil {
+		if sqlDB, err := cfg.Database.DB.DB(); err == nil {
+			metrics.RegisterDBStats(sqlDB)
+		}
+	}
+
 	r := gin.New()
 	r.Use(gin.Recovery())
+	r.Use(middleware.Tracing())
+	r.Use(middleware.Metrics())
 	r.Use(middleware.RequestLogger())
 	r.Use(middleware.CORS(cfg.AllowedOrigins))
 	r.Use(middleware.SecurityHeaders())
+
+	r.GET("/metrics", gin.WrapH(promhttp.Handler()))
 
 	// Liveness: the process is up. Readiness: the process can serve traffic.
 	r.GET("/healthz", func(c *gin.Context) {

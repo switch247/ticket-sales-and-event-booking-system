@@ -37,6 +37,7 @@ func RequestLogger() gin.HandlerFunc {
 			Str("method", method).
 			Str("path", path).
 			Str("ip", clientIP).
+			Str("trace_id", c.GetString(traceIDContextKey)).
 			Dur("latency", latency).
 			Msg("http request completed")
 	}
