@@ -47,8 +47,12 @@ To also start MinIO (object storage), MailHog (local SMTP catcher), or Prometheu
 
 ```bash
 docker compose --profile storage --profile mail up -d
-docker compose --profile observability up -d   # Prometheus :9090, Grafana :3001
+docker compose --profile observability up -d
 ```
+
+When the observability profile is running:
+- **Grafana Dashboard:** <http://localhost:3001/d/ticketflow-overview> *(anonymous viewer enabled; admin login `admin` / `admin`)*
+- **Prometheus:** <http://localhost:9090> · **API Metrics:** <http://localhost:8080/metrics>
 
 ## Demo Credentials
 
@@ -128,15 +132,19 @@ npm test
 
 > **Note:** Integration tests default to `DB_TEST_NAME=ticketflow_test_db` and truncate tables between tests. Keep `DB_TEST_NAME` separate from your development/demo database (`ticketflow`).
 
-## Screenshots
+## Application Preview & Observability
 
-| Home & Featured Events | Events Catalog & Filters |
-|---|---|
-| ![Home & Featured Events](docs/screenshots/home-catalog.png) | ![Events Catalog & Filters](docs/screenshots/events-filters.png) |
+### Home & Featured Events
+![Home & Featured Events](./docs/screenshots/home-catalog.png)
 
-| Admin Dashboard & Analytics | Grafana API & Operations |
-|---|---|
-| ![Admin Dashboard & Analytics](docs/screenshots/admin-dashboard.png) | ![Grafana API & Operations](docs/screenshots/grafana-observability.png) |
+### Events Catalog & Filters
+![Events Catalog & Filters](./docs/screenshots/events-filters.png)
+
+### Admin Dashboard & Analytics
+![Admin Dashboard & Analytics](./docs/screenshots/admin-dashboard.png)
+
+### Grafana API & Operations
+![Grafana API & Operations](./docs/screenshots/grafana-observability.png)
 
 ## Documentation
 
