@@ -45,10 +45,30 @@ function AdminSettingsForm({
   const [refundPOS, setRefundPOS] = useState(
     Boolean(settings.refund_enabled_for_pos),
   )
+  const [rates, setRates] = useState<Array<{ code: string; rate: string }>>(() => {
+    const src = settings.exchange_rates ?? {
+      ETB: 1,
+      USD: 168,
+      EUR: 190,
+      GBP: 215,
+    }
+    return Object.entries(src).map(([code, rate]) => ({
+      code,
+      rate: String(rate),
+    }))
+  })
 
   const saveMutation = useMutation({
-    mutationFn: () =>
-      financeApi.updateSettings({
+    mutationFn: () => {
+      const exchange_rates: Record<string, number> = {}
+      for (const row of rates) {
+        const c = row.code.trim().toUpperCase()
+        const r = Number(row.rate)
+        if (c.length === 3 && Number.isFinite(r) && r > 0) {
+          exchange_rates[c] = r
+        }
+      }
+      return financeApi.updateSettings({
         default_currency: currency.trim().toUpperCase(),
         platform_fee_bps: Number(platformFeeBps) || 0,
         payout_fee_bps: Number(payoutFeeBps) || 0,
@@ -57,7 +77,9 @@ function AdminSettingsForm({
         pos_can_scan: posCanScan,
         refund_enabled_for_online: refundOnline,
         refund_enabled_for_pos: refundPOS,
-      }),
+        exchange_rates,
+      })
+    },
     onSuccess: async () => {
       toast.success("Platform settings saved")
       await queryClient.invalidateQueries({ queryKey: ["admin-settings"] })
@@ -127,6 +149,25 @@ function AdminSettingsForm({
           >
             {settings.refund_enabled_for_pos ? "Enabled" : "Disabled"}
           </Badge>
+        </div>
+        <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <span className="text-muted-foreground">
+            Exchange Rates (to {settings.default_currency})
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {Object.entries(
+              settings.exchange_rates ?? {
+                ETB: 1,
+                USD: 168,
+                EUR: 190,
+                GBP: 215,
+              },
+            ).map(([code, rate]) => (
+              <Badge key={code} variant="outline" className="font-mono text-xs">
+                1 {code} = {rate} {settings.default_currency}
+              </Badge>
+            ))}
+          </div>
         </div>
       </div>
     )
@@ -245,6 +286,65 @@ function AdminSettingsForm({
             onCheckedChange={(v) => setRefundPOS(v === true)}
           />
         </label>
+      </div>
+
+      <div className="space-y-3 rounded-xl border p-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-primary">
+              Exchange Rates (1 Unit → {currency.toUpperCase() || "ETB"})
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Used for multi-currency dashboard aggregation and checkout conversion hints.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setRates((prev) => [...prev, { code: "", rate: "1" }])
+            }
+          >
+            Add Currency
+          </Button>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {rates.map((row, idx) => (
+            <div key={idx} className="flex items-center gap-2">
+              <Input
+                value={row.code}
+                onChange={(e) =>
+                  setRates((prev) =>
+                    prev.map((item, i) =>
+                      i === idx
+                        ? { ...item, code: e.target.value.toUpperCase() }
+                        : item,
+                    ),
+                  )
+                }
+                placeholder="USD"
+                maxLength={3}
+                className="w-24 font-mono uppercase"
+              />
+              <Input
+                type="number"
+                step="0.01"
+                min="0.0001"
+                value={row.rate}
+                onChange={(e) =>
+                  setRates((prev) =>
+                    prev.map((item, i) =>
+                      i === idx ? { ...item, rate: e.target.value } : item,
+                    ),
+                  )
+                }
+                placeholder="168"
+                className="font-mono"
+              />
+            </div>
+          ))}
+        </div>
       </div>
 
       <div className="flex justify-end gap-2">

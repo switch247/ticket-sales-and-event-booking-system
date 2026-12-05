@@ -121,6 +121,12 @@ export function OrganizerEventDetailPage() {
     enabled: Boolean(eventId),
   })
 
+  const conflictsQuery = useQuery({
+    queryKey: ["event-checkin-conflicts", eventId],
+    queryFn: () => salesApi.listEventCheckInConflicts(eventId, 1, 25),
+    enabled: Boolean(eventId),
+  })
+
   const publishMutation = useMutation({
     mutationFn: () => catalogApi.publish(eventId),
     onSuccess: async () => {
@@ -736,6 +742,35 @@ export function OrganizerEventDetailPage() {
               />
             </CardContent>
           </Card>
+
+          {(conflictsQuery.data?.data?.length ?? 0) > 0 ? (
+            <Card className="mt-4 rounded-2xl border-destructive/40 bg-destructive/5">
+              <CardHeader>
+                <CardTitle className="font-display text-base text-destructive">
+                  Duplicate Scan Conflicts ({conflictsQuery.data?.meta?.total ?? conflictsQuery.data?.data?.length})
+                </CardTitle>
+                <CardDescription>
+                  Tickets scanned multiple times (including offline sync collisions). Original check-in remains intact.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {conflictsQuery.data?.data?.map((c) => (
+                  <div
+                    key={c.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2"
+                  >
+                    <span className="font-mono font-semibold">{c.ticket_number}</span>
+                    <span>
+                      Attempted by {c.scanner_name || c.scanner_email || c.scanner_id.slice(0, 8)} at {formatDateTime(c.attempted_at)}
+                    </span>
+                    <Badge variant="destructive" className="rounded-full">
+                      {c.reason}
+                    </Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          ) : null}
         </TabsContent>
       </Tabs>
 
@@ -773,7 +808,7 @@ export function OrganizerEventDetailPage() {
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div className="space-y-2">
-                <Label htmlFor="tt-price">Price (ETB)</Label>
+                <Label htmlFor="tt-price">Price ({event.currency || "ETB"})</Label>
                 <Input
                   id="tt-price"
                   type="number"

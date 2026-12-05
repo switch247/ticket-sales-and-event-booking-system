@@ -14,7 +14,11 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { financeApi, type PayoutAccount } from "@/lib/finance-api"
+import {
+  financeApi,
+  type OrganizerBalance,
+  type PayoutAccount,
+} from "@/lib/finance-api"
 import { formatCurrency } from "@/lib/format"
 
 type RequestPayoutModalProps = {
@@ -22,6 +26,7 @@ type RequestPayoutModalProps = {
   onOpenChange: (open: boolean) => void
   currency: string
   availableMinor: number
+  balances?: OrganizerBalance[]
   accounts: PayoutAccount[]
   selectedAccountId: string
   onSelectAccountId: (id: string) => void
@@ -34,6 +39,7 @@ export function RequestPayoutModal({
   onOpenChange,
   currency,
   availableMinor,
+  balances = [],
   accounts,
   selectedAccountId,
   onSelectAccountId,
@@ -41,8 +47,17 @@ export function RequestPayoutModal({
   onOpenAddAccount,
 }: RequestPayoutModalProps) {
   const { t } = useTranslation()
+  const [selectedCurrency, setSelectedCurrency] = useState(currency)
   const [amountETB, setAmountETB] = useState("")
   const [submitting, setSubmitting] = useState(false)
+
+  const activeCurrency =
+    balances.find((b) => b.currency === selectedCurrency)?.currency ??
+    balances[0]?.currency ??
+    currency
+  const activeAvailableMinor =
+    balances.find((b) => b.currency === activeCurrency)?.available_minor ??
+    availableMinor
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -64,7 +79,8 @@ export function RequestPayoutModal({
       await financeApi.createPayoutRequest({
         payout_account_id: selectedAccountId,
         amount_minor: amountMinor,
-        idempotency_key: `payout-${selectedAccountId}-${Date.now()}`,
+        currency: activeCurrency,
+        idempotency_key: `payout-${selectedAccountId}-${activeCurrency}-${Date.now()}`,
       })
       toast.success(
         t("orgFinance.payoutSubmitted", {
@@ -102,13 +118,33 @@ export function RequestPayoutModal({
             })}{" "}
             ({t("orgFinance.availableLabel", { defaultValue: "Available" })}:{" "}
             <span className="font-semibold text-foreground">
-              {formatCurrency(availableMinor, currency)}
+              {formatCurrency(activeAvailableMinor, activeCurrency)}
             </span>
             )
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+          {balances.length > 1 ? (
+            <div className="space-y-2">
+              <Label htmlFor="payout-currency">
+                {t("orgFinance.payoutCurrency", { defaultValue: "Currency" })}
+              </Label>
+              <select
+                id="payout-currency"
+                value={activeCurrency}
+                onChange={(e) => setSelectedCurrency(e.target.value)}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {balances.map((b) => (
+                  <option key={b.currency} value={b.currency}>
+                    {b.currency} — Available:{" "}
+                    {formatCurrency(b.available_minor, b.currency)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <Label htmlFor="payout-account">

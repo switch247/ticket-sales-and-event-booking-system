@@ -26,6 +26,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { financeApi } from "@/lib/finance-api"
 import { formatCurrency, formatDateTime } from "@/lib/format"
 import {
   salesApi,
@@ -70,6 +71,12 @@ export function BookingDetailPage() {
     queryKey: ["booking", bookingId],
     queryFn: () => salesApi.getBooking(bookingId),
     enabled: Boolean(bookingId),
+  })
+
+  const publicSettingsQuery = useQuery({
+    queryKey: ["public-settings"],
+    queryFn: () => financeApi.getPublicSettings(),
+    staleTime: 60_000,
   })
 
   const payMutation = useMutation({
@@ -219,6 +226,31 @@ export function BookingDetailPage() {
                   {formatCurrency(booking.total_minor, booking.currency)}
                 </span>
               </div>
+              {(() => {
+                const defaultCur =
+                  publicSettingsQuery.data?.default_currency ?? "ETB"
+                const rates = publicSettingsQuery.data?.exchange_rates
+                const rate = rates?.[booking.currency]
+                const baseRate = rates?.[defaultCur] ?? 1
+                if (
+                  booking.currency !== defaultCur &&
+                  rate &&
+                  rate > 0 &&
+                  baseRate > 0
+                ) {
+                  const approxMinor = Math.round(
+                    booking.total_minor * (rate / baseRate),
+                  )
+                  return (
+                    <p className="text-right text-xs text-muted-foreground">
+                      ≈ {formatCurrency(approxMinor, defaultCur)} at platform
+                      rate (1 {booking.currency} ={" "}
+                      {(rate / baseRate).toFixed(2)} {defaultCur})
+                    </p>
+                  )
+                }
+                return null
+              })()}
             </div>
           </CardContent>
         </Card>

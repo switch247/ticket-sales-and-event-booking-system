@@ -213,7 +213,7 @@ export function AdminFinancePage() {
           label={t("adminFinance.grossVolume", {
             defaultValue: "Gross Sales Volume",
           })}
-          value={formatCurrency(dash?.gross_sales_minor ?? 0, "ETB")}
+          value={formatCurrency(dash?.gross_sales_minor ?? 0, dash?.currency ?? "ETB")}
           hint={`${dash?.tickets_sold ?? 0} tickets sold`}
           icon={TrendingUp}
         />
@@ -221,7 +221,10 @@ export function AdminFinancePage() {
           label={t("adminFinance.platformRevenue", {
             defaultValue: "Platform Fee Revenue",
           })}
-          value={formatCurrency(recon?.total_platform_revenue_minor ?? 0, "ETB")}
+          value={formatCurrency(
+            dash?.platform_revenue_minor ?? recon?.total_platform_revenue_minor ?? 0,
+            dash?.currency ?? "ETB",
+          )}
           hint="Net retained platform fees"
           icon={DollarSign}
           highlight
@@ -231,21 +234,35 @@ export function AdminFinancePage() {
             defaultValue: "Organizer Ledger Payable",
           })}
           value={formatCurrency(
-            recon?.organizer_ledger_payable_minor ?? 0,
-            "ETB",
+            dash?.organizer_payable_minor ?? recon?.organizer_ledger_payable_minor ?? 0,
+            dash?.currency ?? "ETB",
           )}
-          hint={`Snapshot: ${formatCurrency(recon?.organizer_snapshot_balance_minor ?? 0, "ETB")}`}
+          hint={`Snapshot: ${formatCurrency(recon?.organizer_snapshot_balance_minor ?? 0, dash?.currency ?? "ETB")}`}
           icon={Wallet}
         />
         <StatCard
           label={t("adminFinance.pendingPayouts", {
             defaultValue: "Pending Payouts",
           })}
-          value={formatCurrency(dash?.pending_payouts_minor ?? 0, "ETB")}
+          value={formatCurrency(dash?.pending_payouts_minor ?? 0, dash?.currency ?? "ETB")}
           hint={`${dash?.pending_payouts_count ?? 0} awaiting review`}
           icon={CheckCircle2}
         />
       </div>
+
+      {(dash?.currency_balances?.length ?? 0) > 1 ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/30 px-4 py-3 text-xs">
+          <span className="font-semibold text-muted-foreground">
+            Per-Currency Platform Balances:
+          </span>
+          {dash?.currency_balances?.map((cb) => (
+            <Badge key={cb.currency} variant="outline" className="font-mono">
+              {cb.currency}: {formatCurrency(cb.balance_minor, cb.currency)} (Gross:{" "}
+              {formatCurrency(cb.lifetime_gross_minor, cb.currency)})
+            </Badge>
+          ))}
+        </div>
+      ) : null}
 
       <Card className="rounded-2xl">
         <CardHeader>

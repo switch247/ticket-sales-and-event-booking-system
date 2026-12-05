@@ -12,6 +12,7 @@ import {
   type RegisterInput,
   type User,
 } from "@/lib/auth-api"
+import { AUTH_EXPIRED_EVENT } from "@/lib/api"
 import { clearAccessToken, setAccessToken } from "@/lib/auth-token"
 
 async function loadOrganizer(user: User): Promise<OrganizerProfile | null> {
@@ -49,8 +50,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     void bootstrap()
+    const handleExpired = () => {
+      if (!active) return
+      clearAccessToken()
+      setUser(null)
+      setOrganizer(null)
+      setStatus("anonymous")
+    }
+    window.addEventListener(AUTH_EXPIRED_EVENT, handleExpired)
     return () => {
       active = false
+      window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpired)
     }
   }, [])
 

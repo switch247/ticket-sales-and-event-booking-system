@@ -9,6 +9,7 @@ import { OrganizerLedgerTab } from "@/components/finance/organizer-ledger-tab"
 import { OrganizerPayoutsTab } from "@/components/finance/organizer-payouts-tab"
 import { RefundBookingModal } from "@/components/finance/refund-booking-modal"
 import { RequestPayoutModal } from "@/components/finance/request-payout-modal"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -46,13 +47,17 @@ export function OrganizerFinancePage() {
   const summaryQuery = useQuery({
     queryKey: ["organizer-finance-summary"],
     queryFn: async () => {
-      const [balRes, schemaRes, accRes] = await Promise.all([
+      const [balRes, balsRes, dashRes, schemaRes, accRes] = await Promise.all([
         financeApi.getOrganizerBalance(),
+        financeApi.listOrganizerBalances().catch(() => [] as OrganizerBalance[]),
+        financeApi.getOrganizerDashboard().catch(() => null),
         financeApi.getPayoutSchema(),
         financeApi.listPayoutAccounts(),
       ])
       return {
         balance: balRes,
+        balances: balsRes.length > 0 ? balsRes : balRes ? [balRes] : [],
+        dashboard: dashRes,
         schema: schemaRes.payout_account_schema ?? {},
         accounts: accRes ?? [],
       }
@@ -70,6 +75,8 @@ export function OrganizerFinancePage() {
   })
 
   const balance: OrganizerBalance | null = summaryQuery.data?.balance ?? null
+  const balances: OrganizerBalance[] = summaryQuery.data?.balances ?? []
+  const dashboard = summaryQuery.data?.dashboard ?? null
   const schema: PayoutAccountSchema = summaryQuery.data?.schema ?? {}
   const accounts: PayoutAccount[] = useMemo(
     () => summaryQuery.data?.accounts ?? [],
@@ -110,7 +117,19 @@ export function OrganizerFinancePage() {
     )
   }
 
-  const currency = balance?.currency ?? "ETB"
+  const currency = dashboard?.currency ?? balance?.currency ?? "ETB"
+  const displayAvailableMinor =
+    dashboard?.available_minor ?? balance?.available_minor ?? 0
+  const displayBalanceMinor =
+    dashboard?.balance_minor ?? balance?.balance_minor ?? 0
+  const displayReservedMinor =
+    dashboard?.reserved_minor ?? balance?.reserved_minor ?? 0
+  const displayGrossMinor =
+    dashboard?.lifetime_gross_minor ?? balance?.lifetime_gross_minor ?? 0
+  const displayFeesMinor =
+    dashboard?.lifetime_fees_minor ?? balance?.lifetime_fees_minor ?? 0
+  const displayPayoutsMinor =
+    dashboard?.lifetime_payouts_minor ?? balance?.lifetime_payouts_minor ?? 0
 
   return (
     <div className="container space-y-6 py-10">
@@ -141,21 +160,21 @@ export function OrganizerFinancePage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Available to Withdraw</CardDescription>
+            <CardDescription>Available to Withdraw ({currency})</CardDescription>
             <CardTitle className="text-2xl text-primary">
-              {formatCurrency(balance?.available_minor ?? 0, currency)}
+              {formatCurrency(displayAvailableMinor, currency)}
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
             Total balance:{" "}
-            {formatCurrency(balance?.balance_minor ?? 0, currency)}
+            {formatCurrency(displayBalanceMinor, currency)}
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Reserved (Pending Payouts)</CardDescription>
             <CardTitle className="text-2xl">
-              {formatCurrency(balance?.reserved_minor ?? 0, currency)}
+              {formatCurrency(displayReservedMinor, currency)}
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
@@ -166,18 +185,18 @@ export function OrganizerFinancePage() {
           <CardHeader className="pb-2">
             <CardDescription>Lifetime Gross Sales</CardDescription>
             <CardTitle className="text-2xl">
-              {formatCurrency(balance?.lifetime_gross_minor ?? 0, currency)}
+              {formatCurrency(displayGrossMinor, currency)}
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            Fees: {formatCurrency(balance?.lifetime_fees_minor ?? 0, currency)}
+            Fees: {formatCurrency(displayFeesMinor, currency)}
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Lifetime Payouts</CardDescription>
             <CardTitle className="text-2xl">
-              {formatCurrency(balance?.lifetime_payouts_minor ?? 0, currency)}
+              {formatCurrency(displayPayoutsMinor, currency)}
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
@@ -185,6 +204,22 @@ export function OrganizerFinancePage() {
           </CardContent>
         </Card>
       </div>
+
+      {balances.length > 1 ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/30 px-4 py-3 text-xs">
+          <span className="font-semibold text-muted-foreground">
+            Per-Currency Balances:
+          </span>
+          {balances.map((b) => (
+            <Badge key={b.currency} variant="outline" className="font-mono">
+              {b.currency}: {formatCurrency(b.available_minor, b.currency)} avail
+              {b.reserved_minor > 0
+                ? ` (${formatCurrency(b.reserved_minor, b.currency)} reserved)`
+                : ""}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
 
       <Tabs defaultValue="payouts" className="space-y-4">
         <TabsList>
@@ -253,6 +288,7 @@ export function OrganizerFinancePage() {
         onOpenChange={setRequestPayoutModalOpen}
         currency={currency}
         availableMinor={balance?.available_minor ?? 0}
+        balances={balances}
         accounts={accounts}
         selectedAccountId={effectiveSelectedAccountId}
         onSelectAccountId={setSelectedAccountId}

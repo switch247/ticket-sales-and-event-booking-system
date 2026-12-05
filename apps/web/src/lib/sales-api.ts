@@ -133,6 +133,22 @@ export type AttendanceRecord = {
   checked_in_at: string
 }
 
+export type CheckInConflictRecord = {
+  id: string
+  ticket_id: string
+  ticket_number: string
+  event_id: string
+  scanner_id: string
+  scanner_name?: string
+  scanner_email?: string
+  attempted_at: string
+  existing_checked_in_at?: string
+  existing_scanner_id?: string
+  existing_scanner_name?: string
+  reason: string
+  created_at: string
+}
+
 export type RefundRequestResponse = {
   id: string
   booking_id: string
@@ -221,6 +237,12 @@ export const salesApi = {
   listEventAttendance(eventId: string, page = 1, limit = 50) {
     return apiFetchWithMeta<AttendanceRecord[]>(
       `/events/${eventId}/attendance?page=${page}&limit=${limit}`,
+    )
+  },
+
+  listEventCheckInConflicts(eventId: string, page = 1, limit = 25) {
+    return apiFetchWithMeta<CheckInConflictRecord[]>(
+      `/events/${eventId}/attendance/conflicts?page=${page}&limit=${limit}`,
     )
   },
 

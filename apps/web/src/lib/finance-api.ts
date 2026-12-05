@@ -41,7 +41,18 @@ export type PlatformSettings = {
   refund_enabled_for_pos: boolean
   refund_min_take_percent_bps: number
   pos_can_scan: boolean
+  exchange_rates?: Record<string, number>
   updated_at: string
+}
+
+export type CurrencyBalanceSummary = {
+  currency: string
+  balance_minor: number
+  reserved_minor: number
+  available_minor: number
+  lifetime_gross_minor: number
+  lifetime_fees_minor: number
+  lifetime_payouts_minor: number
 }
 
 export type PayoutAccount = {
@@ -139,11 +150,13 @@ export type OrganizerDashboard = {
   pending_payouts_minor: number
   approved_payouts_count: number
   approved_payouts_minor: number
+  currency_balances?: CurrencyBalanceSummary[]
   events: EventSalesSummary[]
 }
 
 export type AdminDashboard = {
   currency: string
+  currency_balances?: CurrencyBalanceSummary[]
   total_users: number
   total_organizers: number
   pending_organizers: number
@@ -201,6 +214,10 @@ export const financeApi = {
     return apiFetch<OrganizerBalance>("/organizer/balance")
   },
 
+  listOrganizerBalances() {
+    return apiFetch<OrganizerBalance[]>("/organizer/balances")
+  },
+
   listOrganizerLedger(page = 1, limit = 25) {
     return apiFetchWithMeta<LedgerEntry[]>(
       `/organizer/ledger?page=${page}&limit=${limit}`,
@@ -234,6 +251,7 @@ export const financeApi = {
   createPayoutRequest(input: {
     payout_account_id: string
     amount_minor: number
+    currency?: string
     idempotency_key?: string
   }) {
     return apiFetch<PayoutRequest>("/organizer/payouts", {
@@ -262,6 +280,7 @@ export const financeApi = {
       support_email?: string
       payout_account_schema: PayoutAccountSchema
       pos_can_scan: boolean
+      exchange_rates?: Record<string, number>
       categories?: Array<{ value: string; label: string }>
     }>("/settings/public")
   },
@@ -328,6 +347,7 @@ export const financeApi = {
     refund_enabled_for_pos: boolean
     refund_min_take_percent_bps: number
     pos_can_scan: boolean
+    exchange_rates: Record<string, number>
   }>) {
     return apiFetch<PlatformSettings>("/admin/settings", {
       method: "PUT",

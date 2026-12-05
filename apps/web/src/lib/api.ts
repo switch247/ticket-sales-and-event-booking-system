@@ -1,5 +1,55 @@
 import { appConfig } from "@/config/app"
-import { getAccessToken } from "@/lib/auth-token"
+import {
+  clearAccessToken,
+  getAccessToken,
+  setAccessToken,
+} from "@/lib/auth-token"
+
+export const AUTH_EXPIRED_EVENT = "ticketflow:auth-expired"
+
+const AUTH_NO_REFRESH_PATHS = [
+  "/auth/login",
+  "/auth/signup",
+  "/auth/refresh",
+  "/auth/logout",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+]
+
+let refreshPromise: Promise<string | null> | null = null
+
+function shouldAttemptRefresh(path: string): boolean {
+  return !AUTH_NO_REFRESH_PATHS.some((prefix) => path.startsWith(prefix))
+}
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (refreshPromise) return refreshPromise
+
+  refreshPromise = (async () => {
+    try {
+      const response = await fetch(`${appConfig.apiBaseUrl}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      })
+      if (!response.ok) return null
+      const body = (await response.json()) as ApiEnvelope<{
+        access_token?: string
+      }> & { access_token?: string }
+      const nextToken =
+        body?.data?.access_token ?? body?.access_token ?? null
+      if (!nextToken) return null
+      setAccessToken(nextToken)
+      return nextToken
+    } catch {
+      return null
+    } finally {
+      refreshPromise = null
+    }
+  })()
+
+  return refreshPromise
+}
 
 export class ApiError extends Error {
   readonly status: number
@@ -27,6 +77,7 @@ export type ApiResult<T> = {
 async function request<T>(
   path: string,
   init: RequestInit = {},
+  hasRetried = false,
 ): Promise<ApiResult<T>> {
   const headers = new Headers(init.headers)
   const token = getAccessToken()
@@ -41,6 +92,17 @@ async function request<T>(
     credentials: "include",
     headers,
   })
+
+  if (response.status === 401 && !hasRetried && shouldAttemptRefresh(path)) {
+    const newToken = await refreshAccessToken()
+    if (newToken) {
+      return request<T>(path, init, true)
+    }
+    clearAccessToken()
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT))
+    }
+  }
 
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as ApiEnvelope<never> | null

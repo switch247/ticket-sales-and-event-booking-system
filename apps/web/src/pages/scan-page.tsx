@@ -24,12 +24,17 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { ApiError } from "@/lib/api"
 import { catalogApi } from "@/lib/catalog-api"
 import { formatDateTime } from "@/lib/format"
 import {
+  clearOfflineConflicts,
+  getOfflineConflicts,
   getPendingValidations,
   removePendingValidation,
+  saveOfflineConflict,
   savePendingValidation,
+  type OfflineConflict,
 } from "@/lib/offline"
 import {
   salesApi,
@@ -47,6 +52,7 @@ export function ScanPage() {
   const [selectedEventId, setSelectedEventId] = useState("")
   const [offline, setOffline] = useState(!navigator.onLine)
   const [pendingCount, setPendingCount] = useState(0)
+  const [offlineConflicts, setOfflineConflicts] = useState<OfflineConflict[]>([])
 
   const isScanner =
     user?.role === "scanner" ||
@@ -102,8 +108,14 @@ export function ScanPage() {
     let active = true
     async function loadPending() {
       try {
-        const pending = await getPendingValidations()
-        if (active) setPendingCount(pending.length)
+        const [pending, conflicts] = await Promise.all([
+          getPendingValidations(),
+          getOfflineConflicts(),
+        ])
+        if (active) {
+          setPendingCount(pending.length)
+          setOfflineConflicts(conflicts)
+        }
       } catch {
         // offline store unavailable
       }
@@ -117,19 +129,43 @@ export function ScanPage() {
   const syncPending = useCallback(async () => {
     const pending = await getPendingValidations()
     let synced = 0
+    let conflicts = 0
     for (const p of pending) {
       try {
-        await salesApi.validateTicket(p.qrToken)
+        await salesApi.checkInTicket(p.qrToken)
         await removePendingValidation(p.id)
         synced++
-      } catch {
-        // keep queued
+      } catch (err) {
+        if (
+          err instanceof ApiError &&
+          (err.status === 409 || err.status === 400 || err.status === 404)
+        ) {
+          await saveOfflineConflict({
+            qrToken: p.qrToken,
+            eventId: p.eventId,
+            attemptedAt: p.attemptedAt,
+            reason: err.message,
+          })
+          await removePendingValidation(p.id)
+          conflicts++
+        }
+        // Keep transient network/5xx errors queued for retry
       }
     }
-    setPendingCount(pending.length - synced)
+    const [remaining, updatedConflicts] = await Promise.all([
+      getPendingValidations(),
+      getOfflineConflicts(),
+    ])
+    setPendingCount(remaining.length)
+    setOfflineConflicts(updatedConflicts)
     if (synced > 0) {
-      toast.success(`${synced} offline validation(s) synced`)
+      toast.success(`${synced} offline check-in(s) synced`)
       setAttTick()
+    }
+    if (conflicts > 0) {
+      toast.error(
+        `${conflicts} offline scan(s) had conflicts (duplicate or invalid ticket)`,
+      )
     }
   }, [setAttTick])
 
@@ -250,23 +286,74 @@ export function ScanPage() {
         </div>
       </div>
 
+      {offline ? (
+        <Card className="border-destructive/50 bg-destructive/10">
+          <CardContent className="flex items-center gap-3 p-4 text-sm">
+            <WifiOff className="h-5 w-5 shrink-0 text-destructive" />
+            <div>
+              <p className="font-semibold text-destructive">
+                Offline Mode Active
+              </p>
+              <p className="text-xs text-muted-foreground">
+                You are currently offline. Scanned QR tokens are queued locally as check-ins and will automatically sync (and flag any duplicate-scan conflicts) when your connection returns.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
       {pendingCount > 0 && (
         <Card className="border-amber-500/50 bg-amber-500/10">
-          <CardContent className="p-4">
+          <CardContent className="flex items-center justify-between p-4">
             <div className="flex items-center gap-2">
               <RefreshCw className="h-4 w-4" />
               <span className="text-sm">
-                {pendingCount} offline validation(s) awaiting sync
+                {pendingCount} offline check-in(s) awaiting sync
               </span>
             </div>
             <Button
               size="sm"
               onClick={() => void syncPending()}
-              disabled={!navigator.onLine}
+              disabled={offline}
               className="ml-3"
             >
               Sync Now
             </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {offlineConflicts.length > 0 && (
+        <Card className="border-destructive/40 bg-destructive/5">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="flex items-center gap-2 text-sm font-semibold text-destructive">
+              <AlertCircle className="h-4 w-4" />
+              Duplicate / Sync Conflicts ({offlineConflicts.length})
+            </CardTitle>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={async () => {
+                await clearOfflineConflicts()
+                setOfflineConflicts([])
+              }}
+            >
+              Dismiss
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs">
+            {offlineConflicts.map((c) => (
+              <div
+                key={c.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2"
+              >
+                <span className="font-mono">{c.qrToken.slice(0, 14)}...</span>
+                <span className="text-destructive">{c.reason}</span>
+                <span className="text-muted-foreground">
+                  Scanned: {formatDateTime(c.attemptedAt)}
+                </span>
+              </div>
+            ))}
           </CardContent>
         </Card>
       )}
@@ -282,7 +369,7 @@ export function ScanPage() {
                 setQrToken(token)
                 return handleValidate(token)
               }}
-              disabled={scanning || offline}
+              disabled={scanning}
             />
             {/* Manual entry */}
             <div className="space-y-3 border-t pt-4">
