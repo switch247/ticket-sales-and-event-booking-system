@@ -43,10 +43,11 @@ Event ticketing, point-of-sale (POS), QR gate validation, and double-entry organ
    - **API & Swagger UI:** <http://localhost:8080> · Interactive docs at <http://localhost:8080/docs>
    - **Health Checks:** <http://localhost:8080/healthz> · <http://localhost:8080/readyz>
 
-To also start MinIO (object storage) and MailHog (local SMTP catcher):
+To also start MinIO (object storage), MailHog (local SMTP catcher), or Prometheus + Grafana (observability):
 
 ```bash
 docker compose --profile storage --profile mail up -d
+docker compose --profile observability up -d   # Prometheus :9090, Grafana :3001
 ```
 
 ## Demo Credentials
@@ -71,9 +72,9 @@ Seeded demo accounts share password `Password123!` (except the CLI-created admin
   - `internal/delivery/http`: Gin router, JWT auth & RBAC middleware, structured request logging, OWASP security headers, CORS, and tiered rate limiting.
 - **Staff Membership Model:** `users.organizer_id` links each POS or scanner account to a single organizer, scoping sales and gate validation exclusively to events assigned via `event_assignments`.
 - **Real-Time, Offline & Multi-Currency Capabilities:**
-  - Live ticket availability via SSE (`GET /api/v1/events/:id/availability/stream`) and automatic expiration of unpaid pending bookings.
-  - Installable PWA gate scanner (`/organizer/scan`) with IndexedDB offline check-in queue, auto-sync on reconnect, and `check_in_conflicts` audit tracking.
-  - Per-currency `organizer_balances (organizer_id, currency)` with admin-configurable exchange rates and simulated/async payout disbursement states (`pending → processing → approved | failed`).
+  - **Idempotency & Reservation TTLs:** Mutating booking, payment, POS, and payout endpoints accept idempotency keys to prevent duplicate charges on retries; pending bookings reserve inventory with a bounded TTL and the background `ExpirationReaper` automatically releases unpaid holds.
+  - **Live Availability & Offline PWA Scanner:** Real-time ticket availability via SSE (`GET /api/v1/events/:id/availability/stream`) plus an installable PWA gate scanner (`/organizer/scan`) with IndexedDB offline check-in queueing, auto-sync on reconnect, and `check_in_conflicts` audit tracking.
+  - **Multi-Currency Ledger & Observability:** Per-currency `organizer_balances (organizer_id, currency)` with admin-configurable exchange rates, simulated/async payout disbursement states (`pending → processing → approved | failed`), Prometheus `/metrics`, and OpenTelemetry `X-Trace-Id` correlation.
 
 ## Database Design & ERD
 
