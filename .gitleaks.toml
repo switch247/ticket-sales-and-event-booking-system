@@ -30,6 +30,12 @@ regexes = [
 [[rules]]
 id = "ticketflow-env-secret"
 description = "Assignment of a non-placeholder secret in an environment file"
-regex = '''(?i)(JWT_SECRET|DB_PASSWORD|MINIO_SECRET_KEY|SMTP_PASSWORD|ADMIN_PASSWORD)\s*=\s*(?!.*(change|local|example|placeholder|password|admin|minio)).{8,}'''
+regex = '''(?i)(JWT_SECRET|DB_PASSWORD|MINIO_SECRET_KEY|SMTP_PASSWORD|ADMIN_PASSWORD)\s*=\s*([^\s'"]{8,})'''
 path = '''(^|/)\.env$'''
 tags = ["secret", "environment"]
+
+[rules.allowlist]
+regexTarget = "match"
+regexes = [
+  '''(?i)(change|local|example|placeholder|password|admin|minio)''',
+]
