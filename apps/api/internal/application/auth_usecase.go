@@ -117,10 +117,13 @@ func (a *authUseCase) Signup(ctx context.Context, in SignupInput) (*AuthResult, 
 			businessName = name
 		}
 		profile := &domain.OrganizerProfile{
-			UserID:         user.ID,
-			BusinessName:   businessName,
-			BusinessPhone:  in.BusinessPhone,
-			ApprovalStatus: domain.OrganizerPending,
+			UserID:             user.ID,
+			BusinessName:       businessName,
+			BusinessPhone:      in.BusinessPhone,
+			TaxID:              in.TaxID,
+			Description:        in.Description,
+			VerificationDocURL: in.VerificationDocURL,
+			ApprovalStatus:     domain.OrganizerPending,
 		}
 		if err := a.organizerRepo.Create(ctx, profile); err != nil {
 			_ = a.userRepo.AnonymizeAndDelete(ctx, user.ID, fmt.Sprintf("failed_signup_%s@anonymized.local", user.ID.String()))

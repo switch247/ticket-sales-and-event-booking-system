@@ -98,9 +98,10 @@ type EventFilter struct {
 	Category EventCategory
 	From     *time.Time
 	To       *time.Time
-	Sort     string
-	Page     int
-	Limit    int
+	Sort           string
+	IncludeExpired bool
+	Page           int
+	Limit          int
 }
 
 // EventRepository is the persistence contract for events.

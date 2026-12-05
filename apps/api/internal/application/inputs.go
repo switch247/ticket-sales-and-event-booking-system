@@ -11,10 +11,13 @@ type SignupInput struct {
 	Email         string
 	Password      string
 	Role          domain.Role
-	BusinessName  string
-	BusinessPhone *string
-	UserAgent     string
-	IPAddress     string
+	BusinessName       string
+	BusinessPhone      *string
+	TaxID              *string
+	Description        *string
+	VerificationDocURL *string
+	UserAgent          string
+	IPAddress          string
 }
 
 // LoginInput contains credentials for user authentication.

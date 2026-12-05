@@ -120,9 +120,10 @@ type EventFilterRequest struct {
 	Category string `form:"category"`
 	From     string `form:"from"`
 	To       string `form:"to"`
-	Sort     string `form:"sort"`
-	Page     int    `form:"page"`
-	Limit    int    `form:"limit"`
+	Sort           string `form:"sort"`
+	IncludeExpired bool   `form:"include_expired"`
+	Page           int    `form:"page"`
+	Limit          int    `form:"limit"`
 }
 
 // FeatureEventRequest sets or clears an event's time-limited featured status.

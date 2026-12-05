@@ -13,8 +13,11 @@ type SignupRequest struct {
 	Email         string  `json:"email" binding:"required,email,max=255"`
 	Password      string  `json:"password" binding:"required,min=8,max=128"`
 	Role          string  `json:"role" binding:"omitempty,oneof=attendee organizer"`
-	BusinessName  string  `json:"business_name" binding:"omitempty,min=2,max=200"`
-	BusinessPhone *string `json:"business_phone" binding:"omitempty,max=30"`
+	BusinessName       string  `json:"business_name" binding:"omitempty,min=2,max=200"`
+	BusinessPhone      *string `json:"business_phone" binding:"omitempty,max=30"`
+	TaxID              *string `json:"tax_id" binding:"omitempty,max=60"`
+	Description        *string `json:"description" binding:"omitempty,max=2000"`
+	VerificationDocURL *string `json:"verification_doc_url" binding:"omitempty,max=1000"`
 }
 
 // LoginRequest represents credentials for authentication.

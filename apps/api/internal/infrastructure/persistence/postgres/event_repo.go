@@ -105,6 +105,9 @@ func (r *eventRepo) ListPublished(ctx context.Context, filter domain.EventFilter
 	}
 
 	query := r.db.WithContext(ctx).Model(&model.EventModel{}).Where("status = ?", string(domain.EventPublished))
+	if !filter.IncludeExpired {
+		query = query.Where("end_at > NOW()")
+	}
 
 	if strings.TrimSpace(filter.Search) != "" {
 		query = query.Where("title ILIKE ?", "%"+filter.Search+"%")

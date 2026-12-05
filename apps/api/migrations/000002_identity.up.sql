@@ -28,6 +28,7 @@ CREATE TABLE organizer_profiles (
     tax_id VARCHAR(60),
     description TEXT,
     logo_url TEXT,
+    verification_doc_url TEXT,
     approval_status VARCHAR(20) NOT NULL DEFAULT 'pending'
         CHECK (approval_status IN ('pending', 'approved', 'rejected', 'suspended')),
     rejection_reason TEXT,

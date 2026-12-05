@@ -380,9 +380,10 @@ func (h *EventHandler) ListPublished(c *gin.Context) {
 		Category: category,
 		From:     from,
 		To:       to,
-		Sort:     strings.TrimSpace(req.Sort),
-		Page:     page,
-		Limit:    limit,
+		Sort:           strings.TrimSpace(req.Sort),
+		IncludeExpired: req.IncludeExpired,
+		Page:           page,
+		Limit:          limit,
 	})
 	if err != nil {
 		response.HandleError(c, err)
