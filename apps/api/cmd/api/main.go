@@ -4,7 +4,7 @@
 //	@version          1.0
 //	@description      Ticket sales and event booking platform API.
 //	@termsOfService   http://swagger.io/terms/
-//	@contact.name     Brothers IT PLC
+//	@contact.name     TicketFlow PLC
 //	@contact.email    engineering@ticketflow.local
 //	@license.name     MIT
 //	@license.url      https://opensource.org/licenses/MIT
@@ -27,6 +27,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/redis/go-redis/v9"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/application"
 	httpDelivery "github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http"
 	v1 "github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/v1"
@@ -40,7 +41,6 @@ import (
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/worker"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/migrations"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/config"
-	"github.com/redis/go-redis/v9"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/logger"
 )
 
