@@ -37,13 +37,17 @@ import {
   type Ticket,
 } from "@/lib/sales-api"
 
-const ONLINE_PROVIDERS: Array<{ value: PaymentProvider; label: string }> = [
-  { value: "telebirr", label: "Telebirr (Simulated)" },
-  { value: "cbebirr", label: "CBE Birr (Simulated)" },
-  { value: "chapa", label: "Chapa (Simulated)" },
-  { value: "amole", label: "Amole (Simulated)" },
-  { value: "mpesa", label: "M-Pesa (Simulated)" },
-  { value: "card", label: "Card (Simulated)" },
+const ONLINE_PROVIDERS: Array<{
+  value: PaymentProvider
+  label: string
+  etbOnly?: boolean
+}> = [
+  { value: "telebirr", label: "Telebirr (Simulated)", etbOnly: true },
+  { value: "cbebirr", label: "CBE Birr (Simulated)", etbOnly: true },
+  { value: "chapa", label: "Chapa Multi-Currency (Simulated)" },
+  { value: "amole", label: "Amole (Simulated)", etbOnly: true },
+  { value: "mpesa", label: "M-Pesa (Simulated)", etbOnly: true },
+  { value: "card", label: "International Card (Visa / Mastercard)" },
 ]
 
 const SIMULATED_OUTCOMES: Array<{
@@ -75,6 +79,14 @@ export function BookingDetailPage() {
     enabled: Boolean(bookingId),
   })
 
+  const activeCurrency = bookingQuery.data?.currency ?? "ETB"
+  const availableProviders = ONLINE_PROVIDERS.filter(
+    (p) => activeCurrency === "ETB" || !p.etbOnly,
+  )
+  const selectedProvider = availableProviders.some((p) => p.value === provider)
+    ? provider
+    : (availableProviders[0]?.value ?? "card")
+
   const publicSettingsQuery = useQuery({
     queryKey: ["public-settings"],
     queryFn: () => financeApi.getPublicSettings(),
@@ -85,7 +97,7 @@ export function BookingDetailPage() {
     mutationFn: (id: string) =>
       salesApi.payBooking(id, {
         method: "online",
-        provider,
+        provider: selectedProvider,
         payer_phone: payerPhone.trim() || undefined,
         simulate_outcome: simulateOutcome,
         idempotency_key: `pay-${id}-${Date.now()}`,
@@ -274,18 +286,23 @@ export function BookingDetailPage() {
                 <select
                   id="provider"
                   aria-label="Payment Provider"
-                  value={provider}
+                  value={selectedProvider}
                   onChange={(e) =>
                     setProvider(e.target.value as PaymentProvider)
                   }
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 >
-                  {ONLINE_PROVIDERS.map((p) => (
+                  {availableProviders.map((p) => (
                     <option key={p.value} value={p.value}>
                       {p.label}
                     </option>
                   ))}
                 </select>
+                {booking.currency !== "ETB" ? (
+                  <p className="text-xs text-muted-foreground">
+                    {booking.currency} checkout: ETB-only mobile wallets (Telebirr, CBE Birr, Amole, M-Pesa) are hidden.
+                  </p>
+                ) : null}
               </div>
 
               <div className="space-y-2">
