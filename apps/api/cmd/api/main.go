@@ -160,6 +160,7 @@ func main() {
 		emailDispatcher,
 		postgres.NewFinanceTxRepository(dbConn.DB, bookingRepo, eventRepo, settingsRepo),
 		encSecret,
+		application.WithPayoutGateway(paymentGW),
 	)
 
 	authUC := application.NewAuthUseCase(

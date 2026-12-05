@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -41,6 +42,7 @@ type FinanceUseCase interface {
 	ListOrganizerPayoutsByProfileID(ctx context.Context, profileID uuid.UUID, page, limit int) ([]*domain.PayoutRequest, int64, error)
 	ListAllPayoutRequests(ctx context.Context, status string, page, limit int) ([]*domain.PayoutRequest, int64, error)
 	ApprovePayoutRequest(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*domain.PayoutRequest, error)
+	ApprovePayoutRequestWithOutcome(ctx context.Context, adminID, requestID uuid.UUID, notes *string, simulateOutcome string, async bool) (*domain.PayoutRequest, error)
 	RejectPayoutRequest(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*domain.PayoutRequest, error)
 	ListAllLedger(ctx context.Context, page, limit int) ([]*domain.LedgerEntryDetail, int64, error)
 	ReconcilePlatform(ctx context.Context) (*domain.ReconciliationReport, error)
@@ -115,7 +117,18 @@ type financeUseCase struct {
 	refundRepo      domain.RefundRequestRepository
 	emailDispatcher worker.EmailDispatcher
 	financeTx       domain.FinanceTxRepository
+	payoutGateway   domain.PaymentGateway
 	encKey          []byte
+}
+
+// FinanceOption configures optional dependencies on FinanceUseCase.
+type FinanceOption func(*financeUseCase)
+
+// WithPayoutGateway wires a PaymentGateway for simulated/HTTP payout disbursement.
+func WithPayoutGateway(gw domain.PaymentGateway) FinanceOption {
+	return func(u *financeUseCase) {
+		u.payoutGateway = gw
+	}
 }
 
 // NewFinanceUseCase constructs the P9 finance, payouts, and reporting service.
@@ -133,8 +146,9 @@ func NewFinanceUseCase(
 	emailDispatcher worker.EmailDispatcher,
 	financeTx domain.FinanceTxRepository,
 	encryptionSecret string,
+	opts ...FinanceOption,
 ) FinanceUseCase {
-	return &financeUseCase{
+	uc := &financeUseCase{
 		settingsRepo:    settingsRepo,
 		payoutRepo:      payoutRepo,
 		ledgerRepo:      ledgerRepo,
@@ -149,6 +163,12 @@ func NewFinanceUseCase(
 		financeTx:       financeTx,
 		encKey:          crypto.DeriveAES256Key(encryptionSecret),
 	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(uc)
+		}
+	}
+	return uc
 }
 
 func (u *financeUseCase) resolveApprovedOrganizer(ctx context.Context, userID uuid.UUID) (*domain.OrganizerProfile, error) {
@@ -533,12 +553,64 @@ func (u *financeUseCase) ListAllPayoutRequests(ctx context.Context, status strin
 }
 
 func (u *financeUseCase) ApprovePayoutRequest(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*domain.PayoutRequest, error) {
+	return u.ApprovePayoutRequestWithOutcome(ctx, adminID, requestID, notes, "", false)
+}
+
+func (u *financeUseCase) ApprovePayoutRequestWithOutcome(ctx context.Context, adminID, requestID uuid.UUID, notes *string, simulateOutcome string, async bool) (*domain.PayoutRequest, error) {
 	settings, err := u.settingsRepo.Get(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	return u.financeTx.ApprovePayoutRequestTx(ctx, adminID, requestID, settings.PayoutFeeBPS, notes)
+	if u.payoutGateway == nil {
+		return u.financeTx.ApprovePayoutRequestTx(ctx, adminID, requestID, settings.PayoutFeeBPS, notes)
+	}
+
+	processing, err := u.financeTx.StartPayoutProcessingTx(ctx, adminID, requestID, notes)
+	if err != nil {
+		return nil, err
+	}
+
+	provider := "bank"
+	if acc, accErr := u.payoutRepo.FindAccountByID(ctx, processing.PayoutAccountID); accErr == nil && acc != nil {
+		if acc.BankCode != nil && *acc.BankCode != "" {
+			provider = *acc.BankCode
+		} else {
+			provider = string(acc.AccountType)
+		}
+	}
+
+	settle := func(runCtx context.Context) (*domain.PayoutRequest, error) {
+		res, disbErr := u.payoutGateway.Disburse(runCtx, domain.DisburseRequest{
+			PayoutRequestID: processing.ID,
+			AmountMinor:     processing.AmountMinor,
+			Currency:        processing.Currency,
+			Provider:        provider,
+			SimulateOutcome: simulateOutcome,
+		})
+		if disbErr != nil {
+			_, _ = u.financeTx.FailPayoutProcessingTx(runCtx, processing.ID, disbErr.Error())
+			return nil, disbErr
+		}
+		if !res.Succeeded {
+			reason := res.FailureReason
+			if reason == "" {
+				reason = "simulated disbursement failed"
+			}
+			return u.financeTx.FailPayoutProcessingTx(runCtx, processing.ID, reason)
+		}
+		return u.financeTx.FinalizePayoutApprovedTx(runCtx, processing.ID, settings.PayoutFeeBPS, res.ProviderReference)
+	}
+
+	if async {
+		go func() {
+			time.Sleep(2 * time.Second)
+			_, _ = settle(context.Background())
+		}()
+		return processing, nil
+	}
+
+	return settle(ctx)
 }
 
 func (u *financeUseCase) RejectPayoutRequest(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*domain.PayoutRequest, error) {
@@ -577,11 +649,58 @@ func (u *financeUseCase) UpdateAdminUser(ctx context.Context, adminID, targetUse
 	if adminID == targetUserID && in.Status != nil && *in.Status != domain.UserStatusActive {
 		return nil, domain.NewConflict("user", "administrators cannot suspend their own account")
 	}
+	if adminID == targetUserID && in.Role != nil && *in.Role != user.Role {
+		return nil, domain.NewConflict("user", "administrators cannot change their own role")
+	}
 
-	if in.Role != nil {
+	if in.Role != nil && *in.Role != user.Role {
 		if !in.Role.IsValid() {
 			return nil, domain.NewValidation(map[string]string{"role": "invalid role"})
 		}
+
+		// Guard 1: POS/Scanner staff require an organizer_id
+		if (*in.Role == domain.RolePOS || *in.Role == domain.RoleScanner) && user.OrganizerID == nil {
+			return nil, domain.NewConflict("user", "POS and scanner staff must belong to an organizer; create staff under an organizer instead")
+		}
+
+		// Guard 2: Demoting an organizer with active events or non-zero balances is blocked
+		if user.Role == domain.RoleOrganizer {
+			if profile, pErr := u.organizerRepo.FindByUserID(ctx, targetUserID); pErr == nil && profile != nil {
+				_, evTotal, _ := u.eventRepo.ListByOrganizer(ctx, profile.ID, domain.EventFilter{Page: 1, Limit: 1})
+				if evTotal > 0 {
+					return nil, domain.NewConflict("user", "cannot change role of an organizer who owns events")
+				}
+				if bals, bErr := u.ledgerRepo.ListOrganizerBalances(ctx, profile.ID); bErr == nil {
+					for _, b := range bals {
+						if b.BalanceMinor > 0 || b.ReservedMinor > 0 {
+							return nil, domain.NewConflict("user", "cannot change role of an organizer with a non-zero balance")
+						}
+					}
+				}
+			}
+		}
+
+		// Guard 3: Demoting from POS/Scanner clears event assignments and organizer_id
+		if user.Role.IsStaff() && !(*in.Role).IsStaff() {
+			if assignments, aErr := u.assignmentRepo.ListByUser(ctx, targetUserID); aErr == nil {
+				for _, a := range assignments {
+					_ = u.assignmentRepo.Delete(ctx, a.ID)
+				}
+			}
+			user.OrganizerID = nil
+		}
+
+		// Guard 4: Promoting to organizer ensures an organizer_profiles row exists
+		if *in.Role == domain.RoleOrganizer {
+			if _, pErr := u.organizerRepo.FindByUserID(ctx, targetUserID); errors.Is(pErr, domain.ErrNotFound) {
+				_ = u.organizerRepo.Create(ctx, &domain.OrganizerProfile{
+					UserID:         user.ID,
+					BusinessName:   user.Name,
+					ApprovalStatus: domain.OrganizerPending,
+				})
+			}
+		}
+
 		user.Role = *in.Role
 	}
 	if in.Status != nil {

@@ -73,9 +73,11 @@ type CreatePayoutRequestPayload struct {
 	IdempotencyKey  *string `json:"idempotency_key" binding:"omitempty,max=120"`
 }
 
-// ReviewPayoutRequest carries optional admin notes for approve/reject actions.
+// ReviewPayoutRequest carries optional admin notes and disbursement simulation options.
 type ReviewPayoutRequest struct {
-	AdminNotes *string `json:"admin_notes" binding:"omitempty,max=500"`
+	AdminNotes      *string `json:"admin_notes" binding:"omitempty,max=500"`
+	SimulateOutcome string  `json:"simulate_outcome" binding:"omitempty,oneof=succeed bank_timeout account_mismatch"`
+	Async           bool    `json:"async"`
 }
 
 // PayoutRequestResponse represents a payout withdrawal request.
@@ -87,6 +89,8 @@ type PayoutRequestResponse struct {
 	Currency        string              `json:"currency"`
 	Status          domain.PayoutStatus `json:"status"`
 	AdminNotes      *string             `json:"admin_notes,omitempty"`
+	DisbursementRef *string             `json:"disbursement_ref,omitempty"`
+	FailureReason   *string             `json:"failure_reason,omitempty"`
 	RequestedAt     time.Time           `json:"requested_at"`
 	ReviewedBy      *uuid.UUID          `json:"reviewed_by,omitempty"`
 	ReviewedAt      *time.Time          `json:"reviewed_at,omitempty"`
@@ -312,6 +316,8 @@ func ToPayoutRequestResponse(r *domain.PayoutRequest) PayoutRequestResponse {
 		Currency:        r.Currency,
 		Status:          r.Status,
 		AdminNotes:      r.AdminNotes,
+		DisbursementRef: r.DisbursementRef,
+		FailureReason:   r.FailureReason,
 		RequestedAt:     r.RequestedAt,
 		ReviewedBy:      r.ReviewedBy,
 		ReviewedAt:      r.ReviewedAt,

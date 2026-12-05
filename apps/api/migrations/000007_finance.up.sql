@@ -25,8 +25,10 @@ CREATE TABLE payout_requests (
     amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
     currency CHAR(3) NOT NULL DEFAULT 'ETB',
     status VARCHAR(20) NOT NULL DEFAULT 'pending'
-        CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled')),
+        CHECK (status IN ('pending', 'processing', 'approved', 'rejected', 'cancelled', 'failed')),
     admin_notes TEXT,
+    disbursement_ref VARCHAR(120),
+    failure_reason TEXT,
     requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
     reviewed_at TIMESTAMPTZ,

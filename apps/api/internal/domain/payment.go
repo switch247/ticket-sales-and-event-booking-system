@@ -75,11 +75,29 @@ type ChargeResult struct {
 	ProcessedAt       time.Time     `json:"processed_at"`
 }
 
+// DisburseRequest describes an outbound payout transfer to an organizer's account.
+type DisburseRequest struct {
+	PayoutRequestID uuid.UUID `json:"payout_request_id"`
+	AmountMinor     int64     `json:"amount_minor"`
+	Currency        string    `json:"currency"`
+	Provider        string    `json:"provider"`
+	SimulateOutcome string    `json:"simulate_outcome,omitempty"`
+}
+
+// DisburseResult is the provider outcome for an outbound payout disbursement.
+type DisburseResult struct {
+	Succeeded         bool      `json:"succeeded"`
+	ProviderReference string    `json:"provider_reference"`
+	FailureReason     string    `json:"failure_reason,omitempty"`
+	ProcessedAt       time.Time `json:"processed_at"`
+}
+
 // PaymentGateway abstracts payment execution so the in-process simulator can be
 // replaced with an external HTTP mock or live Ethiopian gateway (Telebirr, Chapa, CBE Birr)
 // without changing booking business logic.
 type PaymentGateway interface {
 	Charge(ctx context.Context, req ChargeRequest) (*ChargeResult, error)
+	Disburse(ctx context.Context, req DisburseRequest) (*DisburseResult, error)
 }
 
 // PaymentRepository provides read/write access to payment attempts.

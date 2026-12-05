@@ -376,10 +376,13 @@ func (h *EventHandler) ListPublished(c *gin.Context) {
 	}
 
 	events, total, err := h.eventUC.ListPublished(c.Request.Context(), domain.EventFilter{
-		Search:   strings.TrimSpace(req.Search),
-		Category: category,
-		From:     from,
-		To:       to,
+		Search:         strings.TrimSpace(req.Search),
+		Category:       category,
+		From:           from,
+		To:             to,
+		MinPriceMinor:  req.MinPrice,
+		MaxPriceMinor:  req.MaxPrice,
+		AgeLimit:       req.AgeLimit,
 		Sort:           strings.TrimSpace(req.Sort),
 		IncludeExpired: req.IncludeExpired,
 		Page:           page,

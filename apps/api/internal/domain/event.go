@@ -96,8 +96,11 @@ func (e *Event) IsActivelyFeatured(now time.Time) bool {
 type EventFilter struct {
 	Search   string
 	Category EventCategory
-	From     *time.Time
-	To       *time.Time
+	From           *time.Time
+	To             *time.Time
+	MinPriceMinor  *int64
+	MaxPriceMinor  *int64
+	AgeLimit       *int
 	Sort           string
 	IncludeExpired bool
 	Page           int

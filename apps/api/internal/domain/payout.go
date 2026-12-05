@@ -51,10 +51,12 @@ type PayoutAccount struct {
 type PayoutStatus string
 
 const (
-	PayoutPending   PayoutStatus = "pending"
-	PayoutApproved  PayoutStatus = "approved"
-	PayoutRejected  PayoutStatus = "rejected"
-	PayoutCancelled PayoutStatus = "cancelled"
+	PayoutPending    PayoutStatus = "pending"
+	PayoutProcessing PayoutStatus = "processing"
+	PayoutApproved   PayoutStatus = "approved"
+	PayoutRejected   PayoutStatus = "rejected"
+	PayoutCancelled  PayoutStatus = "cancelled"
+	PayoutFailed     PayoutStatus = "failed"
 )
 
 // PayoutRequest is an organizer request to withdraw available balance.
@@ -66,6 +68,8 @@ type PayoutRequest struct {
 	Currency        string
 	Status          PayoutStatus
 	AdminNotes      *string
+	DisbursementRef *string
+	FailureReason   *string
 	RequestedAt     time.Time
 	ReviewedBy      *uuid.UUID
 	ReviewedAt      *time.Time

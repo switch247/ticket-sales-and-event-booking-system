@@ -120,6 +120,45 @@ func (g *SimulatedGateway) Charge(ctx context.Context, req domain.ChargeRequest)
 	}
 }
 
+// Disburse executes a simulated outbound bank/wallet payout transfer.
+func (g *SimulatedGateway) Disburse(ctx context.Context, req domain.DisburseRequest) (*domain.DisburseResult, error) {
+	if g.latency > 0 {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(g.latency):
+		}
+	}
+	now := time.Now().UTC()
+	ref := generateProviderRef("payout")
+	switch strings.ToLower(strings.TrimSpace(req.SimulateOutcome)) {
+	case "", "succeed":
+		return &domain.DisburseResult{
+			Succeeded:         true,
+			ProviderReference: ref,
+			ProcessedAt:       now,
+		}, nil
+	case "bank_timeout":
+		return &domain.DisburseResult{
+			Succeeded:         false,
+			ProviderReference: ref,
+			FailureReason:     "Simulated bank/wallet transfer timed out",
+			ProcessedAt:       now,
+		}, nil
+	case "account_mismatch":
+		return &domain.DisburseResult{
+			Succeeded:         false,
+			ProviderReference: ref,
+			FailureReason:     "Destination account name mismatch reported by bank",
+			ProcessedAt:       now,
+		}, nil
+	default:
+		return nil, domain.NewValidation(map[string]string{
+			"simulate_outcome": "must be one of succeed, bank_timeout, account_mismatch",
+		})
+	}
+}
+
 // HTTPGateway delegates payment execution to an external payment microservice over HTTP+JSON.
 // Activate via PAYMENT_PROVIDER_MODE=http and PAYMENT_GATEWAY_URL without altering business logic.
 type HTTPGateway struct {
@@ -194,6 +233,39 @@ func (g *HTTPGateway) Charge(ctx context.Context, req domain.ChargeRequest) (*do
 		}
 	}
 	return &result, nil
+}
+
+// Disburse forwards an outbound payout request to the external HTTP payment service.
+func (g *HTTPGateway) Disburse(ctx context.Context, req domain.DisburseRequest) (*domain.DisburseResult, error) {
+	payload, err := json.Marshal(req)
+	if err != nil {
+		return nil, fmt.Errorf("marshal disburse request: %w", err)
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, g.baseURL+"/v1/disbursements", bytes.NewReader(payload))
+	if err != nil {
+		return nil, fmt.Errorf("build disburse http request: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	if g.apiKey != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+g.apiKey)
+	}
+	resp, err := g.client.Do(httpReq)
+	if err != nil {
+		return &domain.DisburseResult{
+			Succeeded:     false,
+			FailureReason: fmt.Sprintf("payment service unreachable: %v", err),
+			ProcessedAt:   time.Now().UTC(),
+		}, nil
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var res domain.DisburseResult
+	if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
+		return nil, fmt.Errorf("decode disburse response: %w", err)
+	}
+	if res.ProcessedAt.IsZero() {
+		res.ProcessedAt = time.Now().UTC()
+	}
+	return &res, nil
 }
 
 // NewGateway constructs the configured PaymentGateway (default: in-process simulator).

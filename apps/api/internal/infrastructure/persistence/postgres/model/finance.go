@@ -195,6 +195,8 @@ type PayoutRequestModel struct {
 	Currency        string     `gorm:"type:char(3);not null;default:'ETB'"`
 	Status          string     `gorm:"type:varchar(20);not null;default:'pending';index"`
 	AdminNotes      *string    `gorm:"type:text"`
+	DisbursementRef *string    `gorm:"type:varchar(120)"`
+	FailureReason   *string    `gorm:"type:text"`
 	RequestedAt     time.Time  `gorm:"type:timestamptz;not null"`
 	ReviewedBy      *uuid.UUID `gorm:"type:uuid"`
 	ReviewedAt      *time.Time `gorm:"type:timestamptz"`
@@ -219,6 +221,8 @@ func (m *PayoutRequestModel) ToDomain() *domain.PayoutRequest {
 		Currency:        m.Currency,
 		Status:          domain.PayoutStatus(m.Status),
 		AdminNotes:      m.AdminNotes,
+		DisbursementRef: m.DisbursementRef,
+		FailureReason:   m.FailureReason,
 		RequestedAt:     m.RequestedAt,
 		ReviewedBy:      m.ReviewedBy,
 		ReviewedAt:      m.ReviewedAt,

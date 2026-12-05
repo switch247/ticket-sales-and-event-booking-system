@@ -118,8 +118,11 @@ type EventListResponse struct {
 type EventFilterRequest struct {
 	Search   string `form:"search"`
 	Category string `form:"category"`
-	From     string `form:"from"`
-	To       string `form:"to"`
+	From           string `form:"from"`
+	To             string `form:"to"`
+	MinPrice       *int64 `form:"min_price"`
+	MaxPrice       *int64 `form:"max_price"`
+	AgeLimit       *int   `form:"age_limit"`
 	Sort           string `form:"sort"`
 	IncludeExpired bool   `form:"include_expired"`
 	Page           int    `form:"page"`

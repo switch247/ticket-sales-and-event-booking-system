@@ -231,6 +231,180 @@ func (r *financeTxRepo) ApprovePayoutRequestTx(ctx context.Context, adminID, req
 	return approved, nil
 }
 
+func (r *financeTxRepo) StartPayoutProcessingTx(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*domain.PayoutRequest, error) {
+	var processing *domain.PayoutRequest
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var m model.PayoutRequestModel
+		if err := tx.WithContext(ctx).
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ?", requestID).
+			First(&m).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.NewNotFound("payout_request", requestID)
+			}
+			return err
+		}
+		if domain.PayoutStatus(m.Status) != domain.PayoutPending {
+			return domain.NewConflict("payout", "payout request is no longer pending")
+		}
+		bal, err := EnsureOrganizerBalanceTx(tx, ctx, m.OrganizerID, m.Currency)
+		if err != nil {
+			return err
+		}
+		if bal.BalanceMinor < m.AmountMinor || bal.ReservedMinor < m.AmountMinor {
+			return domain.NewConflict("payout", "organizer balance is insufficient to process payout")
+		}
+
+		now := time.Now().UTC()
+		res := tx.WithContext(ctx).Model(&model.PayoutRequestModel{}).
+			Where("id = ? AND status = ?", requestID, string(domain.PayoutPending)).
+			Updates(map[string]any{
+				"status":      string(domain.PayoutProcessing),
+				"admin_notes": notes,
+				"reviewed_by": adminID,
+				"reviewed_at": now,
+				"updated_at":  now,
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return domain.NewConflict("payout", "payout request is no longer pending")
+		}
+
+		m.Status = string(domain.PayoutProcessing)
+		m.AdminNotes = notes
+		m.ReviewedBy = &adminID
+		m.ReviewedAt = &now
+		m.UpdatedAt = now
+		processing = m.ToDomain()
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return processing, nil
+}
+
+func (r *financeTxRepo) FinalizePayoutApprovedTx(ctx context.Context, requestID uuid.UUID, payoutFeeBPS int, disbursementRef string) (*domain.PayoutRequest, error) {
+	var approved *domain.PayoutRequest
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var m model.PayoutRequestModel
+		if err := tx.WithContext(ctx).
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ?", requestID).
+			First(&m).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.NewNotFound("payout_request", requestID)
+			}
+			return err
+		}
+		if domain.PayoutStatus(m.Status) != domain.PayoutProcessing {
+			return domain.NewConflict("payout", "payout request is not processing")
+		}
+		bal, err := EnsureOrganizerBalanceTx(tx, ctx, m.OrganizerID, m.Currency)
+		if err != nil {
+			return err
+		}
+		if bal.BalanceMinor < m.AmountMinor || bal.ReservedMinor < m.AmountMinor {
+			return domain.NewConflict("payout", "organizer balance is insufficient to finalize payout")
+		}
+
+		now := time.Now().UTC()
+		var refPtr *string
+		if disbursementRef != "" {
+			refPtr = &disbursementRef
+		}
+		if err := tx.WithContext(ctx).Model(&model.PayoutRequestModel{}).
+			Where("id = ? AND status = ?", requestID, string(domain.PayoutProcessing)).
+			Updates(map[string]any{
+				"status":           string(domain.PayoutApproved),
+				"disbursement_ref": refPtr,
+				"failure_reason":   nil,
+				"updated_at":       now,
+			}).Error; err != nil {
+			return err
+		}
+
+		if err := tx.WithContext(ctx).Model(&model.OrganizerBalanceModel{}).
+			Where("organizer_id = ? AND currency = ?", m.OrganizerID, m.Currency).
+			Updates(map[string]any{
+				"balance_minor":          gorm.Expr("balance_minor - ?", m.AmountMinor),
+				"reserved_minor":         gorm.Expr("reserved_minor - ?", m.AmountMinor),
+				"lifetime_payouts_minor": gorm.Expr("lifetime_payouts_minor + ?", m.AmountMinor),
+				"updated_at":             now,
+			}).Error; err != nil {
+			return err
+		}
+
+		m.Status = string(domain.PayoutApproved)
+		m.DisbursementRef = refPtr
+		m.FailureReason = nil
+		m.UpdatedAt = now
+		approved = m.ToDomain()
+
+		payoutFee := domain.CalculateFee(approved.AmountMinor, payoutFeeBPS)
+		return PostPayoutLedgerTx(tx, ctx, approved, payoutFee)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return approved, nil
+}
+
+func (r *financeTxRepo) FailPayoutProcessingTx(ctx context.Context, requestID uuid.UUID, failureReason string) (*domain.PayoutRequest, error) {
+	var failed *domain.PayoutRequest
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var m model.PayoutRequestModel
+		if err := tx.WithContext(ctx).
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ?", requestID).
+			First(&m).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.NewNotFound("payout_request", requestID)
+			}
+			return err
+		}
+		if domain.PayoutStatus(m.Status) != domain.PayoutProcessing {
+			return domain.NewConflict("payout", "payout request is not processing")
+		}
+		if _, err := EnsureOrganizerBalanceTx(tx, ctx, m.OrganizerID, m.Currency); err != nil {
+			return err
+		}
+
+		now := time.Now().UTC()
+		reasonPtr := &failureReason
+		if err := tx.WithContext(ctx).Model(&model.PayoutRequestModel{}).
+			Where("id = ? AND status = ?", requestID, string(domain.PayoutProcessing)).
+			Updates(map[string]any{
+				"status":         string(domain.PayoutFailed),
+				"failure_reason": reasonPtr,
+				"updated_at":     now,
+			}).Error; err != nil {
+			return err
+		}
+
+		if err := tx.WithContext(ctx).Model(&model.OrganizerBalanceModel{}).
+			Where("organizer_id = ? AND currency = ?", m.OrganizerID, m.Currency).
+			Updates(map[string]any{
+				"reserved_minor": gorm.Expr("GREATEST(0, reserved_minor - ?)", m.AmountMinor),
+				"updated_at":     now,
+			}).Error; err != nil {
+			return err
+		}
+
+		m.Status = string(domain.PayoutFailed)
+		m.FailureReason = reasonPtr
+		m.UpdatedAt = now
+		failed = m.ToDomain()
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return failed, nil
+}
+
 func (r *financeTxRepo) RejectPayoutRequestTx(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*domain.PayoutRequest, error) {
 	var rejected *domain.PayoutRequest
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

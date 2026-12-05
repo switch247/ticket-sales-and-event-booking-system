@@ -346,7 +346,7 @@ func (h *FinanceHandler) ApprovePayoutRequest(c *gin.Context) {
 	var req dto.ReviewPayoutRequest
 	_ = c.ShouldBindJSON(&req)
 
-	approved, err := h.financeUC.ApprovePayoutRequest(c.Request.Context(), claims.UserID, reqID, req.AdminNotes)
+	approved, err := h.financeUC.ApprovePayoutRequestWithOutcome(c.Request.Context(), claims.UserID, reqID, req.AdminNotes, req.SimulateOutcome, req.Async)
 	if err != nil {
 		response.HandleError(c, err)
 		return

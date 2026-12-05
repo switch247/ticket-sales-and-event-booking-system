@@ -121,6 +121,20 @@ func (r *eventRepo) ListPublished(ctx context.Context, filter domain.EventFilter
 	if filter.To != nil {
 		query = query.Where("start_at <= ?", *filter.To)
 	}
+	if filter.MinPriceMinor != nil && filter.MaxPriceMinor != nil {
+		query = query.Where(`EXISTS (SELECT 1 FROM ticket_types tt WHERE tt.event_id = events.id AND tt.status = 'active' AND tt.price_minor >= ? AND tt.price_minor <= ?)`, *filter.MinPriceMinor, *filter.MaxPriceMinor)
+	} else if filter.MinPriceMinor != nil {
+		query = query.Where(`EXISTS (SELECT 1 FROM ticket_types tt WHERE tt.event_id = events.id AND tt.status = 'active' AND tt.price_minor >= ?)`, *filter.MinPriceMinor)
+	} else if filter.MaxPriceMinor != nil {
+		query = query.Where(`EXISTS (SELECT 1 FROM ticket_types tt WHERE tt.event_id = events.id AND tt.status = 'active' AND tt.price_minor <= ?)`, *filter.MaxPriceMinor)
+	}
+	if filter.AgeLimit != nil {
+		if *filter.AgeLimit == 0 {
+			query = query.Where("min_age = 0")
+		} else {
+			query = query.Where("min_age >= ?", *filter.AgeLimit)
+		}
+	}
 
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
@@ -129,10 +143,18 @@ func (r *eventRepo) ListPublished(ctx context.Context, filter domain.EventFilter
 
 	order := "CASE WHEN end_at > NOW() THEN 0 ELSE 1 END ASC, CASE WHEN end_at > NOW() THEN start_at END ASC, start_at DESC"
 	switch strings.ToLower(strings.TrimSpace(filter.Sort)) {
+	case "newest":
+		order = "COALESCE(published_at, created_at) DESC, created_at DESC"
 	case "featured":
 		order = "CASE WHEN end_at > NOW() THEN 0 ELSE 1 END ASC, CASE WHEN is_featured = true AND (featured_until IS NULL OR featured_until > NOW()) THEN 0 ELSE 1 END ASC, CASE WHEN end_at > NOW() THEN start_at END ASC, start_at DESC"
-	case "trending":
+	case "trending", "popular":
 		order = "CASE WHEN end_at > NOW() THEN 0 ELSE 1 END ASC, popularity_score DESC, CASE WHEN end_at > NOW() THEN start_at END ASC, start_at DESC"
+	case "availability":
+		order = "CASE WHEN end_at > NOW() THEN 0 ELSE 1 END ASC, COALESCE((SELECT SUM(tt.quantity_total - tt.quantity_sold) FROM ticket_types tt WHERE tt.event_id = events.id AND tt.status = 'active'), 0) DESC, start_at ASC"
+	case "price_asc":
+		order = "CASE WHEN end_at > NOW() THEN 0 ELSE 1 END ASC, COALESCE((SELECT MIN(tt.price_minor) FROM ticket_types tt WHERE tt.event_id = events.id AND tt.status = 'active'), 0) ASC, start_at ASC"
+	case "price_desc":
+		order = "CASE WHEN end_at > NOW() THEN 0 ELSE 1 END ASC, COALESCE((SELECT MAX(tt.price_minor) FROM ticket_types tt WHERE tt.event_id = events.id AND tt.status = 'active'), 0) DESC, start_at ASC"
 	}
 
 	var rows []model.EventModel
