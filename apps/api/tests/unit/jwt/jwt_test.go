@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brothers-it/ticket-platform/api/internal/domain"
-	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/jwt"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/jwt"
 	jwt5 "github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"

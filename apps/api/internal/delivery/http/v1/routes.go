@@ -1,11 +1,11 @@
 package v1
 
 import (
-	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/middleware"
-	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/v1/handler"
-	"github.com/brothers-it/ticket-platform/api/internal/domain"
-	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/jwt"
-	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/ratelimit"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/middleware"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/v1/handler"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/jwt"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/ratelimit"
 	"github.com/gin-gonic/gin"
 )
 

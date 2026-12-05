@@ -1,9 +1,9 @@
 package handler
 
 import (
-	"github.com/brothers-it/ticket-platform/api/internal/application"
-	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/response"
-	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/v1/dto"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/application"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/response"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/v1/dto"
 	"github.com/gin-gonic/gin"
 )
 

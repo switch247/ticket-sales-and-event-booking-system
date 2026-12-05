@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/brothers-it/ticket-platform/api/internal/domain"
-	"github.com/brothers-it/ticket-platform/api/internal/worker"
-	"github.com/brothers-it/ticket-platform/api/pkg/crypto"
-	"github.com/brothers-it/ticket-platform/api/pkg/metrics"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/worker"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/crypto"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/metrics"
 	"github.com/google/uuid"
 )
 

@@ -3,9 +3,11 @@ package db
 import (
 	"context"
 	"fmt"
+	"log"
+	"os"
 	"time"
 
-	"github.com/brothers-it/ticket-platform/api/pkg/config"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/config"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
@@ -19,12 +21,25 @@ type PostgresDB struct {
 // ConnectPostgres establishes a database connection with configured connection pooling.
 func ConnectPostgres(cfg config.DatabaseConfig, appEnv string) (*PostgresDB, error) {
 	logMode := gormlogger.Warn
-	if appEnv == "development" {
+	switch appEnv {
+	case "development":
 		logMode = gormlogger.Info
+	case "test":
+		logMode = gormlogger.Silent
 	}
 
+	customLogger := gormlogger.New(
+		log.New(os.Stdout, "\r\n", log.LstdFlags),
+		gormlogger.Config{
+			SlowThreshold:             200 * time.Millisecond,
+			LogLevel:                  logMode,
+			IgnoreRecordNotFoundError: true,
+			Colorful:                  appEnv == "development",
+		},
+	)
+
 	gormConfig := &gorm.Config{
-		Logger: gormlogger.Default.LogMode(logMode),
+		Logger: customLogger,
 		NowFunc: func() time.Time {
 			return time.Now().UTC()
 		},

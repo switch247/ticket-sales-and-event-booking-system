@@ -3,7 +3,7 @@ package pkg_test
 import (
 	"testing"
 
-	"github.com/brothers-it/ticket-platform/api/pkg/logger"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/logger"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 )

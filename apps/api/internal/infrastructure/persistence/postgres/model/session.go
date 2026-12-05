@@ -3,7 +3,7 @@ package model
 import (
 	"time"
 
-	"github.com/brothers-it/ticket-platform/api/internal/domain"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/google/uuid"
 )
 

@@ -1,6 +1,6 @@
 package storage
 
-import "github.com/brothers-it/ticket-platform/api/internal/domain"
+import "github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 
 // UploadInput represents the binary payload and metadata for an object upload.
 type UploadInput = domain.UploadInput

@@ -41,7 +41,7 @@ func main() {
 	startTime := time.Now()
 
 	// 1. Run tests with JSON output and coverage profile
-	coverPkg := "github.com/brothers-it/ticket-platform/api/internal/...,github.com/brothers-it/ticket-platform/api/pkg/..."
+	coverPkg := "github.com/switch247/ticket-sales-and-event-booking-system/api/internal/...,github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/..."
 	cmd := exec.Command("go", "test", "-p=1", "-parallel=1", "-json", "-coverprofile=coverage.out", "-coverpkg="+coverPkg, "./tests/...")
 	cmd.Env = os.Environ()
 
@@ -164,7 +164,7 @@ func main() {
 }
 
 func simplifyPackageName(pkg string) string {
-	const prefix = "github.com/brothers-it/ticket-platform/api/"
+	const prefix = "github.com/switch247/ticket-sales-and-event-booking-system/api/"
 	cleaned := strings.TrimPrefix(pkg, prefix)
 	return cleaned
 }

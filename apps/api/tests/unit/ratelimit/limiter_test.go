@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/ratelimit"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/ratelimit"
 	"github.com/stretchr/testify/assert"
 	"golang.org/x/time/rate"
 )

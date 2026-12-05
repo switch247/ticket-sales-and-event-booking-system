@@ -1,4 +1,4 @@
-module github.com/brothers-it/ticket-platform/api
+module github.com/switch247/ticket-sales-and-event-booking-system/api
 
 go 1.26.0
 

@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/middleware"
-	"github.com/brothers-it/ticket-platform/api/internal/domain"
-	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/jwt"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/middleware"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/jwt"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"

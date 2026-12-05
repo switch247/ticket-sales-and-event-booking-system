@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/brothers-it/ticket-platform/api/internal/domain"
-	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/jwt"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/jwt"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/mock"
 )

@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/brothers-it/ticket-platform/api/internal/domain"
-	"github.com/brothers-it/ticket-platform/api/pkg/logger"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/logger"
 	"github.com/gin-gonic/gin"
 )
 

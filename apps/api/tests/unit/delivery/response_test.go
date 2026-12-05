@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/response"
-	"github.com/brothers-it/ticket-platform/api/internal/domain"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/response"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 )

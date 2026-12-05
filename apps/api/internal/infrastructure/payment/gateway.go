@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/brothers-it/ticket-platform/api/internal/domain"
-	"github.com/brothers-it/ticket-platform/api/pkg/config"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/config"
 )
 
 var allowedOnlineProviders = map[string]string{

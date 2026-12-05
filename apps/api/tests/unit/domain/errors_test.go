@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/brothers-it/ticket-platform/api/internal/domain"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

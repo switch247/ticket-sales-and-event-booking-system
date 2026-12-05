@@ -3,9 +3,9 @@ package delivery_test
 import (
 	"testing"
 
-	httpDelivery "github.com/brothers-it/ticket-platform/api/internal/delivery/http"
-	v1 "github.com/brothers-it/ticket-platform/api/internal/delivery/http/v1"
-	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/v1/handler"
+	httpDelivery "github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http"
+	v1 "github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/v1"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/v1/handler"
 	"github.com/stretchr/testify/assert"
 )
 

@@ -11,10 +11,10 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/db"
-	"github.com/brothers-it/ticket-platform/api/migrations"
-	"github.com/brothers-it/ticket-platform/api/pkg/config"
-	"github.com/brothers-it/ticket-platform/api/pkg/logger"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/db"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/migrations"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/config"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/logger"
 )
 
 func main() {

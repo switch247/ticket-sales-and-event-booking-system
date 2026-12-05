@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/brothers-it/ticket-platform/api/internal/domain"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 )
 
 // TrendingWorker periodically recomputes event popularity scores and marks
