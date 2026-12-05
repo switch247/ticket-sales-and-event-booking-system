@@ -19,6 +19,19 @@ import {
   XCircle,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts"
 
 import { useAuth } from "@/app/auth-context"
 import { StatCard } from "@/components/data/stat-card"
@@ -170,6 +183,95 @@ export function AdminDashboardPage() {
               </CardContent>
             </Card>
           )}
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Card className="rounded-2xl">
+              <CardHeader>
+                <CardTitle className="font-display text-lg">
+                  Platform Funnel & Channel Volume
+                </CardTitle>
+                <CardDescription>
+                  Ticket issuance, sales, check-ins, and booking channels.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={[
+                      { metric: "Issued", count: stats.tickets_issued },
+                      { metric: "Sold", count: stats.tickets_sold },
+                      { metric: "Checked In", count: stats.tickets_checked_in },
+                      { metric: "Online", count: stats.online_bookings_count },
+                      { metric: "POS", count: stats.pos_bookings_count },
+                    ]}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                    <XAxis dataKey="metric" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Bar dataKey="count" fill="#10b981" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+
+            <Card className="rounded-2xl">
+              <CardHeader>
+                <CardTitle className="font-display text-lg">
+                  Revenue & Payouts ({stats.currency})
+                </CardTitle>
+                <CardDescription>
+                  Platform fees vs. organizer payable and payout disbursements.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={[
+                        {
+                          name: "Platform Fees",
+                          value: Number(
+                            (stats.platform_revenue_minor / 100).toFixed(2),
+                          ),
+                        },
+                        {
+                          name: "Organizer Payable",
+                          value: Number(
+                            (stats.organizer_payable_minor / 100).toFixed(2),
+                          ),
+                        },
+                        {
+                          name: "Pending Payouts",
+                          value: Number(
+                            (stats.pending_payouts_minor / 100).toFixed(2),
+                          ),
+                        },
+                        {
+                          name: "Approved Payouts",
+                          value: Number(
+                            (stats.approved_payouts_total_minor / 100).toFixed(2),
+                          ),
+                        },
+                      ]}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius={45}
+                      outerRadius={75}
+                      paddingAngle={3}
+                    >
+                      <Cell fill="#10b981" />
+                      <Cell fill="#3b82f6" />
+                      <Cell fill="#f59e0b" />
+                      <Cell fill="#8b5cf6" />
+                    </Pie>
+                    <Tooltip />
+                    <Legend />
+                  </PieChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </div>
         </>
       ) : null}
 
