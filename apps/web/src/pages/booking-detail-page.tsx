@@ -73,10 +73,16 @@ export function BookingDetailPage() {
   const [lastPaymentError, setLastPaymentError] = useState<string | null>(null)
   const [reservationExpired, setReservationExpired] = useState(false)
 
+  const returnedFromGateway =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("payment") === "returned"
+
   const bookingQuery = useQuery({
     queryKey: ["booking", bookingId],
     queryFn: () => salesApi.getBooking(bookingId),
     enabled: Boolean(bookingId),
+    refetchInterval: (q) =>
+      returnedFromGateway && q.state.data?.status === "pending" ? 1500 : false,
   })
 
   const activeCurrency = bookingQuery.data?.currency ?? "ETB"
@@ -99,11 +105,16 @@ export function BookingDetailPage() {
         method: "online",
         provider: selectedProvider,
         payer_phone: payerPhone.trim() || undefined,
-        simulate_outcome: simulateOutcome,
+        simulate_outcome:
+          simulateOutcome === "succeed" ? undefined : simulateOutcome,
         idempotency_key: `pay-${id}-${Date.now()}`,
       }),
     onSuccess: async (result) => {
       setLastPaymentError(null)
+      if (result.checkout_url) {
+        window.location.assign(result.checkout_url)
+        return
+      }
       queryClient.setQueryData(["booking", bookingId], result)
       await queryClient.invalidateQueries({ queryKey: ["my-bookings"] })
       toast.success(t("bookings.paymentSuccess"))

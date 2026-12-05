@@ -20,6 +20,7 @@ type Handlers struct {
 	Booking    *handler.BookingHandler
 	Ticket     *handler.TicketHandler
 	Finance    *handler.FinanceHandler
+	Webhook    *handler.WebhookHandler
 }
 
 // RegisterRoutes mounts all v1 REST API routes on the provided router group using a default limiter.
@@ -221,5 +222,10 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		adminFinance.GET("/events", handlers.Finance.ListAdminEvents)
 		adminFinance.GET("/users", handlers.Finance.ListAdminUsers)
 		adminFinance.PUT("/users/:id", handlers.Finance.UpdateAdminUser)
+	}
+
+	if handlers.Webhook != nil {
+		webhookGroup := rg.Group("/webhooks")
+		webhookGroup.POST("/payments", handlers.Webhook.HandlePaymentWebhook)
 	}
 }

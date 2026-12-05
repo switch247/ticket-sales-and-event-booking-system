@@ -63,6 +63,7 @@ type ChargeRequest struct {
 	IdempotencyKey   string                  `json:"idempotency_key,omitempty"`
 	PayerPhone       string                  `json:"payer_phone,omitempty"`
 	SimulateOutcome  SimulatedPaymentOutcome `json:"simulate_outcome,omitempty"`
+	ReturnURL        string                  `json:"return_url,omitempty"`
 }
 
 // ChargeResult is the provider outcome returned by a PaymentGateway.
@@ -70,6 +71,7 @@ type ChargeResult struct {
 	Status            PaymentStatus `json:"status"`
 	Provider          string        `json:"provider"`
 	ProviderReference string        `json:"provider_reference"`
+	CheckoutURL       string        `json:"checkout_url,omitempty"`
 	FailureCode       string        `json:"failure_code,omitempty"`
 	FailureReason     string        `json:"failure_reason,omitempty"`
 	ProcessedAt       time.Time     `json:"processed_at"`
