@@ -180,8 +180,9 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		// POS sales history
 		rg.GET("/bookings/pos", authMW, middleware.RequireRole(domain.RoleAdmin, domain.RoleOrganizer, domain.RolePOS), handlers.Finance.ListPOSSales)
 
-		// Event attendance list (scanners/POS assigned, event organizer, or admin)
+		// Event attendance list & duplicate-scan conflicts (scanners/POS assigned, event organizer, or admin)
 		rg.GET("/events/:id/attendance", authMW, middleware.RequireRole(domain.RoleAdmin, domain.RoleOrganizer, domain.RoleScanner, domain.RolePOS), handlers.Finance.ListEventAttendance)
+		rg.GET("/events/:id/attendance/conflicts", authMW, middleware.RequireRole(domain.RoleAdmin, domain.RoleOrganizer, domain.RoleScanner, domain.RolePOS), handlers.Finance.ListEventCheckInConflicts)
 
 		// Organizer finance, payouts, ledger & dashboard
 		orgFinance := rg.Group("/organizer", authMW, middleware.RequireRole(domain.RoleOrganizer))
@@ -189,6 +190,7 @@ func RegisterRoutesTiered(rg *gin.RouterGroup, handlers Handlers, jwtManager jwt
 		orgFinance.GET("/sales", handlers.Finance.ListOrganizerSales)
 		orgFinance.GET("/events/:id/sales", handlers.Finance.ListOrganizerEventSales)
 		orgFinance.GET("/balance", handlers.Finance.GetOrganizerBalance)
+		orgFinance.GET("/balances", handlers.Finance.ListOrganizerBalances)
 		orgFinance.GET("/ledger", handlers.Finance.ListOrganizerLedger)
 		orgFinance.POST("/payout-accounts", handlers.Finance.CreatePayoutAccount)
 		orgFinance.GET("/payout-accounts", handlers.Finance.ListPayoutAccounts)

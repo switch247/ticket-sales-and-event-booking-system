@@ -192,6 +192,12 @@ func (r *bookingTxRepo) CompletePaymentTx(
 
 func (r *bookingTxRepo) CheckInTicketTx(ctx context.Context, ticketID, scannerID uuid.UUID, method domain.CheckInMethod, now time.Time) (*domain.Ticket, error) {
 	var checkedIn *domain.Ticket
+	var conflictInfo *struct {
+		EventID         uuid.UUID
+		ExistingUsedAt  *time.Time
+		ExistingScanner *uuid.UUID
+		Reason          string
+	}
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var tm model.TicketModel
 		if err := tx.WithContext(ctx).
@@ -201,7 +207,24 @@ func (r *bookingTxRepo) CheckInTicketTx(ctx context.Context, ticketID, scannerID
 			return err
 		}
 		if domain.TicketStatus(tm.Status) != domain.TicketValid {
-			return domain.NewConflict("ticket", "ticket is not valid for check-in")
+			reason := "invalid_status_" + tm.Status
+			msg := "ticket is not valid for check-in"
+			if domain.TicketStatus(tm.Status) == domain.TicketUsed {
+				reason = "duplicate_scan"
+				msg = "ticket already checked in"
+			}
+			conflictInfo = &struct {
+				EventID         uuid.UUID
+				ExistingUsedAt  *time.Time
+				ExistingScanner *uuid.UUID
+				Reason          string
+			}{
+				EventID:         tm.EventID,
+				ExistingUsedAt:  tm.UsedAt,
+				ExistingScanner: tm.UsedBy,
+				Reason:          reason,
+			}
+			return domain.NewConflict("ticket", msg)
 		}
 
 		res := tx.WithContext(ctx).
@@ -241,6 +264,13 @@ func (r *bookingTxRepo) CheckInTicketTx(ctx context.Context, ticketID, scannerID
 		return nil
 	})
 	if err != nil {
+		if conflictInfo != nil {
+			_ = r.db.WithContext(ctx).Exec(`
+				INSERT INTO check_in_conflicts
+					(ticket_id, event_id, scanner_id, attempted_at, existing_checked_in_at, existing_scanner_id, reason)
+				VALUES (?, ?, ?, ?, ?, ?, ?)
+			`, ticketID, conflictInfo.EventID, scannerID, now, conflictInfo.ExistingUsedAt, conflictInfo.ExistingScanner, conflictInfo.Reason).Error
+		}
 		return nil, err
 	}
 	return checkedIn, nil

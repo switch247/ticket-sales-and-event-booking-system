@@ -65,6 +65,7 @@ type PlatformSettingsModel struct {
 	RefundEnabledForPOS     bool       `gorm:"column:refund_enabled_for_pos;not null;default:false"`
 	RefundMinTakePercentBPS int        `gorm:"column:refund_min_take_percent_bps;type:integer;not null;default:500"`
 	POSCanScan              bool       `gorm:"column:pos_can_scan;not null;default:false"`
+	ExchangeRates           JSONMap    `gorm:"column:exchange_rates;type:jsonb;not null"`
 	UpdatedBy               *uuid.UUID `gorm:"type:uuid"`
 	UpdatedAt               time.Time  `gorm:"type:timestamptz;not null"`
 }
@@ -81,6 +82,18 @@ func (m *PlatformSettingsModel) ToDomain() *domain.PlatformSettings {
 	if m.PayoutAccountSchema != nil {
 		schema = map[string]any(m.PayoutAccountSchema)
 	}
+	rates := domain.DefaultExchangeRates()
+	if len(m.ExchangeRates) > 0 {
+		parsed := make(map[string]float64, len(m.ExchangeRates))
+		for k, v := range m.ExchangeRates {
+			if num, ok := v.(float64); ok && num > 0 {
+				parsed[k] = num
+			}
+		}
+		if len(parsed) > 0 {
+			rates = parsed
+		}
+	}
 	return &domain.PlatformSettings{
 		ID:                      m.ID,
 		DefaultCurrency:         m.DefaultCurrency,
@@ -93,6 +106,7 @@ func (m *PlatformSettingsModel) ToDomain() *domain.PlatformSettings {
 		RefundEnabledForPOS:     m.RefundEnabledForPOS,
 		RefundMinTakePercentBPS: m.RefundMinTakePercentBPS,
 		POSCanScan:              m.POSCanScan,
+		ExchangeRates:           rates,
 		UpdatedBy:               m.UpdatedBy,
 		UpdatedAt:               m.UpdatedAt,
 	}
@@ -246,7 +260,7 @@ func (LedgerEntryModel) TableName() string {
 // OrganizerBalanceModel maps to organizer_balances.
 type OrganizerBalanceModel struct {
 	OrganizerID          uuid.UUID `gorm:"type:uuid;primaryKey"`
-	Currency             string    `gorm:"type:char(3);not null;default:'ETB'"`
+	Currency             string    `gorm:"type:char(3);primaryKey;not null;default:'ETB'"`
 	BalanceMinor         int64     `gorm:"type:bigint;not null;default:0"`
 	ReservedMinor        int64     `gorm:"type:bigint;not null;default:0"`
 	LifetimeGrossMinor   int64     `gorm:"type:bigint;not null;default:0"`

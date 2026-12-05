@@ -25,6 +25,7 @@ type BookingUseCase interface {
 	ListPaymentsByBooking(ctx context.Context, bookingID uuid.UUID) ([]*domain.Payment, error)
 	GetEvent(ctx context.Context, eventID uuid.UUID) (*domain.Event, error)
 	ValidateTicket(ctx context.Context, qrToken string) (*domain.Ticket, *domain.Booking, error)
+	ValidateTicketWithRole(ctx context.Context, qrToken string, actorID uuid.UUID, actorRole domain.Role) (*domain.Ticket, *domain.Booking, error)
 	CheckInTicket(ctx context.Context, qrToken string, scannerID uuid.UUID) (*domain.Ticket, error)
 	CheckInTicketWithRole(ctx context.Context, qrToken string, actorID uuid.UUID, actorRole domain.Role) (*domain.Ticket, error)
 	CreatePOSSale(ctx context.Context, posUserID uuid.UUID, actorRole domain.Role, in CreatePOSSaleInput) (*domain.Booking, error)
@@ -455,6 +456,62 @@ func (u *bookingUseCase) ValidateTicket(ctx context.Context, qrToken string) (*d
 		return nil, nil, err
 	}
 
+	if ticket.Status != domain.TicketValid {
+		return ticket, booking, domain.NewConflict("ticket", "ticket is not valid for entry")
+	}
+	return ticket, booking, nil
+}
+
+func (u *bookingUseCase) ValidateTicketWithRole(ctx context.Context, qrToken string, actorID uuid.UUID, actorRole domain.Role) (*domain.Ticket, *domain.Booking, error) {
+	if actorRole != domain.RoleAdmin && actorRole != domain.RoleOrganizer && actorRole != domain.RoleScanner && actorRole != domain.RolePOS {
+		return nil, nil, domain.NewForbidden("only authorized gate staff can validate tickets")
+	}
+
+	if actorRole == domain.RolePOS && u.settingsRepo != nil {
+		settings, err := u.settingsRepo.Get(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !settings.POSCanScan {
+			return nil, nil, domain.NewForbidden("POS scanning is disabled by administrator")
+		}
+	}
+
+	ticket, err := u.ticketRepo.FindByQRToken(ctx, qrToken)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	switch actorRole {
+	case domain.RoleOrganizer:
+		ev, err := u.eventRepo.FindByID(ctx, ticket.EventID)
+		if err != nil {
+			return nil, nil, err
+		}
+		profile, err := u.organizerRepo.FindByUserID(ctx, actorID)
+		if err != nil || ev.OrganizerID != profile.ID {
+			return nil, nil, domain.NewForbidden("you do not own this event")
+		}
+	case domain.RoleScanner, domain.RolePOS:
+		assigned, err := u.assignmentRepo.Exists(ctx, ticket.EventID, actorID, actorRole)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !assigned && actorRole == domain.RolePOS {
+			assigned, err = u.assignmentRepo.Exists(ctx, ticket.EventID, actorID, domain.RoleScanner)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+		if !assigned {
+			return nil, nil, domain.NewForbidden("you are not assigned to this event")
+		}
+	}
+
+	booking, err := u.bookingRepo.FindByID(ctx, ticket.BookingID)
+	if err != nil {
+		return nil, nil, err
+	}
 	if ticket.Status != domain.TicketValid {
 		return ticket, booking, domain.NewConflict("ticket", "ticket is not valid for entry")
 	}

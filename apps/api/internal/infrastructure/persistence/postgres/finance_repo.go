@@ -46,11 +46,18 @@ func (r *platformSettingsRepo) Get(ctx context.Context) (*domain.PlatformSetting
 	if len(res.PayoutAccountSchema) == 0 {
 		res.PayoutAccountSchema = domain.DefaultPayoutAccountSchema()
 	}
+	if len(res.ExchangeRates) == 0 {
+		res.ExchangeRates = domain.DefaultExchangeRates()
+	}
 	return res, nil
 }
 
 func (r *platformSettingsRepo) Update(ctx context.Context, s *domain.PlatformSettings) error {
 	now := time.Now().UTC()
+	ratesMap := make(model.JSONMap, len(s.ExchangeRates))
+	for k, v := range s.ExchangeRates {
+		ratesMap[k] = v
+	}
 	updates := map[string]any{
 		"default_currency":            s.DefaultCurrency,
 		"platform_fee_bps":            s.PlatformFeeBPS,
@@ -58,6 +65,7 @@ func (r *platformSettingsRepo) Update(ctx context.Context, s *domain.PlatformSet
 		"timezone":                    s.Timezone,
 		"support_email":               s.SupportEmail,
 		"payout_account_schema":       model.JSONMap(s.PayoutAccountSchema),
+		"exchange_rates":              ratesMap,
 		"refund_enabled_for_online":   s.RefundEnabledForOnline,
 		"refund_enabled_for_pos":      s.RefundEnabledForPOS,
 		"refund_min_take_percent_bps": s.RefundMinTakePercentBPS,
@@ -285,7 +293,7 @@ func EnsureOrganizerBalanceTx(tx *gorm.DB, ctx context.Context, organizerID uuid
 	if err := tx.WithContext(ctx).Exec(`
 		INSERT INTO organizer_balances (organizer_id, currency)
 		VALUES (?, ?)
-		ON CONFLICT (organizer_id) DO NOTHING
+		ON CONFLICT (organizer_id, currency) DO NOTHING
 	`, organizerID, currency).Error; err != nil {
 		return nil, fmt.Errorf("ensure organizer balance row: %w", err)
 	}
@@ -293,7 +301,7 @@ func EnsureOrganizerBalanceTx(tx *gorm.DB, ctx context.Context, organizerID uuid
 	var bal model.OrganizerBalanceModel
 	if err := tx.WithContext(ctx).
 		Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("organizer_id = ?", organizerID).
+		Where("organizer_id = ? AND currency = ?", organizerID, currency).
 		First(&bal).Error; err != nil {
 		return nil, fmt.Errorf("lock organizer balance row: %w", err)
 	}
@@ -397,7 +405,7 @@ func PostSaleLedgerTx(
 	}
 
 	if err := tx.WithContext(ctx).Model(&model.OrganizerBalanceModel{}).
-		Where("organizer_id = ?", bal.OrganizerID).
+		Where("organizer_id = ? AND currency = ?", bal.OrganizerID, bal.Currency).
 		Updates(map[string]any{
 			"balance_minor":        gorm.Expr("balance_minor + ?", net),
 			"lifetime_gross_minor": gorm.Expr("lifetime_gross_minor + ?", gross),
@@ -584,7 +592,7 @@ func PostRefundLedgerTx(
 	}
 
 	if err := tx.WithContext(ctx).Model(&model.OrganizerBalanceModel{}).
-		Where("organizer_id = ?", bal.OrganizerID).
+		Where("organizer_id = ? AND currency = ?", bal.OrganizerID, bal.Currency).
 		Updates(map[string]any{
 			"balance_minor":        gorm.Expr("balance_minor - ?", net),
 			"lifetime_gross_minor": gorm.Expr("lifetime_gross_minor - ?", gross),
@@ -606,18 +614,44 @@ func NewLedgerRepository(db *gorm.DB) domain.LedgerRepository {
 	return &ledgerRepo{db: db}
 }
 
+func (r *ledgerRepo) ListOrganizerBalances(ctx context.Context, organizerID uuid.UUID) ([]*domain.OrganizerBalance, error) {
+	var rows []model.OrganizerBalanceModel
+	if err := r.db.WithContext(ctx).
+		Where("organizer_id = ?", organizerID).
+		Order("currency ASC").
+		Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("failed to list organizer balances: %w", err)
+	}
+	out := make([]*domain.OrganizerBalance, 0, len(rows))
+	for i := range rows {
+		out = append(out, rows[i].ToDomain())
+	}
+	return out, nil
+}
+
 func (r *ledgerRepo) GetOrganizerBalance(ctx context.Context, organizerID uuid.UUID) (*domain.OrganizerBalance, error) {
+	settings, _ := NewPlatformSettingsRepository(r.db).Get(ctx)
+	defaultCur := "ETB"
+	if settings != nil && settings.DefaultCurrency != "" {
+		defaultCur = settings.DefaultCurrency
+	}
+
 	var m model.OrganizerBalanceModel
-	err := r.db.WithContext(ctx).Where("organizer_id = ?", organizerID).First(&m).Error
+	err := r.db.WithContext(ctx).Where("organizer_id = ? AND currency = ?", organizerID, defaultCur).First(&m).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return &domain.OrganizerBalance{
-				OrganizerID: organizerID,
-				Currency:    "ETB",
-				UpdatedAt:   time.Now().UTC(),
-			}, nil
+			err = r.db.WithContext(ctx).Where("organizer_id = ?", organizerID).Order("currency ASC").First(&m).Error
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return &domain.OrganizerBalance{
+					OrganizerID: organizerID,
+					Currency:    defaultCur,
+					UpdatedAt:   time.Now().UTC(),
+				}, nil
+			}
 		}
-		return nil, fmt.Errorf("failed to get organizer balance: %w", err)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get organizer balance: %w", err)
+		}
 	}
 	return m.ToDomain(), nil
 }
@@ -816,23 +850,47 @@ func (r *ledgerRepo) ReconcilePlatform(ctx context.Context) (*domain.Reconciliat
 }
 
 func (r *ledgerRepo) GetOrganizerDashboard(ctx context.Context, organizerID uuid.UUID) (*domain.OrganizerDashboard, error) {
-	bal, err := r.GetOrganizerBalance(ctx, organizerID)
+	settings, _ := NewPlatformSettingsRepository(r.db).Get(ctx)
+	defaultCur := "ETB"
+	rates := domain.DefaultExchangeRates()
+	if settings != nil {
+		if settings.DefaultCurrency != "" {
+			defaultCur = settings.DefaultCurrency
+		}
+		if len(settings.ExchangeRates) > 0 {
+			rates = settings.ExchangeRates
+		}
+	}
+
+	balances, err := r.ListOrganizerBalances(ctx, organizerID)
 	if err != nil {
 		return nil, err
 	}
 
 	dash := &domain.OrganizerDashboard{
-		OrganizerID:          organizerID,
-		Currency:             bal.Currency,
-		BalanceMinor:         bal.BalanceMinor,
-		ReservedMinor:        bal.ReservedMinor,
-		AvailableMinor:       bal.Available(),
-		LifetimeGrossMinor:   bal.LifetimeGrossMinor,
-		LifetimeFeesMinor:    bal.LifetimeFeesMinor,
-		NetPayableMinor:      bal.LifetimeGrossMinor - bal.LifetimeFeesMinor,
-		LifetimePayoutsMinor: bal.LifetimePayoutsMinor,
-		Events:               []domain.EventSalesSummary{},
+		OrganizerID:      organizerID,
+		Currency:         defaultCur,
+		CurrencyBalances: make([]domain.CurrencyBalanceSummary, 0, len(balances)),
+		Events:           []domain.EventSalesSummary{},
 	}
+	for _, b := range balances {
+		dash.CurrencyBalances = append(dash.CurrencyBalances, domain.CurrencyBalanceSummary{
+			Currency:             b.Currency,
+			BalanceMinor:         b.BalanceMinor,
+			ReservedMinor:        b.ReservedMinor,
+			AvailableMinor:       b.Available(),
+			LifetimeGrossMinor:   b.LifetimeGrossMinor,
+			LifetimeFeesMinor:    b.LifetimeFeesMinor,
+			LifetimePayoutsMinor: b.LifetimePayoutsMinor,
+		})
+		dash.BalanceMinor += domain.ConvertMinor(b.BalanceMinor, b.Currency, defaultCur, rates)
+		dash.ReservedMinor += domain.ConvertMinor(b.ReservedMinor, b.Currency, defaultCur, rates)
+		dash.AvailableMinor += domain.ConvertMinor(b.Available(), b.Currency, defaultCur, rates)
+		dash.LifetimeGrossMinor += domain.ConvertMinor(b.LifetimeGrossMinor, b.Currency, defaultCur, rates)
+		dash.LifetimeFeesMinor += domain.ConvertMinor(b.LifetimeFeesMinor, b.Currency, defaultCur, rates)
+		dash.LifetimePayoutsMinor += domain.ConvertMinor(b.LifetimePayoutsMinor, b.Currency, defaultCur, rates)
+	}
+	dash.NetPayableMinor = dash.LifetimeGrossMinor - dash.LifetimeFeesMinor
 
 	type eventCounts struct {
 		Total     int64
@@ -965,12 +1023,20 @@ func (r *ledgerRepo) GetOrganizerDashboard(ctx context.Context, organizerID uuid
 }
 
 func (r *ledgerRepo) GetAdminDashboard(ctx context.Context) (*domain.AdminDashboard, error) {
-	dash := &domain.AdminDashboard{Currency: "ETB"}
+	dash := &domain.AdminDashboard{
+		Currency:         "ETB",
+		CurrencyBalances: []domain.CurrencyBalanceSummary{},
+	}
 
-	var currency string
-	_ = r.db.WithContext(ctx).Raw(`SELECT default_currency FROM platform_settings WHERE id = 1`).Scan(&currency).Error
-	if currency != "" {
-		dash.Currency = currency
+	settings, _ := NewPlatformSettingsRepository(r.db).Get(ctx)
+	rates := domain.DefaultExchangeRates()
+	if settings != nil {
+		if settings.DefaultCurrency != "" {
+			dash.Currency = settings.DefaultCurrency
+		}
+		if len(settings.ExchangeRates) > 0 {
+			rates = settings.ExchangeRates
+		}
 	}
 
 	_ = r.db.WithContext(ctx).Raw(`SELECT COUNT(*) FROM users WHERE deleted_at IS NULL`).Scan(&dash.TotalUsers).Error
@@ -1079,9 +1145,56 @@ func (r *ledgerRepo) GetAdminDashboard(ctx context.Context) (*domain.AdminDashbo
 	if err != nil {
 		return nil, err
 	}
-	dash.PlatformRevenueMinor = recon.TotalPlatformRevenueMinor
-	dash.OrganizerPayableMinor = recon.OrganizerSnapshotBalanceMinor
 	dash.LedgerReconciled = recon.IsReconciled
+
+	// Per-currency platform balance breakdown & converted totals
+	type curBalanceRow struct {
+		Currency             string
+		BalanceMinor         int64
+		ReservedMinor        int64
+		LifetimeGrossMinor   int64
+		LifetimeFeesMinor    int64
+		LifetimePayoutsMinor int64
+	}
+	var cbRows []curBalanceRow
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			currency,
+			COALESCE(SUM(balance_minor), 0) AS balance_minor,
+			COALESCE(SUM(reserved_minor), 0) AS reserved_minor,
+			COALESCE(SUM(lifetime_gross_minor), 0) AS lifetime_gross_minor,
+			COALESCE(SUM(lifetime_fees_minor), 0) AS lifetime_fees_minor,
+			COALESCE(SUM(lifetime_payouts_minor), 0) AS lifetime_payouts_minor
+		FROM organizer_balances
+		GROUP BY currency
+		ORDER BY currency ASC
+	`).Scan(&cbRows).Error; err != nil {
+		return nil, fmt.Errorf("admin dashboard currency balances: %w", err)
+	}
+
+	var convertedGross, convertedFees, convertedPayable int64
+	for _, cb := range cbRows {
+		dash.CurrencyBalances = append(dash.CurrencyBalances, domain.CurrencyBalanceSummary{
+			Currency:             cb.Currency,
+			BalanceMinor:         cb.BalanceMinor,
+			ReservedMinor:        cb.ReservedMinor,
+			AvailableMinor:       cb.BalanceMinor - cb.ReservedMinor,
+			LifetimeGrossMinor:   cb.LifetimeGrossMinor,
+			LifetimeFeesMinor:    cb.LifetimeFeesMinor,
+			LifetimePayoutsMinor: cb.LifetimePayoutsMinor,
+		})
+		convertedGross += domain.ConvertMinor(cb.LifetimeGrossMinor, cb.Currency, dash.Currency, rates)
+		convertedFees += domain.ConvertMinor(cb.LifetimeFeesMinor, cb.Currency, dash.Currency, rates)
+		convertedPayable += domain.ConvertMinor(cb.BalanceMinor, cb.Currency, dash.Currency, rates)
+	}
+	if len(cbRows) > 0 {
+		dash.GrossSalesMinor = convertedGross
+		dash.PlatformRevenueMinor = convertedFees
+		dash.OrganizerPayableMinor = convertedPayable
+	} else {
+		dash.PlatformRevenueMinor = recon.TotalPlatformRevenueMinor
+		dash.OrganizerPayableMinor = recon.OrganizerSnapshotBalanceMinor
+	}
 
 	return dash, nil
 }
@@ -1296,6 +1409,77 @@ func (r *ledgerRepo) ListEventAttendance(ctx context.Context, eventID uuid.UUID,
 			ScannerEmail:  row.ScannerEmail,
 			Method:        domain.CheckInMethod(row.Method),
 			CheckedInAt:   row.CheckedInAt,
+		})
+	}
+	return out, total, nil
+}
+
+func (r *ledgerRepo) ListEventCheckInConflicts(ctx context.Context, eventID uuid.UUID, page, limit int) ([]*domain.CheckInConflictRecord, int64, error) {
+	page, limit = normalizePagination(page, limit)
+
+	var total int64
+	if err := r.db.WithContext(ctx).Raw(`SELECT COUNT(*) FROM check_in_conflicts WHERE event_id = ?`, eventID).Scan(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("count event check-in conflicts: %w", err)
+	}
+
+	type conflictRow struct {
+		ID                  uuid.UUID
+		TicketID            uuid.UUID
+		TicketNumber        string
+		EventID             uuid.UUID
+		ScannerID           uuid.UUID
+		ScannerName         *string
+		ScannerEmail        *string
+		AttemptedAt         time.Time
+		ExistingCheckedInAt *time.Time
+		ExistingScannerID   *uuid.UUID
+		ExistingScannerName *string
+		Reason              string
+		CreatedAt           time.Time
+	}
+	var rows []conflictRow
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			cc.id,
+			cc.ticket_id,
+			t.ticket_number,
+			cc.event_id,
+			cc.scanner_id,
+			su.name AS scanner_name,
+			su.email AS scanner_email,
+			cc.attempted_at,
+			cc.existing_checked_in_at,
+			cc.existing_scanner_id,
+			eu.name AS existing_scanner_name,
+			cc.reason,
+			cc.created_at
+		FROM check_in_conflicts cc
+		JOIN tickets t ON t.id = cc.ticket_id
+		LEFT JOIN users su ON su.id = cc.scanner_id
+		LEFT JOIN users eu ON eu.id = cc.existing_scanner_id
+		WHERE cc.event_id = ?
+		ORDER BY cc.created_at DESC
+		LIMIT ? OFFSET ?
+	`, eventID, limit, (page-1)*limit).Scan(&rows).Error; err != nil {
+		return nil, 0, fmt.Errorf("list event check-in conflicts: %w", err)
+	}
+
+	out := make([]*domain.CheckInConflictRecord, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, &domain.CheckInConflictRecord{
+			ID:                  row.ID,
+			TicketID:            row.TicketID,
+			TicketNumber:        row.TicketNumber,
+			EventID:             row.EventID,
+			ScannerID:           row.ScannerID,
+			ScannerName:         row.ScannerName,
+			ScannerEmail:        row.ScannerEmail,
+			AttemptedAt:         row.AttemptedAt,
+			ExistingCheckedInAt: row.ExistingCheckedInAt,
+			ExistingScannerID:   row.ExistingScannerID,
+			ExistingScannerName: row.ExistingScannerName,
+			Reason:              row.Reason,
+			CreatedAt:           row.CreatedAt,
 		})
 	}
 	return out, total, nil

@@ -82,6 +82,7 @@ func (h *FinanceHandler) UpdateSettings(c *gin.Context) {
 		RefundEnabledForPOS:     req.RefundEnabledForPOS,
 		RefundMinTakePercentBPS: req.RefundMinTakePercentBPS,
 		POSCanScan:              req.POSCanScan,
+		ExchangeRates:           req.ExchangeRates,
 	})
 	if err != nil {
 		response.HandleError(c, err)
@@ -103,6 +104,7 @@ func (h *FinanceHandler) GetPublicSettings(c *gin.Context) {
 		"support_email":         settings.SupportEmail,
 		"payout_account_schema": settings.PayoutAccountSchema,
 		"pos_can_scan":          settings.POSCanScan,
+		"exchange_rates":        settings.ExchangeRates,
 		"categories": []gin.H{
 			{"value": domain.CategoryConcert, "label": "Music & Concerts"},
 			{"value": domain.CategoryConference, "label": "Tech & Conferences"},
@@ -195,6 +197,24 @@ func (h *FinanceHandler) GetOrganizerBalance(c *gin.Context) {
 	response.OK(c, dto.ToOrganizerBalanceResponse(bal))
 }
 
+func (h *FinanceHandler) ListOrganizerBalances(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	balances, err := h.financeUC.ListOrganizerBalances(c.Request.Context(), claims.UserID)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	resp := make([]dto.OrganizerBalanceResponse, 0, len(balances))
+	for _, b := range balances {
+		resp = append(resp, dto.ToOrganizerBalanceResponse(b))
+	}
+	response.OK(c, resp)
+}
+
 func (h *FinanceHandler) ListOrganizerLedger(c *gin.Context) {
 	claims, ok := middleware.UserFromCtx(c)
 	if !ok {
@@ -233,6 +253,7 @@ func (h *FinanceHandler) CreatePayoutRequest(c *gin.Context) {
 	created, err := h.financeUC.CreatePayoutRequest(c.Request.Context(), claims.UserID, application.CreatePayoutRequestInput{
 		PayoutAccountID: accID,
 		AmountMinor:     req.AmountMinor,
+		Currency:        req.Currency,
 		IdempotencyKey:  req.IdempotencyKey,
 	})
 	if err != nil {
@@ -590,6 +611,30 @@ func (h *FinanceHandler) ListEventAttendance(c *gin.Context) {
 	resp := make([]dto.AttendanceRecordResponse, 0, len(records))
 	for _, r := range records {
 		resp = append(resp, dto.ToAttendanceRecordResponse(r))
+	}
+	response.OKWithMeta(c, resp, response.Meta{Total: total, Page: page, Limit: limit})
+}
+
+func (h *FinanceHandler) ListEventCheckInConflicts(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
+	eventID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "VALIDATION_FAILED", "invalid event id", "must be a UUID")
+		return
+	}
+	page, limit := parsePageLimit(c)
+	records, total, err := h.financeUC.ListEventCheckInConflicts(c.Request.Context(), claims.UserID, claims.Role, eventID, page, limit)
+	if err != nil {
+		response.HandleError(c, err)
+		return
+	}
+	resp := make([]dto.CheckInConflictResponse, 0, len(records))
+	for _, r := range records {
+		resp = append(resp, dto.ToCheckInConflictResponse(r))
 	}
 	response.OKWithMeta(c, resp, response.Meta{Total: total, Page: page, Limit: limit})
 }

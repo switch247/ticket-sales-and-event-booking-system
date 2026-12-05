@@ -68,7 +68,7 @@ func (r *financeTxRepo) CreatePayoutRequestTx(
 
 		// Reserve funds atomically so concurrent payout requests cannot over-draw available balance.
 		res := tx.WithContext(ctx).Model(&model.OrganizerBalanceModel{}).
-			Where("organizer_id = ? AND reserved_minor + ? <= balance_minor", organizerID, amountMinor).
+			Where("organizer_id = ? AND currency = ? AND reserved_minor + ? <= balance_minor", organizerID, defaultCurrency, amountMinor).
 			Updates(map[string]any{
 				"reserved_minor": gorm.Expr("reserved_minor + ?", amountMinor),
 				"updated_at":     now,
@@ -130,7 +130,7 @@ func (r *financeTxRepo) CancelPayoutRequestTx(ctx context.Context, organizerID, 
 
 		now := time.Now().UTC()
 		if err := tx.WithContext(ctx).Model(&model.OrganizerBalanceModel{}).
-			Where("organizer_id = ?", m.OrganizerID).
+			Where("organizer_id = ? AND currency = ?", m.OrganizerID, m.Currency).
 			Updates(map[string]any{
 				"reserved_minor": gorm.Expr("GREATEST(0, reserved_minor - ?)", m.AmountMinor),
 				"updated_at":     now,
@@ -202,7 +202,7 @@ func (r *financeTxRepo) ApprovePayoutRequestTx(ctx context.Context, adminID, req
 
 		// Deduct balance & release reservation, accumulate lifetime_payouts_minor
 		if err := tx.WithContext(ctx).Model(&model.OrganizerBalanceModel{}).
-			Where("organizer_id = ?", m.OrganizerID).
+			Where("organizer_id = ? AND currency = ?", m.OrganizerID, m.Currency).
 			Updates(map[string]any{
 				"balance_minor":          gorm.Expr("balance_minor - ?", m.AmountMinor),
 				"reserved_minor":         gorm.Expr("reserved_minor - ?", m.AmountMinor),
@@ -271,7 +271,7 @@ func (r *financeTxRepo) RejectPayoutRequestTx(ctx context.Context, adminID, requ
 
 		// Release reserved balance (balance_minor stays intact)
 		if err := tx.WithContext(ctx).Model(&model.OrganizerBalanceModel{}).
-			Where("organizer_id = ?", m.OrganizerID).
+			Where("organizer_id = ? AND currency = ?", m.OrganizerID, m.Currency).
 			Updates(map[string]any{
 				"reserved_minor": gorm.Expr("GREATEST(0, reserved_minor - ?)", m.AmountMinor),
 				"updated_at":     now,

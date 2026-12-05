@@ -264,7 +264,7 @@ func main() {
 	if err := dbConn.DB.Exec(`
 		INSERT INTO organizer_balances (organizer_id, currency)
 		VALUES (?, ?)
-		ON CONFLICT (organizer_id) DO NOTHING
+		ON CONFLICT (organizer_id, currency) DO NOTHING
 	`, profileID, cfg.Platform.Currency).Error; err != nil {
 		log.Fatal().Err(err).Msg("failed to seed organizer balance")
 	}
@@ -533,6 +533,7 @@ func main() {
 	log.Info().Int("organizers", seededOrgs).Int("events", seededEvents).Int("images_uploaded", uploadedImgs).Msg("catalog dataset seeded")
 
 	seedRichSalesAndPayouts(ctx, dbConn.DB, bookingUC, financeUC, organizer.ID, attendee.ID, attendee2.ID, attendee.Name, attendee2.Name, posUser.ID, scannerUser.ID)
+	seedMultiCurrencyAndConflicts(ctx, dbConn.DB, bookingUC, financeUC, organizer.ID, profileID, musicEventID, attendee.ID, attendee.Name, posUser.ID, scannerUser.ID, existingAccs, now)
 	if err := application.NewTrendingWorker(eventRepo, 0).RunOnce(ctx); err != nil {
 		log.Warn().Err(err).Msg("failed to compute initial trending scores")
 	}
@@ -581,6 +582,7 @@ type ticketTypeSeed struct {
 	Name        string
 	Description string
 	PriceMinor  int64
+	Currency    string
 	Quantity    int
 	MaxPerOrder int
 }
@@ -731,11 +733,15 @@ func ensureTicketType(ctx context.Context, db *gorm.DB, seed ticketTypeSeed, now
 		return nil
 	}
 
+	currency := seed.Currency
+	if currency == "" {
+		currency = "ETB"
+	}
 	return db.WithContext(ctx).Exec(`
-		INSERT INTO ticket_types (id, event_id, name, description, price_minor, quantity_total, sale_start, sale_end, max_per_order)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO ticket_types (id, event_id, name, description, price_minor, currency, quantity_total, sale_start, sale_end, max_per_order)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (event_id, name) DO NOTHING
-	`, uuid.New(), seed.EventID, seed.Name, seed.Description, seed.PriceMinor, seed.Quantity, now.Add(-30*24*time.Hour), now.AddDate(0, 6, 0), seed.MaxPerOrder).Error
+	`, uuid.New(), seed.EventID, seed.Name, seed.Description, seed.PriceMinor, currency, seed.Quantity, now.Add(-30*24*time.Hour), now.AddDate(0, 6, 0), seed.MaxPerOrder).Error
 }
 
 func ensureAssignment(ctx context.Context, db *gorm.DB, eventID, userID uuid.UUID, role domain.Role, assignedBy uuid.UUID) error {
@@ -1113,6 +1119,129 @@ func seedRichSalesAndPayouts(
 		case 2:
 			note := "Bank verification pending document"
 			_, _ = financeUC.RejectPayoutRequest(ctx, adminActorID, pr.ID, &note)
+		}
+	}
+}
+
+func seedMultiCurrencyAndConflicts(
+	ctx context.Context,
+	db *gorm.DB,
+	bookingUC application.BookingUseCase,
+	financeUC application.FinanceUseCase,
+	organizerUserID, profileID, musicEventID, attendeeID uuid.UUID,
+	attendeeName string,
+	posUserID, scannerUserID uuid.UUID,
+	existingAccs []*domain.PayoutAccount,
+	now time.Time,
+) {
+	usdStart := now.AddDate(0, 0, 21)
+	usdEventID, err := ensureEvent(ctx, db, profileID, organizerUserID, eventSeed{
+		Title:       "Addis Global FinTech & Diaspora Summit",
+		Slug:        "addis-global-fintech-summit-usd-2026",
+		Description: "International FinTech & diaspora investment forum priced in USD.",
+		Category:    domain.CategoryConference,
+		Venue:       "African Union Hall, Addis Ababa",
+		StartAt:     usdStart,
+		EndAt:       usdStart.Add(8 * time.Hour),
+		Currency:    "USD",
+		Status:      domain.EventPublished,
+	})
+	if err != nil {
+		return
+	}
+
+	_ = ensureTicketType(ctx, db, ticketTypeSeed{
+		EventID:     usdEventID,
+		Name:        "International Delegate Pass",
+		Description: "Full conference access in USD",
+		PriceMinor:  12000,
+		Currency:    "USD",
+		Quantity:    150,
+		MaxPerOrder: 5,
+	}, now)
+	_ = ensureTicketType(ctx, db, ticketTypeSeed{
+		EventID:     usdEventID,
+		Name:        "VIP Executive Pass",
+		Description: "Executive lounge + speaker dinner in USD",
+		PriceMinor:  25000,
+		Currency:    "USD",
+		Quantity:    40,
+		MaxPerOrder: 4,
+	}, now)
+	_ = ensureAssignment(ctx, db, usdEventID, posUserID, domain.RolePOS, organizerUserID)
+	_ = ensureAssignment(ctx, db, usdEventID, scannerUserID, domain.RoleScanner, organizerUserID)
+
+	delegateTTID, foundDelegate, _ := lookupUUID(ctx, db, `SELECT id::text FROM ticket_types WHERE event_id = ? AND name = 'International Delegate Pass'`, usdEventID)
+	if foundDelegate {
+		bkKey := "seed-usd-online-1"
+		if bk, err := bookingUC.CreateBooking(ctx, &attendeeID, application.CreateBookingInput{
+			EventID:        usdEventID,
+			TicketTypeID:   delegateTTID,
+			Quantity:       2,
+			IdempotencyKey: &bkKey,
+			CustomerName:   &attendeeName,
+		}); err == nil && bk.Status == domain.BookingPending {
+			payKey := "seed-usd-online-pay-1"
+			_, _ = bookingUC.PayBooking(ctx, bk.ID, attendeeID, domain.RoleAttendee, application.PayBookingInput{
+				Method:         domain.PaymentOnline,
+				Provider:       "card",
+				IdempotencyKey: &payKey,
+			})
+		}
+	}
+
+	vipTTID, foundVIP, _ := lookupUUID(ctx, db, `SELECT id::text FROM ticket_types WHERE event_id = ? AND name = 'VIP Executive Pass'`, usdEventID)
+	if foundVIP {
+		posKey := "seed-usd-pos-1"
+		walkIn := "International Walk-In"
+		_, _ = bookingUC.CreatePOSSale(ctx, posUserID, domain.RolePOS, application.CreatePOSSaleInput{
+			EventID:        usdEventID,
+			TicketTypeID:   vipTTID,
+			Quantity:       1,
+			IdempotencyKey: &posKey,
+			CustomerName:   &walkIn,
+		})
+	}
+
+	if len(existingAccs) > 0 {
+		usd := "USD"
+		usdPayoutKey := "seed-usd-payout-pending-1"
+		_, _ = financeUC.CreatePayoutRequest(ctx, organizerUserID, application.CreatePayoutRequestInput{
+			PayoutAccountID: existingAccs[0].ID,
+			AmountMinor:     10000,
+			Currency:        &usd,
+			IdempotencyKey:  &usdPayoutKey,
+		})
+	}
+
+	// Simulate duplicate/offline check-in conflicts on Addis Music Festival 2026 for visualization
+	var conflictCount int64
+	_ = db.WithContext(ctx).Raw(`SELECT COUNT(*) FROM check_in_conflicts WHERE event_id = ?`, musicEventID).Scan(&conflictCount).Error
+	if conflictCount == 0 {
+		type usedTicketRow struct {
+			ID     uuid.UUID
+			UsedAt *time.Time
+			UsedBy *uuid.UUID
+		}
+		var used []usedTicketRow
+		_ = db.WithContext(ctx).Raw(`
+			SELECT id, used_at, used_by
+			FROM tickets
+			WHERE event_id = ? AND status = 'used'
+			ORDER BY used_at DESC NULLS LAST
+			LIMIT 2
+		`, musicEventID).Scan(&used).Error
+		reasons := []string{"duplicate_scan", "duplicate_offline_scan"}
+		for i, tk := range used {
+			baseTime := now.Add(-15 * time.Minute)
+			if tk.UsedAt != nil {
+				baseTime = *tk.UsedAt
+			}
+			_ = db.WithContext(ctx).Exec(`
+				INSERT INTO check_in_conflicts
+					(ticket_id, event_id, scanner_id, attempted_at, existing_checked_in_at, existing_scanner_id, reason)
+				VALUES (?, ?, ?, ?, ?, ?, ?)
+			`, tk.ID, musicEventID, scannerUserID, baseTime.Add(time.Duration(i+3)*time.Minute), baseTime, tk.UsedBy, reasons[i%len(reasons)]).Error
 		}
 	}
 }

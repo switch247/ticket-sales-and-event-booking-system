@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/brothers-it/ticket-platform/api/docs"
 	"github.com/brothers-it/ticket-platform/api/internal/delivery/http/middleware"
 	v1 "github.com/brothers-it/ticket-platform/api/internal/delivery/http/v1"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/db"
@@ -77,6 +78,33 @@ func NewRouter(cfg RouterConfig) *gin.Engine {
 		}
 		c.JSON(http.StatusOK, status)
 	})
+
+	if cfg.SwaggerAvailable {
+		r.GET("/docs/openapi.yaml", func(c *gin.Context) {
+			c.Data(http.StatusOK, "application/yaml; charset=utf-8", docs.OpenAPISpec)
+		})
+		r.GET("/docs", func(c *gin.Context) {
+			html := `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TicketFlow API Documentation</title>
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css" />
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+  <script>
+    window.onload = () => {
+      window.ui = SwaggerUIBundle({ url: '/docs/openapi.yaml', dom_id: '#swagger-ui' });
+    };
+  </script>
+</body>
+</html>`
+			c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(html))
+		})
+	}
 
 	apiV1Group := r.Group("/api/v1")
 	v1.RegisterRoutesTiered(apiV1Group, cfg.V1Handlers, cfg.JWTManager, cfg.RateLimiter, cfg.TieredLimiters)

@@ -370,11 +370,16 @@ func NewTicketHandler(bookingUC application.BookingUseCase) *TicketHandler {
 	return &TicketHandler{bookingUC: bookingUC}
 }
 
-// ValidateTicket validates a ticket QR token (scanner or public lookup).
+// ValidateTicket validates a ticket QR token (scanner, enabled POS, event organizer, or admin).
 func (h *TicketHandler) ValidateTicket(c *gin.Context) {
+	claims, ok := middleware.UserFromCtx(c)
+	if !ok {
+		response.Unauthorized(c, "missing authorization token")
+		return
+	}
 	qrToken := c.Param("qrToken")
 
-	ticket, booking, err := h.bookingUC.ValidateTicket(c.Request.Context(), qrToken)
+	ticket, booking, err := h.bookingUC.ValidateTicketWithRole(c.Request.Context(), qrToken, claims.UserID, claims.Role)
 	if err != nil {
 		response.HandleError(c, err)
 		return

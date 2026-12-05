@@ -218,7 +218,7 @@ func main() {
 		TieredLimiters:   tieredLimiters,
 		V1Handlers:       v1Handlers,
 		AllowedOrigins:   cfg.App.AllowedOrigins,
-		SwaggerAvailable: false,
+		SwaggerAvailable: cfg.App.Env != "production" || os.Getenv("SWAGGER_ENABLED") == "true",
 	})
 
 	srv := &http.Server{

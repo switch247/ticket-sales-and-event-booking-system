@@ -26,6 +26,7 @@ type FinanceUseCase interface {
 
 	// Organizer balance, ledger & payout requests
 	GetOrganizerBalance(ctx context.Context, organizerUserID uuid.UUID) (*domain.OrganizerBalance, error)
+	ListOrganizerBalances(ctx context.Context, organizerUserID uuid.UUID) ([]*domain.OrganizerBalance, error)
 	ListOrganizerLedger(ctx context.Context, organizerUserID uuid.UUID, page, limit int) ([]*domain.LedgerEntryDetail, int64, error)
 	ReconcileOrganizer(ctx context.Context, organizerUserID uuid.UUID) (*domain.ReconciliationReport, error)
 	CreatePayoutRequest(ctx context.Context, organizerUserID uuid.UUID, in CreatePayoutRequestInput) (*domain.PayoutRequest, error)
@@ -52,6 +53,7 @@ type FinanceUseCase interface {
 	// POS & attendance reporting
 	ListPOSSales(ctx context.Context, actorID uuid.UUID, actorRole domain.Role, eventID *uuid.UUID, page, limit int) ([]*domain.Booking, int64, error)
 	ListEventAttendance(ctx context.Context, actorID uuid.UUID, actorRole domain.Role, eventID uuid.UUID, page, limit int) ([]*domain.AttendanceRecord, int64, error)
+	ListEventCheckInConflicts(ctx context.Context, actorID uuid.UUID, actorRole domain.Role, eventID uuid.UUID, page, limit int) ([]*domain.CheckInConflictRecord, int64, error)
 
 	// Refund requests
 	CreateRefundRequest(ctx context.Context, userID uuid.UUID, bookingID uuid.UUID) (*domain.RefundRequest, error)
@@ -75,6 +77,7 @@ type UpdatePlatformSettingsInput struct {
 	RefundEnabledForPOS       *bool
 	RefundMinTakePercentBPS   *int
 	POSCanScan                *bool
+	ExchangeRates             map[string]float64
 }
 
 type CreatePayoutAccountInput struct {
@@ -90,6 +93,7 @@ type CreatePayoutAccountInput struct {
 type CreatePayoutRequestInput struct {
 	PayoutAccountID uuid.UUID
 	AmountMinor     int64
+	Currency        *string
 	IdempotencyKey  *string
 }
 
@@ -230,6 +234,24 @@ func (u *financeUseCase) UpdateSettings(ctx context.Context, adminID uuid.UUID, 
 	if in.POSCanScan != nil {
 		settings.POSCanScan = *in.POSCanScan
 	}
+	if in.ExchangeRates != nil {
+		cleaned := make(map[string]float64, len(in.ExchangeRates))
+		for k, v := range in.ExchangeRates {
+			code := strings.ToUpper(strings.TrimSpace(k))
+			if len(code) != 3 {
+				validationErrs["exchange_rates"] = "all currency codes must be 3-letter ISO codes"
+				break
+			}
+			if v <= 0 {
+				validationErrs["exchange_rates"] = "all exchange rates must be greater than 0"
+				break
+			}
+			cleaned[code] = v
+		}
+		if len(validationErrs) == 0 {
+			settings.ExchangeRates = cleaned
+		}
+	}
 
 	if len(validationErrs) > 0 {
 		return nil, domain.NewValidation(validationErrs)
@@ -359,6 +381,14 @@ func (u *financeUseCase) GetOrganizerBalance(ctx context.Context, organizerUserI
 	return u.ledgerRepo.GetOrganizerBalance(ctx, profile.ID)
 }
 
+func (u *financeUseCase) ListOrganizerBalances(ctx context.Context, organizerUserID uuid.UUID) ([]*domain.OrganizerBalance, error) {
+	profile, err := u.organizerRepo.FindByUserID(ctx, organizerUserID)
+	if err != nil {
+		return nil, err
+	}
+	return u.ledgerRepo.ListOrganizerBalances(ctx, profile.ID)
+}
+
 func (u *financeUseCase) ListOrganizerLedger(ctx context.Context, organizerUserID uuid.UUID, page, limit int) ([]*domain.LedgerEntryDetail, int64, error) {
 	profile, err := u.organizerRepo.FindByUserID(ctx, organizerUserID)
 	if err != nil {
@@ -414,7 +444,16 @@ func (u *financeUseCase) CreatePayoutRequest(ctx context.Context, organizerUserI
 		return nil, err
 	}
 
-	return u.financeTx.CreatePayoutRequestTx(ctx, profile.ID, account.ID, in.AmountMinor, settings.DefaultCurrency, in.IdempotencyKey)
+	currency := settings.DefaultCurrency
+	if in.Currency != nil && strings.TrimSpace(*in.Currency) != "" {
+		c := strings.ToUpper(strings.TrimSpace(*in.Currency))
+		if len(c) != 3 {
+			return nil, domain.NewValidation(map[string]string{"currency": "must be a 3-letter ISO currency code"})
+		}
+		currency = c
+	}
+
+	return u.financeTx.CreatePayoutRequestTx(ctx, profile.ID, account.ID, in.AmountMinor, currency, in.IdempotencyKey)
 }
 
 func (u *financeUseCase) ListOrganizerPayoutRequests(ctx context.Context, organizerUserID uuid.UUID, page, limit int) ([]*domain.PayoutRequest, int64, error) {
@@ -762,33 +801,47 @@ func (u *financeUseCase) ListPOSSales(ctx context.Context, actorID uuid.UUID, ac
 	return nil, 0, domain.NewForbidden("insufficient permissions to list POS sales")
 }
 
-func (u *financeUseCase) ListEventAttendance(ctx context.Context, actorID uuid.UUID, actorRole domain.Role, eventID uuid.UUID, page, limit int) ([]*domain.AttendanceRecord, int64, error) {
+func (u *financeUseCase) authorizeEventAttendanceView(ctx context.Context, actorID uuid.UUID, actorRole domain.Role, eventID uuid.UUID) error {
 	ev, err := u.eventRepo.FindByID(ctx, eventID)
 	if err != nil {
-		return nil, 0, err
+		return err
 	}
 	switch actorRole {
 	case domain.RoleAdmin:
-		// allowed
+		return nil
 	case domain.RoleOrganizer:
 		profile, err := u.organizerRepo.FindByUserID(ctx, actorID)
 		if err != nil {
-			return nil, 0, err
+			return err
 		}
 		if ev.OrganizerID != profile.ID {
-			return nil, 0, domain.NewForbidden("you do not own this event")
+			return domain.NewForbidden("you do not own this event")
 		}
+		return nil
 	case domain.RoleScanner, domain.RolePOS:
 		assigned, err := u.assignmentRepo.IsStaff(ctx, eventID, actorID)
 		if err != nil {
-			return nil, 0, err
+			return err
 		}
 		if !assigned {
-			return nil, 0, domain.NewForbidden("staff account is not assigned to this event")
+			return domain.NewForbidden("staff account is not assigned to this event")
 		}
+		return nil
 	default:
-		return nil, 0, domain.NewForbidden("insufficient permissions to view attendance")
+		return domain.NewForbidden("insufficient permissions to view attendance")
 	}
+}
 
+func (u *financeUseCase) ListEventAttendance(ctx context.Context, actorID uuid.UUID, actorRole domain.Role, eventID uuid.UUID, page, limit int) ([]*domain.AttendanceRecord, int64, error) {
+	if err := u.authorizeEventAttendanceView(ctx, actorID, actorRole, eventID); err != nil {
+		return nil, 0, err
+	}
 	return u.ledgerRepo.ListEventAttendance(ctx, eventID, page, limit)
+}
+
+func (u *financeUseCase) ListEventCheckInConflicts(ctx context.Context, actorID uuid.UUID, actorRole domain.Role, eventID uuid.UUID, page, limit int) ([]*domain.CheckInConflictRecord, int64, error) {
+	if err := u.authorizeEventAttendanceView(ctx, actorID, actorRole, eventID); err != nil {
+		return nil, 0, err
+	}
+	return u.ledgerRepo.ListEventCheckInConflicts(ctx, eventID, page, limit)
 }

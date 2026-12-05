@@ -108,6 +108,17 @@ type EventSalesSummary struct {
 	NetMinor         int64
 }
 
+// CurrencyBalanceSummary represents an organizer or platform balance snapshot in one currency.
+type CurrencyBalanceSummary struct {
+	Currency             string
+	BalanceMinor         int64
+	ReservedMinor        int64
+	AvailableMinor       int64
+	LifetimeGrossMinor   int64
+	LifetimeFeesMinor    int64
+	LifetimePayoutsMinor int64
+}
+
 // OrganizerDashboard aggregates financial, sales, and attendance KPIs for an organizer.
 type OrganizerDashboard struct {
 	OrganizerID          uuid.UUID
@@ -119,6 +130,7 @@ type OrganizerDashboard struct {
 	LifetimeFeesMinor    int64
 	NetPayableMinor      int64
 	LifetimePayoutsMinor int64
+	CurrencyBalances     []CurrencyBalanceSummary
 	EventsTotal          int64
 	EventsPublished      int64
 	TicketsSold          int64
@@ -135,6 +147,7 @@ type OrganizerDashboard struct {
 // AdminDashboard aggregates platform-wide KPIs for administrators.
 type AdminDashboard struct {
 	Currency                  string
+	CurrencyBalances          []CurrencyBalanceSummary
 	TotalUsers                int64
 	TotalOrganizers           int64
 	PendingOrganizers         int64
@@ -174,6 +187,23 @@ type AttendanceRecord struct {
 	CheckedInAt   time.Time
 }
 
+// CheckInConflictRecord represents a duplicate or invalid gate check-in attempt.
+type CheckInConflictRecord struct {
+	ID                  uuid.UUID
+	TicketID            uuid.UUID
+	TicketNumber        string
+	EventID             uuid.UUID
+	ScannerID           uuid.UUID
+	ScannerName         *string
+	ScannerEmail        *string
+	AttemptedAt         time.Time
+	ExistingCheckedInAt *time.Time
+	ExistingScannerID   *uuid.UUID
+	ExistingScannerName *string
+	Reason              string
+	CreatedAt           time.Time
+}
+
 // AdminSaleFilter filters platform-wide sales listings.
 type AdminSaleFilter struct {
 	Channel     string
@@ -187,6 +217,7 @@ type AdminSaleFilter struct {
 // LedgerRepository provides read/reporting access to balances, ledger entries, and dashboards.
 type LedgerRepository interface {
 	GetOrganizerBalance(ctx context.Context, organizerID uuid.UUID) (*OrganizerBalance, error)
+	ListOrganizerBalances(ctx context.Context, organizerID uuid.UUID) ([]*OrganizerBalance, error)
 	ListEntriesByOrganizer(ctx context.Context, organizerID uuid.UUID, page, limit int) ([]*LedgerEntryDetail, int64, error)
 	ListAllEntries(ctx context.Context, page, limit int) ([]*LedgerEntryDetail, int64, error)
 	ReconcileOrganizer(ctx context.Context, organizerID uuid.UUID) (*ReconciliationReport, error)
@@ -198,6 +229,7 @@ type LedgerRepository interface {
 	ListAllEvents(ctx context.Context, status string, page, limit int) ([]*Event, int64, error)
 	ListAllUsers(ctx context.Context, role string, page, limit int) ([]*User, int64, error)
 	ListEventAttendance(ctx context.Context, eventID uuid.UUID, page, limit int) ([]*AttendanceRecord, int64, error)
+	ListEventCheckInConflicts(ctx context.Context, eventID uuid.UUID, page, limit int) ([]*CheckInConflictRecord, int64, error)
 }
 
 // RefundApprovalResult holds the domain entities produced when approving a refund request.

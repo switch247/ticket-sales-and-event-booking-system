@@ -21,8 +21,39 @@ type PlatformSettings struct {
 	RefundEnabledForPOS     bool
 	RefundMinTakePercentBPS int
 	POSCanScan              bool
+	ExchangeRates           map[string]float64
 	UpdatedBy               *uuid.UUID
 	UpdatedAt               time.Time
+}
+
+// DefaultExchangeRates returns baseline conversion rates relative to ETB (1 <CURRENCY> = X ETB).
+func DefaultExchangeRates() map[string]float64 {
+	return map[string]float64{
+		"ETB": 1.0,
+		"USD": 168.0,
+		"EUR": 190.0,
+		"GBP": 215.0,
+	}
+}
+
+// ConvertMinor converts an integer minor-unit amount from fromCurrency to toCurrency
+// using the configured rates map (rates relative to base currency, e.g. ETB = 1.0).
+func ConvertMinor(amountMinor int64, fromCurrency, toCurrency string, rates map[string]float64) int64 {
+	from := strings.ToUpper(strings.TrimSpace(fromCurrency))
+	to := strings.ToUpper(strings.TrimSpace(toCurrency))
+	if amountMinor == 0 || from == "" || to == "" || from == to {
+		return amountMinor
+	}
+	fromRate := rates[from]
+	toRate := rates[to]
+	if fromRate <= 0 || toRate <= 0 {
+		return amountMinor
+	}
+	converted := float64(amountMinor) * (fromRate / toRate)
+	if converted >= 0 {
+		return int64(converted + 0.5)
+	}
+	return int64(converted - 0.5)
 }
 
 // CalculateFee returns the integer platform fee for a gross amount.

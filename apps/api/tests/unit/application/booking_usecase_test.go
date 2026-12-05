@@ -1,11 +1,13 @@
 package application_test
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"testing"
 	"time"
 
+	"github.com/brothers-it/ticket-platform/api/internal/application"
 	"github.com/brothers-it/ticket-platform/api/internal/domain"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -209,3 +211,59 @@ func TestCheckInMethodConstants(t *testing.T) {
 // Verify that mock implementations satisfy the repository interfaces
 var _ domain.BookingRepository = (*MockBookingRepository)(nil)
 var _ domain.TicketRepository = (*MockTicketRepository)(nil)
+
+func TestBookingUseCase_ValidateTicketWithRole(t *testing.T) {
+	ctx := context.Background()
+	ticketID := uuid.New()
+	bookingID := uuid.New()
+	eventID := uuid.New()
+	scannerID := uuid.New()
+	qrToken := "qr-token-rbac-test"
+
+	ticket := &domain.Ticket{
+		ID:        ticketID,
+		BookingID: bookingID,
+		EventID:   eventID,
+		QRToken:   qrToken,
+		Status:    domain.TicketValid,
+	}
+	booking := &domain.Booking{
+		ID:      bookingID,
+		EventID: eventID,
+		Status:  domain.BookingPaid,
+	}
+
+	t.Run("attendee is forbidden", func(t *testing.T) {
+		uc := application.NewBookingUseCase(nil, nil, nil, nil, nil, nil, nil, nil)
+		_, _, err := uc.ValidateTicketWithRole(ctx, qrToken, uuid.New(), domain.RoleAttendee)
+		assert.ErrorIs(t, err, domain.ErrForbidden)
+	})
+
+	t.Run("unassigned scanner is forbidden", func(t *testing.T) {
+		ticketRepo := new(MockTicketRepository)
+		assignRepo := new(MockEventAssignmentRepository)
+		uc := application.NewBookingUseCase(nil, ticketRepo, nil, nil, assignRepo, nil, nil, nil)
+
+		ticketRepo.On("FindByQRToken", ctx, qrToken).Return(ticket, nil).Once()
+		assignRepo.On("Exists", ctx, eventID, scannerID, domain.RoleScanner).Return(false, nil).Once()
+
+		_, _, err := uc.ValidateTicketWithRole(ctx, qrToken, scannerID, domain.RoleScanner)
+		assert.ErrorIs(t, err, domain.ErrForbidden)
+	})
+
+	t.Run("assigned scanner succeeds", func(t *testing.T) {
+		ticketRepo := new(MockTicketRepository)
+		bookingRepo := new(MockBookingRepository)
+		assignRepo := new(MockEventAssignmentRepository)
+		uc := application.NewBookingUseCase(bookingRepo, ticketRepo, nil, nil, assignRepo, nil, nil, nil)
+
+		ticketRepo.On("FindByQRToken", ctx, qrToken).Return(ticket, nil).Once()
+		assignRepo.On("Exists", ctx, eventID, scannerID, domain.RoleScanner).Return(true, nil).Once()
+		bookingRepo.On("FindByID", ctx, bookingID).Return(booking, nil).Once()
+
+		gotTicket, gotBooking, err := uc.ValidateTicketWithRole(ctx, qrToken, scannerID, domain.RoleScanner)
+		require.NoError(t, err)
+		assert.Equal(t, ticketID, gotTicket.ID)
+		assert.Equal(t, bookingID, gotBooking.ID)
+	})
+}

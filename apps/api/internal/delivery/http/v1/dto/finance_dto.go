@@ -17,9 +17,10 @@ type PlatformSettingsResponse struct {
 	PayoutAccountSchema     map[string]any `json:"payout_account_schema"`
 	RefundEnabledForOnline  bool           `json:"refund_enabled_for_online"`
 	RefundEnabledForPOS     bool           `json:"refund_enabled_for_pos"`
-	RefundMinTakePercentBPS int            `json:"refund_min_take_percent_bps"`
-	POSCanScan              bool           `json:"pos_can_scan"`
-	UpdatedAt               time.Time      `json:"updated_at"`
+	RefundMinTakePercentBPS int                `json:"refund_min_take_percent_bps"`
+	POSCanScan              bool               `json:"pos_can_scan"`
+	ExchangeRates           map[string]float64 `json:"exchange_rates"`
+	UpdatedAt               time.Time          `json:"updated_at"`
 }
 
 // UpdatePlatformSettingsRequest updates platform settings (admin only).
@@ -32,8 +33,9 @@ type UpdatePlatformSettingsRequest struct {
 	PayoutAccountSchema     map[string]any `json:"payout_account_schema"`
 	RefundEnabledForOnline  *bool          `json:"refund_enabled_for_online"`
 	RefundEnabledForPOS     *bool          `json:"refund_enabled_for_pos"`
-	RefundMinTakePercentBPS *int           `json:"refund_min_take_percent_bps" binding:"omitempty,gte=0,lte=10000"`
-	POSCanScan              *bool          `json:"pos_can_scan"`
+	RefundMinTakePercentBPS *int               `json:"refund_min_take_percent_bps" binding:"omitempty,gte=0,lte=10000"`
+	POSCanScan              *bool              `json:"pos_can_scan"`
+	ExchangeRates           map[string]float64 `json:"exchange_rates"`
 }
 
 // CreatePayoutAccountRequest creates an organizer bank or wallet payout destination.
@@ -67,6 +69,7 @@ type PayoutAccountResponse struct {
 type CreatePayoutRequestPayload struct {
 	PayoutAccountID string  `json:"payout_account_id" binding:"required,uuid"`
 	AmountMinor     int64   `json:"amount_minor" binding:"required,gt=0"`
+	Currency        *string `json:"currency" binding:"omitempty,len=3"`
 	IdempotencyKey  *string `json:"idempotency_key" binding:"omitempty,max=120"`
 }
 
@@ -144,17 +147,29 @@ type EventSalesSummaryResponse struct {
 	NetMinor         int64              `json:"net_minor"`
 }
 
+// CurrencyBalanceSummaryResponse represents a per-currency balance breakdown.
+type CurrencyBalanceSummaryResponse struct {
+	Currency             string `json:"currency"`
+	BalanceMinor         int64  `json:"balance_minor"`
+	ReservedMinor        int64  `json:"reserved_minor"`
+	AvailableMinor       int64  `json:"available_minor"`
+	LifetimeGrossMinor   int64  `json:"lifetime_gross_minor"`
+	LifetimeFeesMinor    int64  `json:"lifetime_fees_minor"`
+	LifetimePayoutsMinor int64  `json:"lifetime_payouts_minor"`
+}
+
 // OrganizerDashboardResponse aggregates organizer KPIs.
 type OrganizerDashboardResponse struct {
-	OrganizerID          uuid.UUID                   `json:"organizer_id"`
-	Currency             string                      `json:"currency"`
-	BalanceMinor         int64                       `json:"balance_minor"`
-	ReservedMinor        int64                       `json:"reserved_minor"`
-	AvailableMinor       int64                       `json:"available_minor"`
-	LifetimeGrossMinor   int64                       `json:"lifetime_gross_minor"`
-	LifetimeFeesMinor    int64                       `json:"lifetime_fees_minor"`
-	NetPayableMinor      int64                       `json:"net_payable_minor"`
-	LifetimePayoutsMinor int64                       `json:"lifetime_payouts_minor"`
+	OrganizerID          uuid.UUID                        `json:"organizer_id"`
+	Currency             string                           `json:"currency"`
+	BalanceMinor         int64                            `json:"balance_minor"`
+	ReservedMinor        int64                            `json:"reserved_minor"`
+	AvailableMinor       int64                            `json:"available_minor"`
+	LifetimeGrossMinor   int64                            `json:"lifetime_gross_minor"`
+	LifetimeFeesMinor    int64                            `json:"lifetime_fees_minor"`
+	NetPayableMinor      int64                            `json:"net_payable_minor"`
+	LifetimePayoutsMinor int64                            `json:"lifetime_payouts_minor"`
+	CurrencyBalances     []CurrencyBalanceSummaryResponse `json:"currency_balances"`
 	EventsTotal          int64                       `json:"events_total"`
 	EventsPublished      int64                       `json:"events_published"`
 	TicketsSold          int64                       `json:"tickets_sold"`
@@ -170,7 +185,8 @@ type OrganizerDashboardResponse struct {
 
 // AdminDashboardResponse aggregates platform-wide KPIs.
 type AdminDashboardResponse struct {
-	Currency                  string `json:"currency"`
+	Currency                  string                           `json:"currency"`
+	CurrencyBalances          []CurrencyBalanceSummaryResponse `json:"currency_balances"`
 	TotalUsers                int64  `json:"total_users"`
 	TotalOrganizers           int64  `json:"total_organizers"`
 	PendingOrganizers         int64  `json:"pending_organizers"`
@@ -265,6 +281,7 @@ func ToPlatformSettingsResponse(s *domain.PlatformSettings) PlatformSettingsResp
 		RefundEnabledForPOS:     s.RefundEnabledForPOS,
 		RefundMinTakePercentBPS: s.RefundMinTakePercentBPS,
 		POSCanScan:              s.POSCanScan,
+		ExchangeRates:           s.ExchangeRates,
 		UpdatedAt:               s.UpdatedAt,
 	}
 }
@@ -361,6 +378,18 @@ func ToOrganizerDashboardResponse(d *domain.OrganizerDashboard) OrganizerDashboa
 			NetMinor:         ev.NetMinor,
 		})
 	}
+	curBalances := make([]CurrencyBalanceSummaryResponse, 0, len(d.CurrencyBalances))
+	for _, cb := range d.CurrencyBalances {
+		curBalances = append(curBalances, CurrencyBalanceSummaryResponse{
+			Currency:             cb.Currency,
+			BalanceMinor:         cb.BalanceMinor,
+			ReservedMinor:        cb.ReservedMinor,
+			AvailableMinor:       cb.AvailableMinor,
+			LifetimeGrossMinor:   cb.LifetimeGrossMinor,
+			LifetimeFeesMinor:    cb.LifetimeFeesMinor,
+			LifetimePayoutsMinor: cb.LifetimePayoutsMinor,
+		})
+	}
 	return OrganizerDashboardResponse{
 		OrganizerID:          d.OrganizerID,
 		Currency:             d.Currency,
@@ -371,6 +400,7 @@ func ToOrganizerDashboardResponse(d *domain.OrganizerDashboard) OrganizerDashboa
 		LifetimeFeesMinor:    d.LifetimeFeesMinor,
 		NetPayableMinor:      d.NetPayableMinor,
 		LifetimePayoutsMinor: d.LifetimePayoutsMinor,
+		CurrencyBalances:     curBalances,
 		EventsTotal:          d.EventsTotal,
 		EventsPublished:      d.EventsPublished,
 		TicketsSold:          d.TicketsSold,
@@ -386,8 +416,21 @@ func ToOrganizerDashboardResponse(d *domain.OrganizerDashboard) OrganizerDashboa
 }
 
 func ToAdminDashboardResponse(d *domain.AdminDashboard) AdminDashboardResponse {
+	curBalances := make([]CurrencyBalanceSummaryResponse, 0, len(d.CurrencyBalances))
+	for _, cb := range d.CurrencyBalances {
+		curBalances = append(curBalances, CurrencyBalanceSummaryResponse{
+			Currency:             cb.Currency,
+			BalanceMinor:         cb.BalanceMinor,
+			ReservedMinor:        cb.ReservedMinor,
+			AvailableMinor:       cb.AvailableMinor,
+			LifetimeGrossMinor:   cb.LifetimeGrossMinor,
+			LifetimeFeesMinor:    cb.LifetimeFeesMinor,
+			LifetimePayoutsMinor: cb.LifetimePayoutsMinor,
+		})
+	}
 	return AdminDashboardResponse{
 		Currency:                  d.Currency,
+		CurrencyBalances:          curBalances,
 		TotalUsers:                d.TotalUsers,
 		TotalOrganizers:           d.TotalOrganizers,
 		PendingOrganizers:         d.PendingOrganizers,
@@ -439,6 +482,41 @@ func ToAttendanceRecordResponse(a *domain.AttendanceRecord) AttendanceRecordResp
 		ScannerEmail:  a.ScannerEmail,
 		Method:        a.Method,
 		CheckedInAt:   a.CheckedInAt,
+	}
+}
+
+// CheckInConflictResponse represents a duplicate or invalid gate check-in attempt.
+type CheckInConflictResponse struct {
+	ID                  uuid.UUID  `json:"id"`
+	TicketID            uuid.UUID  `json:"ticket_id"`
+	TicketNumber        string     `json:"ticket_number"`
+	EventID             uuid.UUID  `json:"event_id"`
+	ScannerID           uuid.UUID  `json:"scanner_id"`
+	ScannerName         *string    `json:"scanner_name,omitempty"`
+	ScannerEmail        *string    `json:"scanner_email,omitempty"`
+	AttemptedAt         time.Time  `json:"attempted_at"`
+	ExistingCheckedInAt *time.Time `json:"existing_checked_in_at,omitempty"`
+	ExistingScannerID   *uuid.UUID `json:"existing_scanner_id,omitempty"`
+	ExistingScannerName *string    `json:"existing_scanner_name,omitempty"`
+	Reason              string     `json:"reason"`
+	CreatedAt           time.Time  `json:"created_at"`
+}
+
+func ToCheckInConflictResponse(c *domain.CheckInConflictRecord) CheckInConflictResponse {
+	return CheckInConflictResponse{
+		ID:                  c.ID,
+		TicketID:            c.TicketID,
+		TicketNumber:        c.TicketNumber,
+		EventID:             c.EventID,
+		ScannerID:           c.ScannerID,
+		ScannerName:         c.ScannerName,
+		ScannerEmail:        c.ScannerEmail,
+		AttemptedAt:         c.AttemptedAt,
+		ExistingCheckedInAt: c.ExistingCheckedInAt,
+		ExistingScannerID:   c.ExistingScannerID,
+		ExistingScannerName: c.ExistingScannerName,
+		Reason:              c.Reason,
+		CreatedAt:           c.CreatedAt,
 	}
 }
 
