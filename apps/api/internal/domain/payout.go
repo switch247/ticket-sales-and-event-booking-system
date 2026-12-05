@@ -104,21 +104,21 @@ const (
 
 // RefundRequest is an attendee request to refund a paid booking.
 type RefundRequest struct {
-	ID                 uuid.UUID
-	BookingID          uuid.UUID
-	UserID             uuid.UUID
-	OrganizerID        uuid.UUID
-	AmountMinor        int64
-	Currency           string
-	PlatformFeeKeptMinor int64
+	ID                    uuid.UUID
+	BookingID             uuid.UUID
+	UserID                uuid.UUID
+	OrganizerID           uuid.UUID
+	AmountMinor           int64
+	Currency              string
+	PlatformFeeKeptMinor  int64
 	RefundToAttendeeMinor int64
-	Status             RefundStatus
-	AdminNotes         *string
-	RequestedAt        time.Time
-	ReviewedBy         *uuid.UUID
-	ReviewedAt         *time.Time
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+	Status                RefundStatus
+	AdminNotes            *string
+	RequestedAt           time.Time
+	ReviewedBy            *uuid.UUID
+	ReviewedAt            *time.Time
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
 }
 
 // RefundRequestRepository is the persistence contract for refund requests.

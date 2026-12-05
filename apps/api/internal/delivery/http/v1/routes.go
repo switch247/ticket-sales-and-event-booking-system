@@ -1,12 +1,12 @@
 package v1
 
 import (
+	"github.com/gin-gonic/gin"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/middleware"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/v1/handler"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/jwt"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/ratelimit"
-	"github.com/gin-gonic/gin"
 )
 
 // Handlers bundles all v1 HTTP controllers.

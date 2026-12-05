@@ -3,8 +3,8 @@ package domain_test
 import (
 	"testing"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/stretchr/testify/assert"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 )
 
 func TestConvertMinor(t *testing.T) {

@@ -3,8 +3,8 @@ package dto
 import (
 	"time"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/google/uuid"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 )
 
 // CreateBookingRequest is the payload for creating a booking (atomic inventory reservation).

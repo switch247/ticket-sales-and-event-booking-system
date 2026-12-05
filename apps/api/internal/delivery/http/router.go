@@ -5,15 +5,15 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/docs"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/middleware"
 	v1 "github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/v1"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/db"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/jwt"
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/metrics"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/ratelimit"
-	"github.com/gin-gonic/gin"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/metrics"
 )
 
 // RouterConfig defines dependencies and environment settings for the HTTP router.

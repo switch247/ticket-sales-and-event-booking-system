@@ -19,20 +19,20 @@ const (
 
 // OrganizerProfile is the business profile attached one-to-one to an organizer user.
 type OrganizerProfile struct {
-	ID              uuid.UUID
-	UserID          uuid.UUID
-	BusinessName    string
-	BusinessPhone   *string
-	TaxID           *string
+	ID                 uuid.UUID
+	UserID             uuid.UUID
+	BusinessName       string
+	BusinessPhone      *string
+	TaxID              *string
 	Description        *string
 	LogoURL            *string
 	VerificationDocURL *string
 	ApprovalStatus     OrganizerApprovalStatus
-	RejectionReason *string
-	ApprovedBy      *uuid.UUID
-	ApprovedAt      *time.Time
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	RejectionReason    *string
+	ApprovedBy         *uuid.UUID
+	ApprovedAt         *time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // CanPublish reports whether the organizer is approved to sell tickets.

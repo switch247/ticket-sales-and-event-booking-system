@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/google/uuid"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 )
 
 // JSONMap persists map[string]any into PostgreSQL JSONB columns.

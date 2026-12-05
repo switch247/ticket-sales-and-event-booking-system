@@ -3,16 +3,16 @@ package dto
 import (
 	"time"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/google/uuid"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 )
 
 // SignupRequest represents public user registration payload.
 type SignupRequest struct {
-	Name          string  `json:"name" binding:"required,min=2,max=150"`
-	Email         string  `json:"email" binding:"required,email,max=255"`
-	Password      string  `json:"password" binding:"required,min=8,max=128"`
-	Role          string  `json:"role" binding:"omitempty,oneof=attendee organizer"`
+	Name               string  `json:"name" binding:"required,min=2,max=150"`
+	Email              string  `json:"email" binding:"required,email,max=255"`
+	Password           string  `json:"password" binding:"required,min=8,max=128"`
+	Role               string  `json:"role" binding:"omitempty,oneof=attendee organizer"`
 	BusinessName       string  `json:"business_name" binding:"omitempty,min=2,max=200"`
 	BusinessPhone      *string `json:"business_phone" binding:"omitempty,max=30"`
 	TaxID              *string `json:"tax_id" binding:"omitempty,max=60"`

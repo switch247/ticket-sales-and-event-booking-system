@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/worker"
-	"github.com/google/uuid"
 )
 
 // EventUseCase exposes event lifecycle operations for organizers and the public catalog.

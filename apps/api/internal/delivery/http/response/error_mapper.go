@@ -4,9 +4,9 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/logger"
-	"github.com/gin-gonic/gin"
 )
 
 // HandleError translates domain errors and AppError structs into standardized HTTP response envelopes.

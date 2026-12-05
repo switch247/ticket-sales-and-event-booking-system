@@ -3,8 +3,8 @@ package middleware
 import (
 	"time"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/logger"
 	"github.com/gin-gonic/gin"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/logger"
 )
 
 // RequestLogger logs incoming HTTP requests using the unified structured logger.

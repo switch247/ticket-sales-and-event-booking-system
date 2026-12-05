@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/payment"
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/crypto"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/payment"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/crypto"
 )
 
 func TestSimulatedGateway_ProvidersAndOutcomes(t *testing.T) {

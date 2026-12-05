@@ -8,13 +8,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/application"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/v1/handler"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/storage"
-	"github.com/gin-gonic/gin"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
 )
 
 type MockUploadUseCase struct {

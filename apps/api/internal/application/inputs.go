@@ -1,16 +1,16 @@
 package application
 
 import (
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/google/uuid"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 )
 
 // SignupInput encapsulates the required parameters for registering a new user.
 type SignupInput struct {
-	Name          string
-	Email         string
-	Password      string
-	Role          domain.Role
+	Name               string
+	Email              string
+	Password           string
+	Role               domain.Role
 	BusinessName       string
 	BusinessPhone      *string
 	TaxID              *string

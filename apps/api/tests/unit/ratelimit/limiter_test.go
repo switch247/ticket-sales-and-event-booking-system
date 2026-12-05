@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/ratelimit"
 	"github.com/stretchr/testify/assert"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/ratelimit"
 	"golang.org/x/time/rate"
 )
 

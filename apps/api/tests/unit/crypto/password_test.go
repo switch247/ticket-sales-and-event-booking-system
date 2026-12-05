@@ -3,9 +3,9 @@ package crypto_test
 import (
 	"testing"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/crypto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/crypto"
 )
 
 func TestHashAndComparePassword(t *testing.T) {

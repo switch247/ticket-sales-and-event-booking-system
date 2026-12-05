@@ -6,10 +6,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/response"
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/response"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 )
 
 func TestResponse_EnvelopeHelpers(t *testing.T) {

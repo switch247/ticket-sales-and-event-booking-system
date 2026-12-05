@@ -3,20 +3,20 @@ package dto
 import (
 	"time"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/google/uuid"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 )
 
 // PlatformSettingsResponse represents platform configuration returned to admins/clients.
 type PlatformSettingsResponse struct {
-	DefaultCurrency         string         `json:"default_currency"`
-	PlatformFeeBPS          int            `json:"platform_fee_bps"`
-	PayoutFeeBPS            int            `json:"payout_fee_bps"`
-	Timezone                string         `json:"timezone"`
-	SupportEmail            *string        `json:"support_email,omitempty"`
-	PayoutAccountSchema     map[string]any `json:"payout_account_schema"`
-	RefundEnabledForOnline  bool           `json:"refund_enabled_for_online"`
-	RefundEnabledForPOS     bool           `json:"refund_enabled_for_pos"`
+	DefaultCurrency         string             `json:"default_currency"`
+	PlatformFeeBPS          int                `json:"platform_fee_bps"`
+	PayoutFeeBPS            int                `json:"payout_fee_bps"`
+	Timezone                string             `json:"timezone"`
+	SupportEmail            *string            `json:"support_email,omitempty"`
+	PayoutAccountSchema     map[string]any     `json:"payout_account_schema"`
+	RefundEnabledForOnline  bool               `json:"refund_enabled_for_online"`
+	RefundEnabledForPOS     bool               `json:"refund_enabled_for_pos"`
 	RefundMinTakePercentBPS int                `json:"refund_min_take_percent_bps"`
 	POSCanScan              bool               `json:"pos_can_scan"`
 	ExchangeRates           map[string]float64 `json:"exchange_rates"`
@@ -25,14 +25,14 @@ type PlatformSettingsResponse struct {
 
 // UpdatePlatformSettingsRequest updates platform settings (admin only).
 type UpdatePlatformSettingsRequest struct {
-	DefaultCurrency         *string        `json:"default_currency" binding:"omitempty,len=3"`
-	PlatformFeeBPS          *int           `json:"platform_fee_bps" binding:"omitempty,gte=0,lte=10000"`
-	PayoutFeeBPS            *int           `json:"payout_fee_bps" binding:"omitempty,gte=0,lte=10000"`
-	Timezone                *string        `json:"timezone" binding:"omitempty,min=2,max=64"`
-	SupportEmail            *string        `json:"support_email" binding:"omitempty,max=255"`
-	PayoutAccountSchema     map[string]any `json:"payout_account_schema"`
-	RefundEnabledForOnline  *bool          `json:"refund_enabled_for_online"`
-	RefundEnabledForPOS     *bool          `json:"refund_enabled_for_pos"`
+	DefaultCurrency         *string            `json:"default_currency" binding:"omitempty,len=3"`
+	PlatformFeeBPS          *int               `json:"platform_fee_bps" binding:"omitempty,gte=0,lte=10000"`
+	PayoutFeeBPS            *int               `json:"payout_fee_bps" binding:"omitempty,gte=0,lte=10000"`
+	Timezone                *string            `json:"timezone" binding:"omitempty,min=2,max=64"`
+	SupportEmail            *string            `json:"support_email" binding:"omitempty,max=255"`
+	PayoutAccountSchema     map[string]any     `json:"payout_account_schema"`
+	RefundEnabledForOnline  *bool              `json:"refund_enabled_for_online"`
+	RefundEnabledForPOS     *bool              `json:"refund_enabled_for_pos"`
 	RefundMinTakePercentBPS *int               `json:"refund_min_take_percent_bps" binding:"omitempty,gte=0,lte=10000"`
 	POSCanScan              *bool              `json:"pos_can_scan"`
 	ExchangeRates           map[string]float64 `json:"exchange_rates"`
@@ -174,44 +174,44 @@ type OrganizerDashboardResponse struct {
 	NetPayableMinor      int64                            `json:"net_payable_minor"`
 	LifetimePayoutsMinor int64                            `json:"lifetime_payouts_minor"`
 	CurrencyBalances     []CurrencyBalanceSummaryResponse `json:"currency_balances"`
-	EventsTotal          int64                       `json:"events_total"`
-	EventsPublished      int64                       `json:"events_published"`
-	TicketsSold          int64                       `json:"tickets_sold"`
-	TicketsCheckedIn     int64                       `json:"tickets_checked_in"`
-	OnlineBookingsCount  int64                       `json:"online_bookings_count"`
-	POSBookingsCount     int64                       `json:"pos_bookings_count"`
-	PendingPayoutsCount  int64                       `json:"pending_payouts_count"`
-	PendingPayoutsMinor  int64                       `json:"pending_payouts_minor"`
-	ApprovedPayoutsCount int64                       `json:"approved_payouts_count"`
-	ApprovedPayoutsMinor int64                       `json:"approved_payouts_minor"`
-	Events               []EventSalesSummaryResponse `json:"events"`
+	EventsTotal          int64                            `json:"events_total"`
+	EventsPublished      int64                            `json:"events_published"`
+	TicketsSold          int64                            `json:"tickets_sold"`
+	TicketsCheckedIn     int64                            `json:"tickets_checked_in"`
+	OnlineBookingsCount  int64                            `json:"online_bookings_count"`
+	POSBookingsCount     int64                            `json:"pos_bookings_count"`
+	PendingPayoutsCount  int64                            `json:"pending_payouts_count"`
+	PendingPayoutsMinor  int64                            `json:"pending_payouts_minor"`
+	ApprovedPayoutsCount int64                            `json:"approved_payouts_count"`
+	ApprovedPayoutsMinor int64                            `json:"approved_payouts_minor"`
+	Events               []EventSalesSummaryResponse      `json:"events"`
 }
 
 // AdminDashboardResponse aggregates platform-wide KPIs.
 type AdminDashboardResponse struct {
 	Currency                  string                           `json:"currency"`
 	CurrencyBalances          []CurrencyBalanceSummaryResponse `json:"currency_balances"`
-	TotalUsers                int64  `json:"total_users"`
-	TotalOrganizers           int64  `json:"total_organizers"`
-	PendingOrganizers         int64  `json:"pending_organizers"`
-	ApprovedOrganizers        int64  `json:"approved_organizers"`
-	TotalEvents               int64  `json:"total_events"`
-	PublishedEvents           int64  `json:"published_events"`
-	TotalPaidBookings         int64  `json:"total_paid_bookings"`
-	OnlineBookingsCount       int64  `json:"online_bookings_count"`
-	POSBookingsCount          int64  `json:"pos_bookings_count"`
-	TicketsIssued             int64  `json:"tickets_issued"`
-	TicketsSold               int64  `json:"tickets_sold"`
-	TicketsCheckedIn          int64  `json:"tickets_checked_in"`
-	GrossSalesMinor           int64  `json:"gross_sales_minor"`
-	PlatformRevenueMinor      int64  `json:"platform_revenue_minor"`
-	OrganizerPayableMinor     int64  `json:"organizer_payable_minor"`
-	PendingPayoutsCount       int64  `json:"pending_payouts_count"`
-	PendingPayoutsMinor       int64  `json:"pending_payouts_minor"`
-	ApprovedPayoutsCount      int64  `json:"approved_payouts_count"`
-	RejectedPayoutsCount      int64  `json:"rejected_payouts_count"`
-	ApprovedPayoutsTotalMinor int64  `json:"approved_payouts_total_minor"`
-	LedgerReconciled          bool   `json:"ledger_reconciled"`
+	TotalUsers                int64                            `json:"total_users"`
+	TotalOrganizers           int64                            `json:"total_organizers"`
+	PendingOrganizers         int64                            `json:"pending_organizers"`
+	ApprovedOrganizers        int64                            `json:"approved_organizers"`
+	TotalEvents               int64                            `json:"total_events"`
+	PublishedEvents           int64                            `json:"published_events"`
+	TotalPaidBookings         int64                            `json:"total_paid_bookings"`
+	OnlineBookingsCount       int64                            `json:"online_bookings_count"`
+	POSBookingsCount          int64                            `json:"pos_bookings_count"`
+	TicketsIssued             int64                            `json:"tickets_issued"`
+	TicketsSold               int64                            `json:"tickets_sold"`
+	TicketsCheckedIn          int64                            `json:"tickets_checked_in"`
+	GrossSalesMinor           int64                            `json:"gross_sales_minor"`
+	PlatformRevenueMinor      int64                            `json:"platform_revenue_minor"`
+	OrganizerPayableMinor     int64                            `json:"organizer_payable_minor"`
+	PendingPayoutsCount       int64                            `json:"pending_payouts_count"`
+	PendingPayoutsMinor       int64                            `json:"pending_payouts_minor"`
+	ApprovedPayoutsCount      int64                            `json:"approved_payouts_count"`
+	RejectedPayoutsCount      int64                            `json:"rejected_payouts_count"`
+	ApprovedPayoutsTotalMinor int64                            `json:"approved_payouts_total_minor"`
+	LedgerReconciled          bool                             `json:"ledger_reconciled"`
 }
 
 // UpdateAdminUserRequest updates a user's role or status.
@@ -250,20 +250,20 @@ type AttendanceRecordResponse struct {
 
 // RefundRequestResponse represents an attendee refund request.
 type RefundRequestResponse struct {
-	ID                 uuid.UUID           `json:"id"`
-	BookingID          uuid.UUID           `json:"booking_id"`
-	UserID             uuid.UUID           `json:"user_id"`
-	OrganizerID        uuid.UUID           `json:"organizer_id"`
-	AmountMinor        int64               `json:"amount_minor"`
-	Currency           string              `json:"currency"`
-	PlatformFeeKeptMinor int64             `json:"platform_fee_kept_minor"`
-	RefundToAttendeeMinor int64           `json:"refund_to_attendee_minor"`
-	Status             domain.RefundStatus `json:"status"`
-	AdminNotes         *string             `json:"admin_notes,omitempty"`
-	RequestedAt        time.Time           `json:"requested_at"`
-	ReviewedBy         *uuid.UUID          `json:"reviewed_by,omitempty"`
-	ReviewedAt         *time.Time          `json:"reviewed_at,omitempty"`
-	CreatedAt          time.Time           `json:"created_at"`
+	ID                    uuid.UUID           `json:"id"`
+	BookingID             uuid.UUID           `json:"booking_id"`
+	UserID                uuid.UUID           `json:"user_id"`
+	OrganizerID           uuid.UUID           `json:"organizer_id"`
+	AmountMinor           int64               `json:"amount_minor"`
+	Currency              string              `json:"currency"`
+	PlatformFeeKeptMinor  int64               `json:"platform_fee_kept_minor"`
+	RefundToAttendeeMinor int64               `json:"refund_to_attendee_minor"`
+	Status                domain.RefundStatus `json:"status"`
+	AdminNotes            *string             `json:"admin_notes,omitempty"`
+	RequestedAt           time.Time           `json:"requested_at"`
+	ReviewedBy            *uuid.UUID          `json:"reviewed_by,omitempty"`
+	ReviewedAt            *time.Time          `json:"reviewed_at,omitempty"`
+	CreatedAt             time.Time           `json:"created_at"`
 }
 
 // RefundReviewRequest carries optional admin notes for approve/reject actions.
@@ -528,19 +528,19 @@ func ToCheckInConflictResponse(c *domain.CheckInConflictRecord) CheckInConflictR
 
 func ToRefundRequestResponse(r *domain.RefundRequest) RefundRequestResponse {
 	return RefundRequestResponse{
-		ID:                 r.ID,
-		BookingID:          r.BookingID,
-		UserID:             r.UserID,
-		OrganizerID:        r.OrganizerID,
-		AmountMinor:        r.AmountMinor,
-		Currency:           r.Currency,
-		PlatformFeeKeptMinor: r.PlatformFeeKeptMinor,
+		ID:                    r.ID,
+		BookingID:             r.BookingID,
+		UserID:                r.UserID,
+		OrganizerID:           r.OrganizerID,
+		AmountMinor:           r.AmountMinor,
+		Currency:              r.Currency,
+		PlatformFeeKeptMinor:  r.PlatformFeeKeptMinor,
 		RefundToAttendeeMinor: r.RefundToAttendeeMinor,
-		Status:             r.Status,
-		AdminNotes:         r.AdminNotes,
-		RequestedAt:        r.RequestedAt,
-		ReviewedBy:         r.ReviewedBy,
-		ReviewedAt:         r.ReviewedAt,
-		CreatedAt:          r.CreatedAt,
+		Status:                r.Status,
+		AdminNotes:            r.AdminNotes,
+		RequestedAt:           r.RequestedAt,
+		ReviewedBy:            r.ReviewedBy,
+		ReviewedAt:            r.ReviewedAt,
+		CreatedAt:             r.CreatedAt,
 	}
 }

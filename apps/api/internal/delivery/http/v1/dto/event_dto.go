@@ -3,41 +3,41 @@ package dto
 import (
 	"time"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/google/uuid"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 )
 
 // EventResponse represents an event returned by the API.
 type EventResponse struct {
-	ID            uuid.UUID            `json:"id"`
-	OrganizerID   uuid.UUID            `json:"organizer_id"`
-	Title         string               `json:"title"`
-	Slug          string               `json:"slug"`
-	Description   string               `json:"description"`
-	Category      domain.EventCategory `json:"category"`
-	Venue         string               `json:"venue"`
-	City          string               `json:"city"`
-	Country       string               `json:"country"`
-	LocationURL   *string              `json:"location_url,omitempty"`
-	StartAt       time.Time            `json:"start_at"`
-	EndAt         time.Time            `json:"end_at"`
-	Timezone      string               `json:"timezone"`
-	Currency      string               `json:"currency"`
-	CoverImageURL *string              `json:"cover_image_url,omitempty"`
-	IsFeatured    bool                 `json:"is_featured"`
+	ID              uuid.UUID            `json:"id"`
+	OrganizerID     uuid.UUID            `json:"organizer_id"`
+	Title           string               `json:"title"`
+	Slug            string               `json:"slug"`
+	Description     string               `json:"description"`
+	Category        domain.EventCategory `json:"category"`
+	Venue           string               `json:"venue"`
+	City            string               `json:"city"`
+	Country         string               `json:"country"`
+	LocationURL     *string              `json:"location_url,omitempty"`
+	StartAt         time.Time            `json:"start_at"`
+	EndAt           time.Time            `json:"end_at"`
+	Timezone        string               `json:"timezone"`
+	Currency        string               `json:"currency"`
+	CoverImageURL   *string              `json:"cover_image_url,omitempty"`
+	IsFeatured      bool                 `json:"is_featured"`
 	FeaturedUntil   *time.Time           `json:"featured_until,omitempty"`
 	IsTrending      bool                 `json:"is_trending"`
 	PopularityScore int64                `json:"popularity_score"`
 	IsExpired       bool                 `json:"is_expired"`
-	MinAge        int                  `json:"min_age"`
-	Tags          []string             `json:"tags,omitempty"`
-	ShortCode     *string              `json:"short_code,omitempty"`
-	Status        domain.EventStatus   `json:"status"`
-	PublishedAt   *time.Time           `json:"published_at,omitempty"`
-	CancelledAt   *time.Time           `json:"cancelled_at,omitempty"`
-	CreatedBy     uuid.UUID            `json:"created_by"`
-	CreatedAt     time.Time            `json:"created_at"`
-	UpdatedAt     time.Time            `json:"updated_at"`
+	MinAge          int                  `json:"min_age"`
+	Tags            []string             `json:"tags,omitempty"`
+	ShortCode       *string              `json:"short_code,omitempty"`
+	Status          domain.EventStatus   `json:"status"`
+	PublishedAt     *time.Time           `json:"published_at,omitempty"`
+	CancelledAt     *time.Time           `json:"cancelled_at,omitempty"`
+	CreatedBy       uuid.UUID            `json:"created_by"`
+	CreatedAt       time.Time            `json:"created_at"`
+	UpdatedAt       time.Time            `json:"updated_at"`
 }
 
 // ToEventResponse maps a domain event to its API representation.
@@ -47,35 +47,35 @@ func ToEventResponse(e *domain.Event) EventResponse {
 	}
 	now := time.Now().UTC()
 	return EventResponse{
-		ID:            e.ID,
-		OrganizerID:   e.OrganizerID,
-		Title:         e.Title,
-		Slug:          e.Slug,
-		Description:   e.Description,
-		Category:      e.Category,
-		Venue:         e.Venue,
-		City:          e.City,
-		Country:       e.Country,
-		LocationURL:   e.LocationURL,
-		StartAt:       e.StartAt,
-		EndAt:         e.EndAt,
-		Timezone:      e.Timezone,
-		Currency:      e.Currency,
-		CoverImageURL: e.CoverImageURL,
-		IsFeatured:    e.IsActivelyFeatured(now),
+		ID:              e.ID,
+		OrganizerID:     e.OrganizerID,
+		Title:           e.Title,
+		Slug:            e.Slug,
+		Description:     e.Description,
+		Category:        e.Category,
+		Venue:           e.Venue,
+		City:            e.City,
+		Country:         e.Country,
+		LocationURL:     e.LocationURL,
+		StartAt:         e.StartAt,
+		EndAt:           e.EndAt,
+		Timezone:        e.Timezone,
+		Currency:        e.Currency,
+		CoverImageURL:   e.CoverImageURL,
+		IsFeatured:      e.IsActivelyFeatured(now),
 		FeaturedUntil:   e.FeaturedUntil,
 		IsTrending:      e.IsTrending,
 		PopularityScore: e.PopularityScore,
 		IsExpired:       e.IsExpired(now),
-		MinAge:        e.MinAge,
-		Tags:          e.Tags,
-		ShortCode:     e.ShortCode,
-		Status:        e.Status,
-		PublishedAt:   e.PublishedAt,
-		CancelledAt:   e.CancelledAt,
-		CreatedBy:     e.CreatedBy,
-		CreatedAt:     e.CreatedAt,
-		UpdatedAt:     e.UpdatedAt,
+		MinAge:          e.MinAge,
+		Tags:            e.Tags,
+		ShortCode:       e.ShortCode,
+		Status:          e.Status,
+		PublishedAt:     e.PublishedAt,
+		CancelledAt:     e.CancelledAt,
+		CreatedBy:       e.CreatedBy,
+		CreatedAt:       e.CreatedAt,
+		UpdatedAt:       e.UpdatedAt,
 	}
 }
 
@@ -116,8 +116,8 @@ type EventListResponse struct {
 
 // EventFilterRequest represents public catalog query parameters.
 type EventFilterRequest struct {
-	Search   string `form:"search"`
-	Category string `form:"category"`
+	Search         string `form:"search"`
+	Category       string `form:"category"`
 	From           string `form:"from"`
 	To             string `form:"to"`
 	MinPrice       *int64 `form:"min_price"`

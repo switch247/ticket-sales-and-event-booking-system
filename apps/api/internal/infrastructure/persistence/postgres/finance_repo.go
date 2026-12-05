@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/persistence/postgres/model"
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -1507,19 +1507,19 @@ func NewRefundRequestRepository(db *gorm.DB) domain.RefundRequestRepository {
 
 func (r *refundRequestRepo) Create(ctx context.Context, req *domain.RefundRequest) error {
 	m := model.RefundRequestModel{
-		ID:                 req.ID,
-		BookingID:          req.BookingID,
-		UserID:             req.UserID,
-		OrganizerID:        req.OrganizerID,
-		AmountMinor:        req.AmountMinor,
-		Currency:           req.Currency,
-		PlatformFeeKeptMinor: req.PlatformFeeKeptMinor,
+		ID:                    req.ID,
+		BookingID:             req.BookingID,
+		UserID:                req.UserID,
+		OrganizerID:           req.OrganizerID,
+		AmountMinor:           req.AmountMinor,
+		Currency:              req.Currency,
+		PlatformFeeKeptMinor:  req.PlatformFeeKeptMinor,
 		RefundToAttendeeMinor: req.RefundToAttendeeMinor,
-		Status:             string(req.Status),
-		AdminNotes:         req.AdminNotes,
-		RequestedAt:        req.RequestedAt,
-		CreatedAt:          req.CreatedAt,
-		UpdatedAt:          req.UpdatedAt,
+		Status:                string(req.Status),
+		AdminNotes:            req.AdminNotes,
+		RequestedAt:           req.RequestedAt,
+		CreatedAt:             req.CreatedAt,
+		UpdatedAt:             req.UpdatedAt,
 	}
 	if err := r.db.WithContext(ctx).Create(&m).Error; err != nil {
 		return fmt.Errorf("failed to create refund request: %w", err)
@@ -1595,20 +1595,20 @@ func (r *refundRequestRepo) ListAll(ctx context.Context, status string, page, li
 
 func (r *refundRequestRepo) Update(ctx context.Context, req *domain.RefundRequest) error {
 	m := model.RefundRequestModel{
-		ID:                 req.ID,
-		BookingID:          req.BookingID,
-		UserID:             req.UserID,
-		OrganizerID:        req.OrganizerID,
-		AmountMinor:        req.AmountMinor,
-		Currency:           req.Currency,
-		PlatformFeeKeptMinor: req.PlatformFeeKeptMinor,
+		ID:                    req.ID,
+		BookingID:             req.BookingID,
+		UserID:                req.UserID,
+		OrganizerID:           req.OrganizerID,
+		AmountMinor:           req.AmountMinor,
+		Currency:              req.Currency,
+		PlatformFeeKeptMinor:  req.PlatformFeeKeptMinor,
 		RefundToAttendeeMinor: req.RefundToAttendeeMinor,
-		Status:             string(req.Status),
-		AdminNotes:         req.AdminNotes,
-		RequestedAt:        req.RequestedAt,
-		ReviewedBy:         req.ReviewedBy,
-		ReviewedAt:         req.ReviewedAt,
-		UpdatedAt:          req.UpdatedAt,
+		Status:                string(req.Status),
+		AdminNotes:            req.AdminNotes,
+		RequestedAt:           req.RequestedAt,
+		ReviewedBy:            req.ReviewedBy,
+		ReviewedAt:            req.ReviewedAt,
+		UpdatedAt:             req.UpdatedAt,
 	}
 	if err := r.db.WithContext(ctx).Save(&m).Error; err != nil {
 		return fmt.Errorf("failed to update refund request: %w", err)

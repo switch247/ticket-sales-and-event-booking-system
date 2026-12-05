@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/google/uuid"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 )
 
 // OrganizerUseCase exposes organizer profile management and the admin approval queue.

@@ -3,8 +3,8 @@ package model
 import (
 	"time"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/google/uuid"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 )
 
 // PaymentModel represents the persistence schema for payments in PostgreSQL.

@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/worker"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/metrics"
-	"github.com/google/uuid"
 )
 
 // BookingUseCase exposes booking, payment, ticket, and POS/scan operations.
@@ -66,16 +66,16 @@ type CreatePOSSaleInput struct {
 }
 
 type bookingUseCase struct {
-	bookingRepo    domain.BookingRepository
-	ticketRepo     domain.TicketRepository
-	eventRepo      domain.EventRepository
-	ttRepo         domain.TicketTypeRepository
-	assignmentRepo domain.EventAssignmentRepository
-	settingsRepo   domain.PlatformSettingsRepository
-	paymentRepo    domain.PaymentRepository
-	organizerRepo  domain.OrganizerRepository
-	userRepo       domain.UserRepository
-	paymentGateway domain.PaymentGateway
+	bookingRepo     domain.BookingRepository
+	ticketRepo      domain.TicketRepository
+	eventRepo       domain.EventRepository
+	ttRepo          domain.TicketTypeRepository
+	assignmentRepo  domain.EventAssignmentRepository
+	settingsRepo    domain.PlatformSettingsRepository
+	paymentRepo     domain.PaymentRepository
+	organizerRepo   domain.OrganizerRepository
+	userRepo        domain.UserRepository
+	paymentGateway  domain.PaymentGateway
 	refundRepo      domain.RefundRequestRepository
 	emailDispatcher worker.EmailDispatcher
 	bookingTx       domain.BookingTxRepository
@@ -808,18 +808,18 @@ func (u *bookingUseCase) RequestRefund(ctx context.Context, userID uuid.UUID, bo
 	refundToAttendee := booking.TotalMinor - platformFeeKept
 
 	req := &domain.RefundRequest{
-		ID:                   uuid.New(),
-		BookingID:            booking.ID,
-		UserID:               userID,
-		OrganizerID:          event.OrganizerID,
-		AmountMinor:          booking.TotalMinor,
-		Currency:             booking.Currency,
-		PlatformFeeKeptMinor: platformFeeKept,
+		ID:                    uuid.New(),
+		BookingID:             booking.ID,
+		UserID:                userID,
+		OrganizerID:           event.OrganizerID,
+		AmountMinor:           booking.TotalMinor,
+		Currency:              booking.Currency,
+		PlatformFeeKeptMinor:  platformFeeKept,
 		RefundToAttendeeMinor: refundToAttendee,
-		Status:               domain.RefundPending,
-		RequestedAt:          now,
-		CreatedAt:            now,
-		UpdatedAt:            now,
+		Status:                domain.RefundPending,
+		RequestedAt:           now,
+		CreatedAt:             now,
+		UpdatedAt:             now,
 	}
 
 	if err := u.refundRepo.Create(ctx, req); err != nil {

@@ -1,9 +1,9 @@
 package middleware
 
 import (
+	"github.com/gin-gonic/gin"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/response"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/ratelimit"
-	"github.com/gin-gonic/gin"
 )
 
 // KeyFunc extracts a partition key from the request context.

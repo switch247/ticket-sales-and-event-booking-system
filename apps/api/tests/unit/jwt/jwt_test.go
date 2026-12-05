@@ -4,12 +4,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/jwt"
 	jwt5 "github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/jwt"
 )
 
 func TestJWTManager_GenerateAndVerify(t *testing.T) {

@@ -15,6 +15,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/db"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/persistence/postgres"
@@ -22,7 +23,6 @@ import (
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/config"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/crypto"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/logger"
-	"github.com/google/uuid"
 )
 
 func main() {

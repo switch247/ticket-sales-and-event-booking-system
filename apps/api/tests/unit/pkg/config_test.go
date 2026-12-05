@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/config"
 )
 
 func TestConfig_Defaults(t *testing.T) {

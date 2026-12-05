@@ -16,6 +16,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/minio/minio-go/v7"
+	"github.com/minio/minio-go/v7/pkg/credentials"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/application"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/db"
@@ -27,9 +30,6 @@ import (
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/config"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/crypto"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/logger"
-	"github.com/google/uuid"
-	"github.com/minio/minio-go/v7"
-	"github.com/minio/minio-go/v7/pkg/credentials"
 	"gorm.io/gorm"
 )
 

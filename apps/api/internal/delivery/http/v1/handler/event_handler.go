@@ -7,13 +7,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/application"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/middleware"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/response"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/v1/dto"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
 // EventHandler serves event CRUD, public catalog, and real-time availability operations.

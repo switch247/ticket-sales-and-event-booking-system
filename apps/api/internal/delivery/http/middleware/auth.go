@@ -4,10 +4,10 @@ import (
 	"context"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/response"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/infrastructure/jwt"
-	"github.com/gin-gonic/gin"
 )
 
 const (

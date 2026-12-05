@@ -39,34 +39,34 @@ const (
 
 // Event is an organizer-owned event with one or more ticket types.
 type Event struct {
-	ID            uuid.UUID
-	OrganizerID   uuid.UUID
-	Title         string
-	Slug          string
-	Description   string
-	Category      EventCategory
-	Venue         string
-	City          string
-	Country       string
-	LocationURL   *string
-	StartAt       time.Time
-	EndAt         time.Time
-	Timezone      string
-	Currency      string // settlement currency for the event (e.g. ETB, USD, EUR)
-	CoverImageURL *string
-	IsFeatured    bool
+	ID              uuid.UUID
+	OrganizerID     uuid.UUID
+	Title           string
+	Slug            string
+	Description     string
+	Category        EventCategory
+	Venue           string
+	City            string
+	Country         string
+	LocationURL     *string
+	StartAt         time.Time
+	EndAt           time.Time
+	Timezone        string
+	Currency        string // settlement currency for the event (e.g. ETB, USD, EUR)
+	CoverImageURL   *string
+	IsFeatured      bool
 	FeaturedUntil   *time.Time
 	IsTrending      bool
 	PopularityScore int64
 	MinAge          int
-	Tags          []string
-	ShortCode     *string
-	Status        EventStatus
-	PublishedAt   *time.Time
-	CancelledAt   *time.Time
-	CreatedBy     uuid.UUID
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	Tags            []string
+	ShortCode       *string
+	Status          EventStatus
+	PublishedAt     *time.Time
+	CancelledAt     *time.Time
+	CreatedBy       uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // CanEdit reports whether event content may still be changed.
@@ -94,8 +94,8 @@ func (e *Event) IsActivelyFeatured(now time.Time) bool {
 
 // EventFilter is the public catalog query.
 type EventFilter struct {
-	Search   string
-	Category EventCategory
+	Search         string
+	Category       EventCategory
 	From           *time.Time
 	To             *time.Time
 	MinPriceMinor  *int64

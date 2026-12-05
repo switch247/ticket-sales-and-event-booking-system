@@ -26,11 +26,11 @@ type EmailDispatcher interface {
 
 // EmailJob represents an asynchronous email delivery task.
 type EmailJob struct {
-	JobType    string
-	Email      string
-	Name       string
-	ResetToken string
-	Attempts   int
+	JobType     string
+	Email       string
+	Name        string
+	ResetToken  string
+	Attempts    int
 	MaxAttempts int
 
 	// Ticket sale fields
@@ -49,21 +49,21 @@ type EmailJob struct {
 
 // jobPayload is the JSON serialization of an EmailJob for Redis storage.
 type jobPayload struct {
-	JobType         string `json:"job_type"`
-	Email           string `json:"email"`
-	Name            string `json:"name"`
-	ResetToken      string `json:"reset_token"`
-	Attempts        int    `json:"attempts"`
-	MaxAttempts     int    `json:"max_attempts"`
-	EventTitle      string `json:"event_title"`
-	EventVenue      string `json:"event_venue"`
-	EventDate       string `json:"event_date"`
-	TicketNumber    string `json:"ticket_number"`
-	QRToken         string `json:"qr_token"`
+	JobType          string `json:"job_type"`
+	Email            string `json:"email"`
+	Name             string `json:"name"`
+	ResetToken       string `json:"reset_token"`
+	Attempts         int    `json:"attempts"`
+	MaxAttempts      int    `json:"max_attempts"`
+	EventTitle       string `json:"event_title"`
+	EventVenue       string `json:"event_venue"`
+	EventDate        string `json:"event_date"`
+	TicketNumber     string `json:"ticket_number"`
+	QRToken          string `json:"qr_token"`
 	BookingReference string `json:"booking_reference"`
-	TotalAmount     string `json:"total_amount"`
-	PlatformFeeKept string `json:"platform_fee_kept"`
-	RefundAmount    string `json:"refund_amount"`
+	TotalAmount      string `json:"total_amount"`
+	PlatformFeeKept  string `json:"platform_fee_kept"`
+	RefundAmount     string `json:"refund_amount"`
 }
 
 // ---------------------------------------------------------------------------
@@ -263,10 +263,10 @@ func (d *RedisEmailDispatcher) dispatchJob(ctx context.Context, job EmailJob) er
 // DispatchWelcomeEmail pushes a welcome email job to Redis.
 func (d *RedisEmailDispatcher) DispatchWelcomeEmail(_ context.Context, email, name string) error {
 	payload := jobPayload{
-		JobType:      "welcome",
-		Email:        email,
-		Name:         name,
-		MaxAttempts:  5,
+		JobType:     "welcome",
+		Email:       email,
+		Name:        name,
+		MaxAttempts: 5,
 	}
 	data, _ := json.Marshal(payload)
 	return d.rdb.RPush(context.Background(), d.queueKey, string(data)).Err()
@@ -275,10 +275,10 @@ func (d *RedisEmailDispatcher) DispatchWelcomeEmail(_ context.Context, email, na
 // DispatchPasswordResetEmail pushes a password reset email job to Redis.
 func (d *RedisEmailDispatcher) DispatchPasswordResetEmail(_ context.Context, email, resetToken string) error {
 	payload := jobPayload{
-		JobType:      "password_reset",
-		Email:        email,
-		ResetToken:   resetToken,
-		MaxAttempts:  5,
+		JobType:     "password_reset",
+		Email:       email,
+		ResetToken:  resetToken,
+		MaxAttempts: 5,
 	}
 	data, _ := json.Marshal(payload)
 	return d.rdb.RPush(context.Background(), d.queueKey, string(data)).Err()
@@ -287,17 +287,17 @@ func (d *RedisEmailDispatcher) DispatchPasswordResetEmail(_ context.Context, ema
 // DispatchTicketSaleEmail pushes a ticket sale email job to Redis.
 func (d *RedisEmailDispatcher) DispatchTicketSaleEmail(_ context.Context, email, name, eventTitle, eventVenue, eventDate, ticketNumber, qrToken, bookingReference, totalAmount string) error {
 	payload := jobPayload{
-		JobType:           "ticket_sale",
-		Email:             email,
-		Name:              name,
-		EventTitle:        eventTitle,
-		EventVenue:        eventVenue,
-		EventDate:         eventDate,
-		TicketNumber:      ticketNumber,
-		QRToken:           qrToken,
-		BookingReference:  bookingReference,
-		TotalAmount:       totalAmount,
-		MaxAttempts:       5,
+		JobType:          "ticket_sale",
+		Email:            email,
+		Name:             name,
+		EventTitle:       eventTitle,
+		EventVenue:       eventVenue,
+		EventDate:        eventDate,
+		TicketNumber:     ticketNumber,
+		QRToken:          qrToken,
+		BookingReference: bookingReference,
+		TotalAmount:      totalAmount,
+		MaxAttempts:      5,
 	}
 	data, _ := json.Marshal(payload)
 	return d.rdb.RPush(context.Background(), d.queueKey, string(data)).Err()
@@ -306,18 +306,18 @@ func (d *RedisEmailDispatcher) DispatchTicketSaleEmail(_ context.Context, email,
 // DispatchRefundEmail pushes a refund email job to Redis.
 func (d *RedisEmailDispatcher) DispatchRefundEmail(_ context.Context, email, name, eventTitle, eventVenue, eventDate, ticketNumber, qrToken, bookingReference, refundAmount, platformFeeKept string) error {
 	payload := jobPayload{
-		JobType:           "refund",
-		Email:             email,
-		Name:              name,
-		EventTitle:        eventTitle,
-		EventVenue:        eventVenue,
-		EventDate:         eventDate,
-		TicketNumber:      ticketNumber,
-		QRToken:           qrToken,
-		BookingReference:  bookingReference,
-		TotalAmount:       refundAmount,
-		PlatformFeeKept:   platformFeeKept,
-		MaxAttempts:       5,
+		JobType:          "refund",
+		Email:            email,
+		Name:             name,
+		EventTitle:       eventTitle,
+		EventVenue:       eventVenue,
+		EventDate:        eventDate,
+		TicketNumber:     ticketNumber,
+		QRToken:          qrToken,
+		BookingReference: bookingReference,
+		TotalAmount:      refundAmount,
+		PlatformFeeKept:  platformFeeKept,
+		MaxAttempts:      5,
 	}
 	data, _ := json.Marshal(payload)
 	return d.rdb.RPush(context.Background(), d.queueKey, string(data)).Err()
@@ -419,17 +419,17 @@ func (d *asyncEmailDispatcher) DispatchPasswordResetEmail(_ context.Context, ema
 func (d *asyncEmailDispatcher) DispatchTicketSaleEmail(_ context.Context, email, name, eventTitle, eventVenue, eventDate, ticketNumber, qrToken, bookingReference, totalAmount string) error {
 	select {
 	case d.jobs <- EmailJob{
-		JobType:           "ticket_sale",
-		Email:             email,
-		Name:              name,
-		EventTitle:        eventTitle,
-		EventVenue:        eventVenue,
-		EventDate:         eventDate,
-		TicketNumber:      ticketNumber,
-		QRToken:           qrToken,
-		BookingReference:  bookingReference,
-		TotalAmount:       totalAmount,
-		MaxAttempts:       5,
+		JobType:          "ticket_sale",
+		Email:            email,
+		Name:             name,
+		EventTitle:       eventTitle,
+		EventVenue:       eventVenue,
+		EventDate:        eventDate,
+		TicketNumber:     ticketNumber,
+		QRToken:          qrToken,
+		BookingReference: bookingReference,
+		TotalAmount:      totalAmount,
+		MaxAttempts:      5,
 	}:
 		return nil
 	default:
@@ -440,18 +440,18 @@ func (d *asyncEmailDispatcher) DispatchTicketSaleEmail(_ context.Context, email,
 func (d *asyncEmailDispatcher) DispatchRefundEmail(_ context.Context, email, name, eventTitle, eventVenue, eventDate, ticketNumber, qrToken, bookingReference, refundAmount, platformFeeKept string) error {
 	select {
 	case d.jobs <- EmailJob{
-		JobType:           "refund",
-		Email:             email,
-		Name:              name,
-		EventTitle:        eventTitle,
-		EventVenue:        eventVenue,
-		EventDate:         eventDate,
-		TicketNumber:      ticketNumber,
-		QRToken:           qrToken,
-		BookingReference:  bookingReference,
-		TotalAmount:       refundAmount,
-		PlatformFeeKept:   platformFeeKept,
-		MaxAttempts:       5,
+		JobType:          "refund",
+		Email:            email,
+		Name:             name,
+		EventTitle:       eventTitle,
+		EventVenue:       eventVenue,
+		EventDate:        eventDate,
+		TicketNumber:     ticketNumber,
+		QRToken:          qrToken,
+		BookingReference: bookingReference,
+		TotalAmount:      refundAmount,
+		PlatformFeeKept:  platformFeeKept,
+		MaxAttempts:      5,
 	}:
 		return nil
 	default:
@@ -493,11 +493,21 @@ func NewNoopEmailDispatcher() EmailDispatcher {
 	return &NoopEmailDispatcher{}
 }
 
-func (d *NoopEmailDispatcher) DispatchWelcomeEmail(ctx context.Context, email, name string) error { return nil }
-func (d *NoopEmailDispatcher) DispatchPasswordResetEmail(ctx context.Context, email, resetToken string) error { return nil }
-func (d *NoopEmailDispatcher) DispatchTicketSaleEmail(ctx context.Context, email, name, eventTitle, eventVenue, eventDate, ticketNumber, qrToken, bookingReference, totalAmount string) error { return nil }
-func (d *NoopEmailDispatcher) DispatchRefundEmail(ctx context.Context, email, name, eventTitle, eventVenue, eventDate, ticketNumber, qrToken, bookingReference, refundAmount, platformFeeKept string) error { return nil }
-func (d *NoopEmailDispatcher) DispatchEventCancelledEmail(ctx context.Context, email, name, eventTitle, eventVenue, eventDate, bookingReference, refundAmount string) error { return nil }
+func (d *NoopEmailDispatcher) DispatchWelcomeEmail(ctx context.Context, email, name string) error {
+	return nil
+}
+func (d *NoopEmailDispatcher) DispatchPasswordResetEmail(ctx context.Context, email, resetToken string) error {
+	return nil
+}
+func (d *NoopEmailDispatcher) DispatchTicketSaleEmail(ctx context.Context, email, name, eventTitle, eventVenue, eventDate, ticketNumber, qrToken, bookingReference, totalAmount string) error {
+	return nil
+}
+func (d *NoopEmailDispatcher) DispatchRefundEmail(ctx context.Context, email, name, eventTitle, eventVenue, eventDate, ticketNumber, qrToken, bookingReference, refundAmount, platformFeeKept string) error {
+	return nil
+}
+func (d *NoopEmailDispatcher) DispatchEventCancelledEmail(ctx context.Context, email, name, eventTitle, eventVenue, eventDate, bookingReference, refundAmount string) error {
+	return nil
+}
 func (d *NoopEmailDispatcher) Close() {}
 
 // ensure interfaces are satisfied

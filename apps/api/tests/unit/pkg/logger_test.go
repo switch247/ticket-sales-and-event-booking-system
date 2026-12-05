@@ -3,9 +3,9 @@ package pkg_test
 import (
 	"testing"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/logger"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/logger"
 )
 
 func TestLogger_InitAndLevels(t *testing.T) {

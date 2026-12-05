@@ -3,10 +3,10 @@ package delivery_test
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	httpDelivery "github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http"
 	v1 "github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/v1"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/delivery/http/v1/handler"
-	"github.com/stretchr/testify/assert"
 )
 
 func TestNewRouter_AllV1RoutesMountWithoutPanic(t *testing.T) {
@@ -28,4 +28,3 @@ func TestNewRouter_AllV1RoutesMountWithoutPanic(t *testing.T) {
 		assert.NotNil(t, router)
 	})
 }
-

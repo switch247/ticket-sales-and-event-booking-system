@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/domain"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/internal/worker"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/crypto"
 	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/metrics"
-	"github.com/google/uuid"
 )
 
 // FinanceUseCase manages platform settings, organizer payout accounts, payout requests,
@@ -70,17 +70,17 @@ type FinanceUseCase interface {
 }
 
 type UpdatePlatformSettingsInput struct {
-	DefaultCurrency             *string
-	PlatformFeeBPS              *int
-	PayoutFeeBPS                *int
-	Timezone                    *string
-	SupportEmail                *string
-	PayoutAccountSchema         map[string]any
-	RefundEnabledForOnline    *bool
-	RefundEnabledForPOS       *bool
-	RefundMinTakePercentBPS   *int
-	POSCanScan                *bool
-	ExchangeRates             map[string]float64
+	DefaultCurrency         *string
+	PlatformFeeBPS          *int
+	PayoutFeeBPS            *int
+	Timezone                *string
+	SupportEmail            *string
+	PayoutAccountSchema     map[string]any
+	RefundEnabledForOnline  *bool
+	RefundEnabledForPOS     *bool
+	RefundMinTakePercentBPS *int
+	POSCanScan              *bool
+	ExchangeRates           map[string]float64
 }
 
 type CreatePayoutAccountInput struct {
@@ -106,14 +106,14 @@ type UpdateAdminUserInput struct {
 }
 
 type financeUseCase struct {
-	settingsRepo   domain.PlatformSettingsRepository
-	payoutRepo     domain.PayoutRepository
-	ledgerRepo     domain.LedgerRepository
-	organizerRepo  domain.OrganizerRepository
-	userRepo       domain.UserRepository
-	eventRepo      domain.EventRepository
-	assignmentRepo domain.EventAssignmentRepository
-	bookingRepo    domain.BookingRepository
+	settingsRepo    domain.PlatformSettingsRepository
+	payoutRepo      domain.PayoutRepository
+	ledgerRepo      domain.LedgerRepository
+	organizerRepo   domain.OrganizerRepository
+	userRepo        domain.UserRepository
+	eventRepo       domain.EventRepository
+	assignmentRepo  domain.EventAssignmentRepository
+	bookingRepo     domain.BookingRepository
 	ticketRepo      domain.TicketRepository
 	refundRepo      domain.RefundRequestRepository
 	emailDispatcher worker.EmailDispatcher
@@ -791,18 +791,18 @@ func (u *financeUseCase) CreateRefundRequest(ctx context.Context, userID uuid.UU
 	refundToAttendee := booking.TotalMinor - platformFeeKept
 
 	req := &domain.RefundRequest{
-		ID:                     uuid.New(),
-		BookingID:              booking.ID,
-		UserID:                 userID,
-		OrganizerID:            profile.ID,
-		AmountMinor:            booking.TotalMinor,
-		Currency:               booking.Currency,
-		PlatformFeeKeptMinor:   platformFeeKept,
-		RefundToAttendeeMinor:  refundToAttendee,
-		Status:                 domain.RefundPending,
-		RequestedAt:            now,
-		CreatedAt:              now,
-		UpdatedAt:              now,
+		ID:                    uuid.New(),
+		BookingID:             booking.ID,
+		UserID:                userID,
+		OrganizerID:           profile.ID,
+		AmountMinor:           booking.TotalMinor,
+		Currency:              booking.Currency,
+		PlatformFeeKeptMinor:  platformFeeKept,
+		RefundToAttendeeMinor: refundToAttendee,
+		Status:                domain.RefundPending,
+		RequestedAt:           now,
+		CreatedAt:             now,
+		UpdatedAt:             now,
 	}
 
 	if err := u.refundRepo.Create(ctx, req); err != nil {

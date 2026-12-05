@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/metrics"
 	"github.com/gin-gonic/gin"
+	"github.com/switch247/ticket-sales-and-event-booking-system/api/pkg/metrics"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/propagation"
