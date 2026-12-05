@@ -257,7 +257,7 @@ func applyEventSearch(query *gorm.DB, search string) *gorm.DB {
 	}
 	like := "%" + term + "%"
 	return query.Where(
-		`(title ILIKE ? OR venue ILIKE ? OR COALESCE(city, '') ILIKE ? OR description ILIKE ? OR array_to_string(tags, ' ') ILIKE ? OR word_similarity(?, title) > 0.3 OR word_similarity(?, venue) > 0.35)`,
+		`(title ILIKE ? OR venue ILIKE ? OR COALESCE(city, '') ILIKE ? OR description ILIKE ? OR COALESCE(tags::text, '') ILIKE ? OR word_similarity(?, title) > 0.3 OR word_similarity(?, venue) > 0.35)`,
 		like, like, like, like, like, term, term,
 	)
 }
