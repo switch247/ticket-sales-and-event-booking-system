@@ -2,15 +2,15 @@
   "title": "TicketFlow API & Operations",
   "uid": "ticketflow-overview",
   "schemaVersion": 39,
-  "version": 1,
-  "refresh": "10s",
-  "time": { "from": "now-1h", "to": "now" },
+  "version": 2,
+  "refresh": "5s",
+  "time": { "from": "now-30m", "to": "now" },
   "panels": [
     {
       "id": 1,
       "type": "timeseries",
-      "title": "HTTP Request Rate (req/s)",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "title": "HTTP Request Rate (req/s by method)",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
       "targets": [
         {
           "expr": "sum(rate(ticketflow_http_requests_total[1m])) by (method)",
@@ -21,9 +21,13 @@
     {
       "id": 2,
       "type": "timeseries",
-      "title": "HTTP Latency p95 / p50 (seconds)",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "title": "HTTP Latency Percentiles (seconds)",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 0 },
       "targets": [
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(ticketflow_http_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p99"
+        },
         {
           "expr": "histogram_quantile(0.95, sum(rate(ticketflow_http_request_duration_seconds_bucket[5m])) by (le))",
           "legendFormat": "p95"
@@ -37,20 +41,32 @@
     {
       "id": 3,
       "type": "timeseries",
-      "title": "HTTP Responses by Status Class",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "title": "HTTP Responses by Status Code",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 0 },
       "targets": [
         {
           "expr": "sum(rate(ticketflow_http_requests_total[1m])) by (status)",
-          "legendFormat": "{{status}}"
+          "legendFormat": "HTTP {{status}}"
         }
       ]
     },
     {
       "id": 4,
+      "type": "bargauge",
+      "title": "Top Endpoints by Total Requests",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "expr": "topk(6, sum(ticketflow_http_requests_total) by (route))",
+          "legendFormat": "{{route}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
       "type": "timeseries",
       "title": "Go Goroutines & In-Flight Requests",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 },
       "targets": [
         {
           "expr": "go_goroutines",
@@ -63,38 +79,74 @@
       ]
     },
     {
-      "id": 5,
-      "type": "stat",
-      "title": "Bookings Created (Total)",
-      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 16 },
-      "targets": [
-        {
-          "expr": "sum(ticketflow_bookings_created_total) or vector(0)",
-          "legendFormat": "bookings"
-        }
-      ]
-    },
-    {
       "id": 6,
-      "type": "stat",
-      "title": "Payments Processed (Total)",
-      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 16 },
+      "type": "timeseries",
+      "title": "PostgreSQL Pool & Go Heap Memory",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 },
       "targets": [
         {
-          "expr": "sum(ticketflow_payments_total) or vector(0)",
-          "legendFormat": "payments"
+          "expr": "go_sql_open_connections",
+          "legendFormat": "pg open"
+        },
+        {
+          "expr": "go_sql_in_use_connections",
+          "legendFormat": "pg in-use"
+        },
+        {
+          "expr": "go_sql_idle_connections",
+          "legendFormat": "pg idle"
+        },
+        {
+          "expr": "go_memstats_heap_alloc_bytes / 1024 / 1024",
+          "legendFormat": "heap MB"
         }
       ]
     },
     {
       "id": 7,
       "type": "stat",
-      "title": "Gate Check-Ins (Total)",
-      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 16 },
+      "title": "Bookings Created (by Channel)",
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 16 },
       "targets": [
         {
-          "expr": "sum(ticketflow_checkins_total) or vector(0)",
-          "legendFormat": "checkins"
+          "expr": "sum(ticketflow_bookings_created_total) by (channel) or vector(0)",
+          "legendFormat": "{{channel}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Payments Processed (by Status)",
+      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 16 },
+      "targets": [
+        {
+          "expr": "sum(ticketflow_payments_total) by (status) or vector(0)",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Gate Check-Ins (by Outcome)",
+      "gridPos": { "h": 6, "w": 6, "x": 12, "y": 16 },
+      "targets": [
+        {
+          "expr": "sum(ticketflow_checkins_total) by (result) or vector(0)",
+          "legendFormat": "{{result}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Payouts (by Status)",
+      "gridPos": { "h": 6, "w": 6, "x": 18, "y": 16 },
+      "targets": [
+        {
+          "expr": "sum(ticketflow_payouts_total) by (status) or vector(0)",
+          "legendFormat": "{{status}}"
         }
       ]
     }
