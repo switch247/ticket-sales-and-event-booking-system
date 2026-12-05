@@ -1,11 +1,13 @@
 import { Link, Outlet } from "@tanstack/react-router"
 import { Ticket } from "lucide-react"
 import type { ReactNode } from "react"
+import { useTranslation } from "react-i18next"
 
 import { SiteHeader } from "@/components/layout/site-header"
 import { appConfig } from "@/config/app"
 
 export function PublicLayout({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader />
@@ -22,18 +24,17 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               </span>
             </Link>
             <p className="text-sm text-muted-foreground">
-              {appConfig.description} Instant QR ticketing, local payments, and
-              seamless gate entry.
+              {t("footer.summary")}
             </p>
 
           </div>
 
           <div className="space-y-2.5 text-sm">
-            <p className="font-semibold text-foreground">Explore</p>
+            <p className="font-semibold text-foreground">{t("footer.explore")}</p>
             <ul className="space-y-2 text-muted-foreground">
               <li>
                 <Link to="/events" className="hover:text-foreground transition-colors">
-                  All Events
+                  {t("footer.allEvents")}
                 </Link>
               </li>
               <li>
@@ -42,7 +43,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                   search={{ category: "concert" }}
                   className="hover:text-foreground transition-colors"
                 >
-                  Concerts &amp; Music
+                  {t("footer.concerts")}
                 </Link>
               </li>
               <li>
@@ -51,50 +52,50 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                   search={{ category: "conference" }}
                   className="hover:text-foreground transition-colors"
                 >
-                  Conferences &amp; Tech
+                  {t("footer.conferences")}
                 </Link>
               </li>
             </ul>
           </div>
 
           <div className="space-y-2.5 text-sm">
-            <p className="font-semibold text-foreground">Account</p>
+            <p className="font-semibold text-foreground">{t("footer.account")}</p>
             <ul className="space-y-2 text-muted-foreground">
               <li>
                 <Link to="/bookings" className="hover:text-foreground transition-colors">
-                  My Bookings
+                  {t("nav.myBookings")}
                 </Link>
               </li>
               <li>
                 <Link to="/login" className="hover:text-foreground transition-colors">
-                  Sign in
+                  {t("nav.login")}
                 </Link>
               </li>
               <li>
                 <Link to="/register" className="hover:text-foreground transition-colors">
-                  Create an account
+                  {t("home.createAccount")}
                 </Link>
               </li>
             </ul>
           </div>
 
           <div className="space-y-2.5 text-sm">
-            <p className="font-semibold text-foreground">For Organizers</p>
+            <p className="font-semibold text-foreground">{t("footer.forOrganizers")}</p>
             <p className="text-muted-foreground">
-              Publish events, manage tiers, and track real-time sales.
+              {t("footer.organizerSummary")}
             </p>
             <Link
               to="/register"
               className="inline-flex items-center rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
             >
-              Host an Event
+              {t("footer.hostEvent")}
             </Link>
           </div>
         </div>
 
         <div className="container mt-10 flex flex-col items-center justify-between gap-3 border-t pt-6 text-xs text-muted-foreground sm:flex-row">
           <p className="text-xs text-muted-foreground">
-            © {new Date().getFullYear()} {appConfig.name}. All rights reserved.
+            © {new Date().getFullYear()} {appConfig.name}. {t("footer.rights")}
           </p>
           <p>
             {appConfig.locales.length} locales · {appConfig.currency} ·{" "}

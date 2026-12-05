@@ -143,7 +143,7 @@ export function HomePage() {
               <div className="space-y-5 md:col-span-7">
                 <div className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/15 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-primary">
                   <Sparkles className="h-3.5 w-3.5" />
-                  Featured · {getCategoryLabel(activeHero.category)}
+                  {t("home.featured", { defaultValue: "Featured" })} · {getCategoryLabel(activeHero.category)}
                 </div>
 
                 <h1 className="font-display text-3xl font-bold uppercase tracking-tight text-foreground dark:text-white sm:text-5xl">
@@ -183,7 +183,7 @@ export function HomePage() {
                       params={{ eventId: activeHero.id }}
                     >
                       <Ticket className="h-4 w-4" />
-                      Get Tickets
+                      {t("home.getTickets", { defaultValue: "Get Tickets" })}
                     </Link>
                   </Button>
                   <Button
@@ -312,15 +312,15 @@ export function HomePage() {
             <div>
               <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-primary">
                 <Flame className="h-3.5 w-3.5" />
-                Trending Now
+                {t("home.trendingNow", { defaultValue: "Trending Now" })}
               </p>
               <h2 className="font-display mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
-                Popular Right Now
+                {t("home.popularRightNow", { defaultValue: "Popular Right Now" })}
               </h2>
             </div>
             <Button asChild variant="ghost" className="gap-1.5 rounded-full">
               <Link to="/events" search={{ sort: "trending" }}>
-                View Trending
+                {t("home.viewTrending", { defaultValue: "View Trending" })}
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </Button>
@@ -338,15 +338,15 @@ export function HomePage() {
         <div className="mb-6 flex items-end justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-primary">
-              Featured
+              {t("home.featured", { defaultValue: "Featured" })}
             </p>
             <h2 className="font-display mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
-              Don&apos;t Miss Out
+              {t("home.dontMissOut", { defaultValue: "Don't Miss Out" })}
             </h2>
           </div>
           <Button asChild variant="ghost" className="gap-1.5 rounded-full">
             <Link to="/events">
-              View All
+              {t("home.viewAll", { defaultValue: "View All" })}
               <ArrowRight className="h-4 w-4" />
             </Link>
           </Button>
