@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query"
 import { Loader2, Plus, Wallet } from "lucide-react"
 import { useState, type FormEvent } from "react"
 import { useTranslation } from "react-i18next"
@@ -51,6 +52,14 @@ export function RequestPayoutModal({
   const [amountETB, setAmountETB] = useState("")
   const [submitting, setSubmitting] = useState(false)
 
+  const publicSettingsQuery = useQuery({
+    queryKey: ["public-settings"],
+    queryFn: () => financeApi.getPublicSettings(),
+    staleTime: 60_000,
+  })
+  const defaultCurrency = publicSettingsQuery.data?.default_currency ?? "ETB"
+  const exchangeRates = publicSettingsQuery.data?.exchange_rates
+
   const activeCurrency =
     balances.find((b) => b.currency === selectedCurrency)?.currency ??
     balances[0]?.currency ??
@@ -58,6 +67,13 @@ export function RequestPayoutModal({
   const activeAvailableMinor =
     balances.find((b) => b.currency === activeCurrency)?.available_minor ??
     availableMinor
+  const rateToDefault =
+    activeCurrency !== defaultCurrency ? exchangeRates?.[activeCurrency] : undefined
+  const parsedAmount = Number(amountETB)
+  const convertedDefaultMinor =
+    rateToDefault && Number.isFinite(parsedAmount) && parsedAmount > 0
+      ? Math.round(parsedAmount * rateToDefault * 100)
+      : null
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -190,8 +206,8 @@ export function RequestPayoutModal({
           <div className="space-y-2">
             <Label htmlFor="payout-amount">
               {t("orgFinance.amountCurrency", {
-                currency,
-                defaultValue: `Amount (${currency})`,
+                currency: activeCurrency,
+                defaultValue: `Amount (${activeCurrency})`,
               })}
             </Label>
             <Input
@@ -203,6 +219,14 @@ export function RequestPayoutModal({
               value={amountETB}
               onChange={(e) => setAmountETB(e.target.value)}
             />
+            {rateToDefault ? (
+              <p className="text-xs text-muted-foreground">
+                {convertedDefaultMinor !== null
+                  ? `≈ ${formatCurrency(convertedDefaultMinor, defaultCurrency)} `
+                  : ""}
+                (1 {activeCurrency} = {rateToDefault.toFixed(2)} {defaultCurrency})
+              </p>
+            ) : null}
           </div>
 
           <DialogFooter>

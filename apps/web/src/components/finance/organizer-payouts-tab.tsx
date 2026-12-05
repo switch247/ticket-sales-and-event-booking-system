@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query"
 import { Plus, Wallet, XCircle } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -41,6 +42,14 @@ export function OrganizerPayoutsTab({
   const { t } = useTranslation()
   const [cancelTarget, setCancelTarget] = useState<PayoutRequest | null>(null)
   const [cancelling, setCancelling] = useState(false)
+
+  const publicSettingsQuery = useQuery({
+    queryKey: ["public-settings"],
+    queryFn: () => financeApi.getPublicSettings(),
+    staleTime: 60_000,
+  })
+  const defaultCurrency = publicSettingsQuery.data?.default_currency ?? "ETB"
+  const exchangeRates = publicSettingsQuery.data?.exchange_rates
 
   async function handleConfirmCancel() {
     if (!cancelTarget) return
@@ -100,12 +109,37 @@ export function OrganizerPayoutsTab({
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
               >
                 <div>
-                  <span className="font-semibold">
-                    {formatCurrency(req.amount_minor, req.currency)}
-                  </span>
-                  <span className="ml-2 text-xs text-muted-foreground">
-                    Requested {formatDateTime(req.requested_at)}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">
+                      {formatCurrency(req.amount_minor, req.currency)}
+                    </span>
+                    {req.currency !== defaultCurrency &&
+                    exchangeRates?.[req.currency] ? (
+                      <span className="text-xs text-muted-foreground">
+                        (≈{" "}
+                        {formatCurrency(
+                          Math.round(
+                            req.amount_minor * exchangeRates[req.currency],
+                          ),
+                          defaultCurrency,
+                        )}
+                        )
+                      </span>
+                    ) : null}
+                    <span className="text-xs text-muted-foreground">
+                      Requested {formatDateTime(req.requested_at)}
+                    </span>
+                  </div>
+                  {req.disbursement_ref ? (
+                    <p className="mt-1 font-mono text-xs text-muted-foreground">
+                      Ref: {req.disbursement_ref}
+                    </p>
+                  ) : null}
+                  {req.failure_reason ? (
+                    <p className="mt-1 text-xs text-destructive">
+                      Failure: {req.failure_reason}
+                    </p>
+                  ) : null}
                   {req.admin_notes ? (
                     <p className="mt-1 text-xs text-muted-foreground">
                       Admin note: {req.admin_notes}
@@ -117,7 +151,7 @@ export function OrganizerPayoutsTab({
                     variant={
                       req.status === "approved"
                         ? "default"
-                        : req.status === "rejected"
+                        : req.status === "rejected" || req.status === "failed"
                           ? "destructive"
                           : "secondary"
                     }

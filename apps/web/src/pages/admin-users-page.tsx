@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { useAuth } from "@/app/auth-context"
 import { DataTable, type DataColumn } from "@/components/data/data-table"
 import { Pagination } from "@/components/data/pagination"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -14,6 +15,38 @@ import { financeApi, type AdminUser } from "@/lib/finance-api"
 
 const ROLES: Role[] = ["attendee", "organizer", "pos", "scanner", "admin"]
 
+function getRoleChangeImpact(oldRole: Role, newRole: Role): string {
+  const impacts: string[] = []
+  if (oldRole === "organizer") {
+    impacts.push(
+      "Demoting an organizer is blocked if they own events or have non-zero balances.",
+    )
+  }
+  if (oldRole === "pos" || oldRole === "scanner") {
+    if (newRole !== "pos" && newRole !== "scanner") {
+      impacts.push(
+        "Their organizer affiliation and all event staff assignments will be cleared.",
+      )
+    }
+  }
+  if (newRole === "organizer") {
+    impacts.push(
+      "A pending organizer profile will be created if needed (approval is still required to publish events).",
+    )
+  }
+  if (newRole === "admin") {
+    impacts.push(
+      "Grants full platform administrator access including finance, payouts, and user management.",
+    )
+  }
+  if (impacts.length === 0) {
+    impacts.push(
+      "Their portal access and API permissions will change immediately.",
+    )
+  }
+  return impacts.join(" ")
+}
+
 export function AdminUsersPage() {
   const { t } = useTranslation()
   const { user: currentUser } = useAuth()
@@ -21,6 +54,10 @@ export function AdminUsersPage() {
   const [roleFilter, setRoleFilter] = useState<string>("")
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(20)
+  const [pendingRoleChange, setPendingRoleChange] = useState<{
+    user: AdminUser
+    newRole: Role
+  } | null>(null)
 
   const usersQuery = useQuery({
     queryKey: ["admin-users", roleFilter, page, limit],
@@ -67,15 +104,27 @@ export function AdminUsersPage() {
             disabled={self || updateUserMutation.isPending}
             className="h-8 rounded-md border border-input bg-background px-2 text-xs capitalize disabled:opacity-50"
             value={u.role}
-            onChange={(e) =>
-              updateUserMutation.mutate({
-                id: u.id,
-                role: e.target.value as Role,
-              })
-            }
+            onChange={(e) => {
+              const nextRole = e.target.value as Role
+              if (nextRole === u.role) return
+              if (
+                (nextRole === "pos" || nextRole === "scanner") &&
+                !u.organizer_id
+              ) {
+                toast.error(
+                  "POS and scanner accounts require an organizer link. Create staff from the organizer workspace instead.",
+                )
+                return
+              }
+              setPendingRoleChange({ user: u, newRole: nextRole })
+            }}
           >
             {ROLES.map((r) => (
-              <option key={r} value={r}>
+              <option
+                key={r}
+                value={r}
+                disabled={(r === "pos" || r === "scanner") && !u.organizer_id}
+              >
                 {r}
               </option>
             ))}
@@ -186,6 +235,34 @@ export function AdminUsersPage() {
           />
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={Boolean(pendingRoleChange)}
+        onOpenChange={(open) => {
+          if (!open) setPendingRoleChange(null)
+        }}
+        title={
+          pendingRoleChange
+            ? `Change role: ${pendingRoleChange.user.role} → ${pendingRoleChange.newRole}?`
+            : "Confirm role change"
+        }
+        description={
+          pendingRoleChange
+            ? `User: ${pendingRoleChange.user.email}. ${getRoleChangeImpact(pendingRoleChange.user.role, pendingRoleChange.newRole)}`
+            : ""
+        }
+        confirmLabel="Confirm Role Change"
+        variant={pendingRoleChange?.newRole === "admin" ? "destructive" : "default"}
+        loading={updateUserMutation.isPending}
+        onConfirm={async () => {
+          if (!pendingRoleChange) return
+          await updateUserMutation.mutateAsync({
+            id: pendingRoleChange.user.id,
+            role: pendingRoleChange.newRole,
+          })
+          setPendingRoleChange(null)
+        }}
+      />
     </div>
   )
 }

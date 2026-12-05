@@ -6,7 +6,6 @@ import { toast } from "sonner"
 
 import { DataTable, type DataColumn } from "@/components/data/data-table"
 import { Pagination } from "@/components/data/pagination"
-import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -30,8 +29,21 @@ export function AdminPayoutsPage() {
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(20)
   const [approveTarget, setApproveTarget] = useState<PayoutRequest | null>(null)
+  const [approveNotes, setApproveNotes] = useState("")
+  const [simulateOutcome, setSimulateOutcome] = useState<
+    "succeed" | "bank_timeout" | "account_mismatch"
+  >("succeed")
+  const [asyncMode, setAsyncMode] = useState(false)
   const [rejectTarget, setRejectTarget] = useState<PayoutRequest | null>(null)
   const [rejectNotes, setRejectNotes] = useState("")
+
+  const publicSettingsQuery = useQuery({
+    queryKey: ["public-settings"],
+    queryFn: () => financeApi.getPublicSettings(),
+    staleTime: 60_000,
+  })
+  const defaultCurrency = publicSettingsQuery.data?.default_currency ?? "ETB"
+  const exchangeRates = publicSettingsQuery.data?.exchange_rates
 
   const payoutsQuery = useQuery({
     queryKey: ["admin-payouts", status, page, limit],
@@ -40,9 +52,30 @@ export function AdminPayoutsPage() {
   })
 
   const approveMutation = useMutation({
-    mutationFn: (id: string) => financeApi.approvePayout(id),
-    onSuccess: async () => {
-      toast.success("Payout approved and posted to ledger")
+    mutationFn: (vars: {
+      id: string
+      notes?: string
+      outcome: "succeed" | "bank_timeout" | "account_mismatch"
+      asyncMode: boolean
+    }) =>
+      financeApi.approvePayout(
+        vars.id,
+        vars.notes,
+        vars.outcome,
+        vars.asyncMode,
+      ),
+    onSuccess: async (res) => {
+      if (res.status === "processing") {
+        toast.info("Payout queued for asynchronous disbursement")
+      } else if (res.status === "failed") {
+        toast.error(res.failure_reason || "Simulated disbursement failed")
+      } else {
+        toast.success("Payout approved and posted to ledger")
+      }
+      setApproveTarget(null)
+      setApproveNotes("")
+      setSimulateOutcome("succeed")
+      setAsyncMode(false)
       await queryClient.invalidateQueries({ queryKey: ["admin-payouts"] })
       await queryClient.invalidateQueries({ queryKey: ["admin-dashboard"] })
     },
@@ -80,11 +113,22 @@ export function AdminPayoutsPage() {
     {
       key: "amount",
       header: "Amount",
-      render: (p) => (
-        <span className="font-semibold">
-          {formatCurrency(p.amount_minor, p.currency)}
-        </span>
-      ),
+      render: (p) => {
+        const rate =
+          p.currency !== defaultCurrency ? exchangeRates?.[p.currency] : undefined
+        return (
+          <div>
+            <span className="font-semibold">
+              {formatCurrency(p.amount_minor, p.currency)}
+            </span>
+            {rate ? (
+              <p className="text-xs text-muted-foreground">
+                ≈ {formatCurrency(Math.round(p.amount_minor * rate), defaultCurrency)}
+              </p>
+            ) : null}
+          </div>
+        )
+      },
     },
     {
       key: "status",
@@ -94,7 +138,7 @@ export function AdminPayoutsPage() {
           variant={
             p.status === "approved"
               ? "default"
-              : p.status === "rejected"
+              : p.status === "rejected" || p.status === "failed"
                 ? "destructive"
                 : "secondary"
           }
@@ -115,11 +159,17 @@ export function AdminPayoutsPage() {
     },
     {
       key: "notes",
-      header: "Notes",
+      header: "Notes / Reference",
       render: (p) => (
-        <span className="text-xs text-muted-foreground">
-          {p.admin_notes ?? "—"}
-        </span>
+        <div className="space-y-0.5 text-xs text-muted-foreground">
+          <p>{p.admin_notes ?? "—"}</p>
+          {p.disbursement_ref ? (
+            <p className="font-mono text-[11px]">Ref: {p.disbursement_ref}</p>
+          ) : null}
+          {p.failure_reason ? (
+            <p className="text-destructive">{p.failure_reason}</p>
+          ) : null}
+        </div>
       ),
     },
     {
@@ -174,7 +224,7 @@ export function AdminPayoutsPage() {
             {t("adminPayouts.requests", { defaultValue: "Payout Requests" })} ({total})
           </CardTitle>
           <div className="flex flex-wrap gap-1.5">
-            {["pending", "approved", "rejected", "cancelled", ""].map((st) => (
+            {["pending", "processing", "approved", "failed", "rejected", "cancelled", ""].map((st) => (
               <Button
                 key={st || "all"}
                 size="sm"
@@ -208,25 +258,115 @@ export function AdminPayoutsPage() {
         </CardContent>
       </Card>
 
-      <ConfirmDialog
+      <Dialog
         open={Boolean(approveTarget)}
         onOpenChange={(open) => {
           if (!open) setApproveTarget(null)
         }}
-        title="Approve payout request?"
-        description={
-          approveTarget
-            ? `Approve ${formatCurrency(approveTarget.amount_minor, approveTarget.currency)} payout and post the disbursement to the ledger?`
-            : ""
-        }
-        confirmLabel="Approve Payout"
-        loading={approveMutation.isPending}
-        onConfirm={async () => {
-          if (!approveTarget) return
-          await approveMutation.mutateAsync(approveTarget.id)
-          setApproveTarget(null)
-        }}
-      />
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Approve & Disburse Payout</DialogTitle>
+            <DialogDescription>
+              {approveTarget ? (
+                <>
+                  Disburse{" "}
+                  <span className="font-semibold text-foreground">
+                    {formatCurrency(
+                      approveTarget.amount_minor,
+                      approveTarget.currency,
+                    )}
+                  </span>
+                  {approveTarget.currency !== defaultCurrency &&
+                  exchangeRates?.[approveTarget.currency]
+                    ? ` (≈ ${formatCurrency(
+                        Math.round(
+                          approveTarget.amount_minor *
+                            exchangeRates[approveTarget.currency],
+                        ),
+                        defaultCurrency,
+                      )} at 1 ${approveTarget.currency} = ${exchangeRates[
+                        approveTarget.currency
+                      ].toFixed(2)} ${defaultCurrency})`
+                    : ""}
+                  .
+                </>
+              ) : (
+                ""
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!approveTarget) return
+              approveMutation.mutate({
+                id: approveTarget.id,
+                notes: approveNotes.trim() || undefined,
+                outcome: simulateOutcome,
+                asyncMode,
+              })
+            }}
+          >
+            <div className="space-y-2">
+              <Label htmlFor="approve-outcome">
+                Simulated Gateway Outcome
+              </Label>
+              <select
+                id="approve-outcome"
+                value={simulateOutcome}
+                onChange={(e) =>
+                  setSimulateOutcome(
+                    e.target.value as
+                      | "succeed"
+                      | "bank_timeout"
+                      | "account_mismatch",
+                  )
+                }
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              >
+                <option value="succeed">Succeed (Instant / Async Settlement)</option>
+                <option value="bank_timeout">Simulate Bank Timeout (Fail & Release)</option>
+                <option value="account_mismatch">Simulate Account Mismatch (Fail & Release)</option>
+              </select>
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={asyncMode}
+                onChange={(e) => setAsyncMode(e.target.checked)}
+                className="h-4 w-4 rounded border-input"
+              />
+              Process asynchronously (starts in processing state)
+            </label>
+            <div className="space-y-2">
+              <Label htmlFor="approve-notes">Administrator Notes</Label>
+              <Input
+                id="approve-notes"
+                value={approveNotes}
+                onChange={(e) => setApproveNotes(e.target.value)}
+                placeholder="Optional settlement note"
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setApproveTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={approveMutation.isPending}>
+                {approveMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : null}
+                Confirm Disbursement
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={Boolean(rejectTarget)}

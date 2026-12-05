@@ -4,7 +4,13 @@ import type { Event } from "@/lib/catalog-api"
 import type { Booking } from "@/lib/sales-api"
 
 export type PayoutAccountType = "bank" | "wallet"
-export type PayoutStatus = "pending" | "approved" | "rejected" | "cancelled"
+export type PayoutStatus =
+  | "pending"
+  | "processing"
+  | "approved"
+  | "rejected"
+  | "cancelled"
+  | "failed"
 
 export type InstitutionOption = {
   code: string
@@ -78,6 +84,8 @@ export type PayoutRequest = {
   currency: string
   status: PayoutStatus
   admin_notes?: string
+  disbursement_ref?: string
+  failure_reason?: string
   requested_at: string
   reviewed_by?: string
   reviewed_at?: string
@@ -361,10 +369,19 @@ export const financeApi = {
     return apiFetchWithMeta<PayoutRequest[]>(`/admin/payouts?${qs.toString()}`)
   },
 
-  approvePayout(id: string, admin_notes?: string) {
+  approvePayout(
+    id: string,
+    admin_notes?: string,
+    simulate_outcome?: "succeed" | "bank_timeout" | "account_mismatch",
+    asyncMode?: boolean,
+  ) {
     return apiFetch<PayoutRequest>(`/admin/payouts/${id}/approve`, {
       method: "POST",
-      body: JSON.stringify({ admin_notes }),
+      body: JSON.stringify({
+        admin_notes,
+        simulate_outcome,
+        async: asyncMode,
+      }),
     })
   },
 
