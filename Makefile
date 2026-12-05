@@ -85,8 +85,8 @@ web-test: ## Run Vitest frontend tests
 test-unit: ## Run Go unit tests (mocked, no DB)
 	cd apps/api && go test -count=1 ./tests/unit/...
 
-test-integration: ## Run Go PostgreSQL integration & concurrency tests
-	cd apps/api && go test -v -count=1 ./tests/integration/...
+test-integration: ## Run Go PostgreSQL integration & concurrency tests with explicit summary
+	cd apps/api && go test -v -count=1 ./tests/integration/... | awk '/^--- PASS:/{p++} /^--- FAIL:/{f++} {print} END{printf "\nIntegration Summary: %d passed, %d failed\n", p+0, f+0; if (f>0) exit 1}'
 
 test-all: test-unit test-integration web-lint web-build web-test ## Run all backend + frontend checks
 
