@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { useSearch } from "@tanstack/react-router"
 import { RotateCcw, Search, SlidersHorizontal, X } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Pagination } from "@/components/data/pagination"
@@ -29,6 +29,8 @@ export function EventsPage() {
     sort?: EventSortOption
   }
 
+  const [searchInput, setSearchInput] = useState("")
+  const searchTimerRef = useRef<number | null>(null)
   const [filter, setFilter] = useState<EventFilterRequest>({
     search: "",
     from: undefined,
@@ -66,6 +68,7 @@ export function EventsPage() {
 
   const hasActiveFilters = Boolean(
     filter.search ||
+      searchInput ||
       effectiveCategory ||
       filter.from ||
       filter.to ||
@@ -77,6 +80,11 @@ export function EventsPage() {
   )
 
   function resetFilters() {
+    if (searchTimerRef.current !== null) {
+      window.clearTimeout(searchTimerRef.current)
+      searchTimerRef.current = null
+    }
+    setSearchInput("")
     setCategoryOverride({
       forParam: searchParams.category,
       value: undefined,
@@ -140,23 +148,34 @@ export function EventsPage() {
             <Input
               className="h-10 rounded-full pl-10 pr-9"
               placeholder={t("events.searchPlaceholder")}
-              value={filter.search ?? ""}
+              value={searchInput}
               onChange={(e) => {
                 const value = e.target.value
-                setFilter((prev) => ({
-                  ...prev,
-                  search: value,
-                  page: 1,
-                }))
+                setSearchInput(value)
+                if (searchTimerRef.current !== null) {
+                  window.clearTimeout(searchTimerRef.current)
+                }
+                searchTimerRef.current = window.setTimeout(() => {
+                  setFilter((prev) => ({
+                    ...prev,
+                    search: value,
+                    page: 1,
+                  }))
+                }, 250)
               }}
             />
-            {filter.search ? (
+            {searchInput ? (
               <button
                 type="button"
                 aria-label={t("events.clearSearch", { defaultValue: "Clear search" })}
-                onClick={() =>
+                onClick={() => {
+                  if (searchTimerRef.current !== null) {
+                    window.clearTimeout(searchTimerRef.current)
+                    searchTimerRef.current = null
+                  }
+                  setSearchInput("")
                   setFilter((prev) => ({ ...prev, search: "", page: 1 }))
-                }
+                }}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
                 <X className="h-4 w-4" />
