@@ -1,4 +1,4 @@
-import { fileURLToPath, URL } from "node:url"
+import path from "node:path"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vitest/config"
 
@@ -6,13 +6,16 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
   test: {
     environment: "jsdom",
-    globals: true,
-    setupFiles: "./src/test/setup.ts",
+    setupFiles: ["./src/test/setup.ts"],
+    include: [
+      "src/test/unit/**/*.test.{ts,tsx}",
+      "src/test/integration/**/*.test.{ts,tsx}",
+    ],
+    exclude: ["src/test/e2e/**", "node_modules/**", "dist/**"],
   },
 })
-
