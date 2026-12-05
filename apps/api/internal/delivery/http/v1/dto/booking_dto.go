@@ -68,6 +68,7 @@ type BookingResponse struct {
 	Payments         []PaymentResponse     `json:"payments,omitempty"`
 	TicketsTotal     int64                 `json:"tickets_total"`
 	TicketsCheckedIn int64                 `json:"tickets_checked_in"`
+	CheckoutURL      *string               `json:"checkout_url,omitempty"`
 }
 
 // TicketResponse represents an electronic ticket with its QR token.
@@ -143,6 +144,7 @@ func ToBookingResponse(b *domain.Booking, items []*domain.BookingItem, tickets [
 		CreatedAt:        b.CreatedAt,
 		TicketsTotal:     b.TicketsTotal,
 		TicketsCheckedIn: b.TicketsCheckedIn,
+		CheckoutURL:      b.CheckoutURL,
 	}
 
 	if items != nil {

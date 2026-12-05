@@ -50,6 +50,7 @@ type Booking struct {
 	Tickets          []*Ticket
 	TicketsTotal     int64
 	TicketsCheckedIn int64
+	CheckoutURL      *string
 }
 
 // IsPaid reports whether tickets may be issued for the booking.

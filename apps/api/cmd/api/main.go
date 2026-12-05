@@ -197,6 +197,11 @@ func main() {
 		uploadHandler = handler.NewUploadHandler(uploadUC)
 	}
 
+	webhookSecret := os.Getenv("PAYMENT_WEBHOOK_SECRET")
+	if webhookSecret == "" && cfg.App.Env != "production" {
+		webhookSecret = "dev-webhook-secret-change-me"
+	}
+
 	v1Handlers := v1.Handlers{
 		Auth:       handler.NewAuthHandler(authUC, cfg.JWT.CookieDomain, cfg.JWT.CookieSecure, cfg.JWT.RefreshExpiry),
 		Upload:     uploadHandler,
@@ -207,6 +212,7 @@ func main() {
 		Booking:    handler.NewBookingHandler(bookingUC),
 		Ticket:     handler.NewTicketHandler(bookingUC),
 		Finance:    handler.NewFinanceHandler(financeUC),
+		Webhook:    handler.NewWebhookHandler(bookingUC, webhookSecret),
 	}
 
 	tieredLimiters := ratelimit.NewTieredLimiters()

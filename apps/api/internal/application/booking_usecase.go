@@ -37,6 +37,9 @@ type BookingUseCase interface {
 	// ReleaseExpiredReservations marks pending bookings past their reservation window
 	// as expired and restores their reserved ticket inventory.
 	ReleaseExpiredReservations(ctx context.Context, now time.Time) (int64, error)
+	// SettlePaymentWebhook settles or records failure for a pending online booking
+	// when an external payment aggregator posts a signed webhook callback.
+	SettlePaymentWebhook(ctx context.Context, bookingID uuid.UUID, provider, providerRef string, status domain.PaymentStatus, failureReason string, processedAt time.Time) error
 }
 
 type CreateBookingInput struct {
@@ -326,6 +329,30 @@ func (u *bookingUseCase) PayBooking(ctx context.Context, bookingID uuid.UUID, ac
 	processedAt := chargeResult.ProcessedAt
 	if processedAt.IsZero() {
 		processedAt = time.Now().UTC()
+	}
+
+	// Hosted aggregator flow: payment is pending user action at checkout_url.
+	if chargeResult.Status == domain.PaymentPending {
+		pendingPay := &domain.Payment{
+			ID:             uuid.New(),
+			BookingID:      bookingID,
+			Method:         in.Method,
+			Status:         domain.PaymentPending,
+			AmountMinor:    booking.TotalMinor,
+			Currency:       booking.Currency,
+			Provider:       chargeResult.Provider,
+			IdempotencyKey: idempotencyKey,
+			CreatedAt:      processedAt,
+			UpdatedAt:      processedAt,
+		}
+		if dbErr := u.bookingTx.RecordPaymentAttempt(ctx, pendingPay); dbErr != nil {
+			return nil, dbErr
+		}
+		if chargeResult.CheckoutURL != "" {
+			url := chargeResult.CheckoutURL
+			booking.CheckoutURL = &url
+		}
+		return booking, nil
 	}
 
 	// If the payment failed, record the immutable failed attempt and keep the booking pending for retry.
@@ -844,6 +871,78 @@ func (u *bookingUseCase) ReleaseExpiredReservations(ctx context.Context, now tim
 		}
 	}
 	return released, nil
+}
+
+func (u *bookingUseCase) SettlePaymentWebhook(ctx context.Context, bookingID uuid.UUID, provider, providerRef string, status domain.PaymentStatus, failureReason string, processedAt time.Time) error {
+	booking, err := u.bookingRepo.FindByID(ctx, bookingID)
+	if err != nil {
+		return err
+	}
+	if booking.Status == domain.BookingPaid {
+		return nil // idempotent webhook delivery
+	}
+	if booking.Status != domain.BookingPending {
+		return domain.NewConflict("booking", "booking is not in a pending state")
+	}
+	if processedAt.IsZero() {
+		processedAt = time.Now().UTC()
+	}
+	if provider == "" {
+		provider = "http"
+	}
+
+	if status != domain.PaymentSucceeded {
+		reason := strings.TrimSpace(failureReason)
+		if reason == "" {
+			reason = "payment was declined by the aggregator"
+		}
+		failedPay := &domain.Payment{
+			ID:            uuid.New(),
+			BookingID:     bookingID,
+			Method:        domain.PaymentOnline,
+			Status:        domain.PaymentFailed,
+			AmountMinor:   booking.TotalMinor,
+			Currency:      booking.Currency,
+			Provider:      provider,
+			FailureReason: &reason,
+			CreatedAt:     processedAt,
+			UpdatedAt:     processedAt,
+		}
+		if err := u.bookingTx.RecordPaymentAttempt(ctx, failedPay); err != nil {
+			return err
+		}
+		metrics.PaymentsProcessedTotal.WithLabelValues(provider, string(domain.PaymentFailed)).Inc()
+		return nil
+	}
+
+	event, err := u.eventRepo.FindByID(ctx, booking.EventID)
+	if err != nil {
+		return err
+	}
+	payRecord := &domain.Payment{
+		ID:          uuid.New(),
+		BookingID:   bookingID,
+		Method:      domain.PaymentOnline,
+		Status:      domain.PaymentSucceeded,
+		AmountMinor: booking.TotalMinor,
+		Currency:    booking.Currency,
+		Provider:    provider,
+		PaidAt:      &processedAt,
+		CreatedAt:   processedAt,
+		UpdatedAt:   processedAt,
+	}
+	_, err = u.bookingTx.CompletePaymentTx(ctx, bookingID, event.OrganizerID, payRecord, processedAt, func() (string, string, error) {
+		qrToken, genErr := generateQRToken()
+		if genErr != nil {
+			return "", "", genErr
+		}
+		return generateTicketNumber(), qrToken, nil
+	})
+	if err != nil {
+		return err
+	}
+	metrics.PaymentsProcessedTotal.WithLabelValues(provider, string(domain.PaymentSucceeded)).Inc()
+	return nil
 }
 
 func (u *bookingUseCase) chargeOrDefault(ctx context.Context, req domain.ChargeRequest) (*domain.ChargeResult, error) {
