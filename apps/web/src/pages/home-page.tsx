@@ -134,10 +134,10 @@ export function HomePage() {
                 src={activeHero.cover_image_url}
                 alt=""
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-20 blur-xl dark:opacity-35"
+                className="pointer-events-none absolute inset-0 h-full w-full scale-105 object-cover opacity-50 blur-sm dark:opacity-55"
               />
             ) : null}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-background/95 via-background/85 to-background/60 dark:from-[#0B0D12] dark:via-[#14171F]/90 dark:to-[#14171F]/65" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-background/95 via-background/80 to-background/25 dark:from-[#0B0D12]/95 dark:via-[#14171F]/80 dark:to-[#14171F]/35" />
 
             <div className="relative grid items-center gap-8 p-6 sm:p-10 md:grid-cols-12 md:p-12">
               <div className="space-y-5 md:col-span-7">
@@ -200,11 +200,11 @@ export function HomePage() {
                 </div>
               </div>
 
-              <div className="hidden md:col-span-5 md:flex md:justify-end">
+              <div className="hidden md:col-span-5 md:flex md:justify-end md:pr-2">
                 <Link
                   to="/events/$eventId"
                   params={{ eventId: activeHero.id }}
-                  className="group relative aspect-[3/4] w-72 overflow-hidden rounded-2xl border border-border/60 bg-muted shadow-2xl transition-transform duration-300 hover:-translate-y-1 dark:border-white/15 dark:bg-zinc-900"
+                  className="group relative aspect-[3/4] w-72 -rotate-3 overflow-hidden rounded-2xl border border-border/70 bg-muted shadow-2xl ring-1 ring-black/10 transition-transform duration-300 hover:-translate-y-1 hover:rotate-0 dark:border-white/20 dark:bg-zinc-900 dark:ring-white/15"
                 >
                   {activeHero.cover_image_url ? (
                     <img
