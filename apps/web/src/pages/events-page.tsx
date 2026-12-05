@@ -11,11 +11,13 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { PriceRangeSlider } from "@/components/ui/price-range-slider"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   catalogApi,
   type EventCategory,
   type EventFilterRequest,
+  type EventSortOption,
 } from "@/lib/catalog-api"
 import { useEventCategories } from "@/lib/constants"
 
@@ -24,13 +26,16 @@ export function EventsPage() {
   const categories = useEventCategories()
   const searchParams = useSearch({ strict: false }) as {
     category?: EventCategory
-    sort?: "date" | "trending" | "featured"
+    sort?: EventSortOption
   }
 
   const [filter, setFilter] = useState<EventFilterRequest>({
     search: "",
     from: undefined,
     to: undefined,
+    min_price: undefined,
+    max_price: undefined,
+    age_limit: undefined,
     sort: searchParams.sort ?? "date",
     include_expired: false,
     page: 1,
@@ -64,6 +69,9 @@ export function EventsPage() {
       effectiveCategory ||
       filter.from ||
       filter.to ||
+      filter.min_price !== undefined ||
+      filter.max_price !== undefined ||
+      filter.age_limit !== undefined ||
       filter.include_expired ||
       (filter.sort && filter.sort !== "date"),
   )
@@ -77,6 +85,9 @@ export function EventsPage() {
       search: "",
       from: undefined,
       to: undefined,
+      min_price: undefined,
+      max_price: undefined,
+      age_limit: undefined,
       sort: "date",
       include_expired: false,
       page: 1,
@@ -121,21 +132,23 @@ export function EventsPage() {
       </div>
 
       {/* Unified Filter & Category Toolbar */}
-      <div className="mt-6 space-y-4 rounded-2xl border bg-card/80 p-4 shadow-sm backdrop-blur">
-        <div className="grid gap-3 md:grid-cols-12">
-          <div className="relative md:col-span-5">
+      <div className="mt-6 space-y-4 rounded-2xl border bg-card/85 p-4 shadow-sm backdrop-blur sm:p-5">
+        {/* Row 1: Search, Date Range, Past Toggle, Sort */}
+        <div className="grid gap-3 lg:grid-cols-12">
+          <div className="relative lg:col-span-5">
             <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               className="h-10 rounded-full pl-10 pr-9"
               placeholder={t("events.searchPlaceholder")}
               value={filter.search ?? ""}
-              onChange={(e) =>
+              onChange={(e) => {
+                const value = e.target.value
                 setFilter((prev) => ({
                   ...prev,
-                  search: e.currentTarget.value,
+                  search: value,
                   page: 1,
                 }))
-              }
+              }}
             />
             {filter.search ? (
               <button
@@ -151,7 +164,7 @@ export function EventsPage() {
             ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 md:col-span-7 md:justify-end">
+          <div className="flex flex-wrap items-center gap-2 lg:col-span-7 lg:justify-end">
             <DatePickerField
               value={filter.from ? filter.from.slice(0, 10) : undefined}
               placeholder={t("events.fromDate", { defaultValue: "From date" })}
@@ -178,7 +191,7 @@ export function EventsPage() {
               }
             />
 
-            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-input bg-background px-3.5 text-xs font-medium">
+            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-input bg-background px-3.5 text-xs font-medium transition-colors hover:bg-muted/50">
               <Checkbox
                 checked={Boolean(filter.include_expired)}
                 onCheckedChange={(checked) =>
@@ -198,24 +211,94 @@ export function EventsPage() {
               aria-label={t("events.sortBy", { defaultValue: "Sort events" })}
               className="h-10 rounded-full border border-input bg-background px-3.5 text-xs font-medium"
               value={filter.sort ?? "date"}
-              onChange={(e) =>
+              onChange={(e) => {
+                const nextSort = e.target.value as EventSortOption
                 setFilter((prev) => ({
                   ...prev,
-                  sort: e.target.value as "date" | "trending" | "featured",
+                  sort: nextSort,
                   page: 1,
                 }))
-              }
+              }}
             >
               <option value="date">
                 {t("events.sortDate", { defaultValue: "Upcoming Date" })}
               </option>
+              <option value="newest">
+                {t("events.sortNewest", { defaultValue: "Newest First" })}
+              </option>
               <option value="trending">
-                {t("events.sortTrending", { defaultValue: "Trending" })}
+                {t("events.sortTrending", { defaultValue: "Most Popular" })}
               </option>
               <option value="featured">
                 {t("events.sortFeatured", { defaultValue: "Featured First" })}
               </option>
+              <option value="availability">
+                {t("events.sortAvailability", { defaultValue: "Most Available" })}
+              </option>
+              <option value="price_asc">
+                {t("events.sortPriceAsc", { defaultValue: "Price: Low to High" })}
+              </option>
+              <option value="price_desc">
+                {t("events.sortPriceDesc", { defaultValue: "Price: High to Low" })}
+              </option>
             </select>
+          </div>
+        </div>
+
+        {/* Row 2: Draggable Price Range Dial & Age Pills */}
+        <div className="grid items-center gap-4 border-t pt-3.5 md:grid-cols-12">
+          <div className="md:col-span-6">
+            <PriceRangeSlider
+              min={0}
+              max={10000}
+              step={50}
+              value={[
+                filter.min_price !== undefined ? Math.round(filter.min_price / 100) : 0,
+                filter.max_price !== undefined
+                  ? Math.min(10000, Math.round(filter.max_price / 100))
+                  : 10000,
+              ]}
+              onCommit={([low, high]) =>
+                setFilter((prev) => ({
+                  ...prev,
+                  min_price: low > 0 ? low * 100 : undefined,
+                  max_price: high < 10000 ? high * 100 : undefined,
+                  page: 1,
+                }))
+              }
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 md:col-span-6 md:justify-end">
+            <span className="mr-1 text-xs font-medium text-muted-foreground">
+              {t("events.ageLabel", { defaultValue: "Age:" })}
+            </span>
+            {[
+              { label: "Any", value: undefined },
+              { label: "All Ages", value: 0 },
+              { label: "18+", value: 18 },
+              { label: "21+", value: 21 },
+            ].map((opt) => {
+              const active = filter.age_limit === opt.value
+              return (
+                <Button
+                  key={opt.label}
+                  type="button"
+                  size="sm"
+                  variant={active ? "default" : "outline"}
+                  className="h-8 rounded-full px-3 text-xs"
+                  onClick={() =>
+                    setFilter((prev) => ({
+                      ...prev,
+                      age_limit: opt.value,
+                      page: 1,
+                    }))
+                  }
+                >
+                  {opt.label}
+                </Button>
+              )
+            })}
           </div>
         </div>
 

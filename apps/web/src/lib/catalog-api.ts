@@ -41,12 +41,25 @@ export type EventListResponse = {
   limit: number
 }
 
+export type EventSortOption =
+  | "date"
+  | "newest"
+  | "trending"
+  | "popular"
+  | "featured"
+  | "availability"
+  | "price_asc"
+  | "price_desc"
+
 export type EventFilterRequest = {
   search?: string
   category?: EventCategory
   from?: string
   to?: string
-  sort?: "date" | "trending" | "featured"
+  min_price?: number
+  max_price?: number
+  age_limit?: number
+  sort?: EventSortOption
   include_expired?: boolean
   page?: number
   limit?: number
@@ -183,6 +196,9 @@ export const catalogApi = {
     if (filter.category) params.set("category", filter.category)
     if (filter.from) params.set("from", filter.from)
     if (filter.to) params.set("to", filter.to)
+    if (filter.min_price !== undefined) params.set("min_price", String(filter.min_price))
+    if (filter.max_price !== undefined) params.set("max_price", String(filter.max_price))
+    if (filter.age_limit !== undefined) params.set("age_limit", String(filter.age_limit))
     if (filter.sort) params.set("sort", filter.sort)
     if (filter.include_expired) params.set("include_expired", "true")
     if (filter.page) params.set("page", String(filter.page))
@@ -247,6 +263,9 @@ export const catalogApi = {
     if (filter.category) params.set("category", filter.category)
     if (filter.from) params.set("from", filter.from)
     if (filter.to) params.set("to", filter.to)
+    if (filter.min_price !== undefined) params.set("min_price", String(filter.min_price))
+    if (filter.max_price !== undefined) params.set("max_price", String(filter.max_price))
+    if (filter.age_limit !== undefined) params.set("age_limit", String(filter.age_limit))
     if (filter.sort) params.set("sort", filter.sort)
     if (filter.include_expired) params.set("include_expired", "true")
     if (filter.page) params.set("page", String(filter.page))
