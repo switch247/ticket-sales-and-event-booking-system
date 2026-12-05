@@ -10,6 +10,7 @@ import (
 	"github.com/brothers-it/ticket-platform/api/internal/domain"
 	"github.com/brothers-it/ticket-platform/api/internal/worker"
 	"github.com/brothers-it/ticket-platform/api/pkg/crypto"
+	"github.com/brothers-it/ticket-platform/api/pkg/metrics"
 	"github.com/google/uuid"
 )
 
@@ -590,6 +591,7 @@ func (u *financeUseCase) ApprovePayoutRequestWithOutcome(ctx context.Context, ad
 		})
 		if disbErr != nil {
 			_, _ = u.financeTx.FailPayoutProcessingTx(runCtx, processing.ID, disbErr.Error())
+			metrics.PayoutsTotal.WithLabelValues(string(domain.PayoutFailed)).Inc()
 			return nil, disbErr
 		}
 		if !res.Succeeded {
@@ -597,9 +599,17 @@ func (u *financeUseCase) ApprovePayoutRequestWithOutcome(ctx context.Context, ad
 			if reason == "" {
 				reason = "simulated disbursement failed"
 			}
-			return u.financeTx.FailPayoutProcessingTx(runCtx, processing.ID, reason)
+			failed, failErr := u.financeTx.FailPayoutProcessingTx(runCtx, processing.ID, reason)
+			if failErr == nil {
+				metrics.PayoutsTotal.WithLabelValues(string(domain.PayoutFailed)).Inc()
+			}
+			return failed, failErr
 		}
-		return u.financeTx.FinalizePayoutApprovedTx(runCtx, processing.ID, settings.PayoutFeeBPS, res.ProviderReference)
+		approved, appErr := u.financeTx.FinalizePayoutApprovedTx(runCtx, processing.ID, settings.PayoutFeeBPS, res.ProviderReference)
+		if appErr == nil {
+			metrics.PayoutsTotal.WithLabelValues(string(domain.PayoutApproved)).Inc()
+		}
+		return approved, appErr
 	}
 
 	if async {
@@ -614,7 +624,11 @@ func (u *financeUseCase) ApprovePayoutRequestWithOutcome(ctx context.Context, ad
 }
 
 func (u *financeUseCase) RejectPayoutRequest(ctx context.Context, adminID, requestID uuid.UUID, notes *string) (*domain.PayoutRequest, error) {
-	return u.financeTx.RejectPayoutRequestTx(ctx, adminID, requestID, notes)
+	rejected, err := u.financeTx.RejectPayoutRequestTx(ctx, adminID, requestID, notes)
+	if err == nil {
+		metrics.PayoutsTotal.WithLabelValues(string(domain.PayoutRejected)).Inc()
+	}
+	return rejected, err
 }
 
 func (u *financeUseCase) ListAllLedger(ctx context.Context, page, limit int) ([]*domain.LedgerEntryDetail, int64, error) {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/brothers-it/ticket-platform/api/internal/domain"
 	"github.com/brothers-it/ticket-platform/api/internal/worker"
+	"github.com/brothers-it/ticket-platform/api/pkg/metrics"
 	"github.com/google/uuid"
 )
 
@@ -241,6 +242,7 @@ func (u *bookingUseCase) CreateBooking(ctx context.Context, userID *uuid.UUID, i
 	if err := u.bookingTx.CreateOnlineBookingTx(ctx, in.TicketTypeID, in.Quantity, booking, items); err != nil {
 		return nil, err
 	}
+	metrics.BookingsCreatedTotal.WithLabelValues(string(domain.ChannelOnline)).Inc()
 
 	return booking, nil
 }
@@ -348,6 +350,7 @@ func (u *bookingUseCase) PayBooking(ctx context.Context, bookingID uuid.UUID, ac
 		if dbErr := u.bookingTx.RecordPaymentAttempt(ctx, failedPay); dbErr != nil {
 			return nil, dbErr
 		}
+		metrics.PaymentsProcessedTotal.WithLabelValues(chargeResult.Provider, string(domain.PaymentFailed)).Inc()
 		return nil, domain.NewPaymentFailed(chargeResult.FailureCode, reason)
 	}
 
@@ -374,6 +377,7 @@ func (u *bookingUseCase) PayBooking(ctx context.Context, bookingID uuid.UUID, ac
 	if err != nil {
 		return nil, err
 	}
+	metrics.PaymentsProcessedTotal.WithLabelValues(chargeResult.Provider, string(domain.PaymentSucceeded)).Inc()
 
 	// Dispatch ticket sale confirmation email for online bookings.
 	if u.emailDispatcher != nil && booking.UserID != nil {
@@ -557,7 +561,13 @@ func (u *bookingUseCase) CheckInTicketWithRole(ctx context.Context, qrToken stri
 
 	scannerID := actorID
 	now := time.Now().UTC()
-	return u.bookingTx.CheckInTicketTx(ctx, ticket.ID, scannerID, domain.CheckInQR, now)
+	checked, err := u.bookingTx.CheckInTicketTx(ctx, ticket.ID, scannerID, domain.CheckInQR, now)
+	if err != nil {
+		metrics.CheckInsTotal.WithLabelValues("rejected").Inc()
+		return nil, err
+	}
+	metrics.CheckInsTotal.WithLabelValues("success").Inc()
+	return checked, nil
 }
 
 func (u *bookingUseCase) CreatePOSSale(ctx context.Context, posUserID uuid.UUID, actorRole domain.Role, in CreatePOSSaleInput) (*domain.Booking, error) {
@@ -710,6 +720,8 @@ func (u *bookingUseCase) CreatePOSSale(ctx context.Context, posUserID uuid.UUID,
 	if err != nil {
 		return nil, err
 	}
+	metrics.BookingsCreatedTotal.WithLabelValues(string(domain.ChannelPOS)).Inc()
+	metrics.PaymentsProcessedTotal.WithLabelValues(chargeResult.Provider, string(domain.PaymentSucceeded)).Inc()
 
 	return booking, nil
 }

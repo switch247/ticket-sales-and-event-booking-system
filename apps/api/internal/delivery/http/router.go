@@ -10,7 +10,7 @@ import (
 	v1 "github.com/brothers-it/ticket-platform/api/internal/delivery/http/v1"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/db"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/jwt"
-	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/metrics"
+	"github.com/brothers-it/ticket-platform/api/pkg/metrics"
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/ratelimit"
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus/promhttp"

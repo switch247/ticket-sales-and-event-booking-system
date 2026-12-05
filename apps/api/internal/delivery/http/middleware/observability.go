@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/metrics"
+	"github.com/brothers-it/ticket-platform/api/pkg/metrics"
 	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
