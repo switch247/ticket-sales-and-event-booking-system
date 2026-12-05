@@ -105,7 +105,8 @@ export function BookingDetailPage() {
         method: "online",
         provider: selectedProvider,
         payer_phone: payerPhone.trim() || undefined,
-        simulate_outcome: simulateOutcome,
+        simulate_outcome:
+          simulateOutcome === "succeed" ? undefined : simulateOutcome,
         idempotency_key: `pay-${id}-${Date.now()}`,
       }),
     onSuccess: async (result) => {
