@@ -11,6 +11,7 @@ import (
 	"github.com/brothers-it/ticket-platform/api/internal/infrastructure/persistence/postgres/model"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type eventRepo struct {
@@ -109,9 +110,7 @@ func (r *eventRepo) ListPublished(ctx context.Context, filter domain.EventFilter
 		query = query.Where("end_at > NOW()")
 	}
 
-	if strings.TrimSpace(filter.Search) != "" {
-		query = query.Where("title ILIKE ?", "%"+filter.Search+"%")
-	}
+	query = applyEventSearch(query, filter.Search)
 	if filter.Category != "" && filter.Category.IsValid() {
 		query = query.Where("category = ?", string(filter.Category))
 	}
@@ -158,7 +157,16 @@ func (r *eventRepo) ListPublished(ctx context.Context, filter domain.EventFilter
 	}
 
 	var rows []model.EventModel
-	if err := query.Order(order).
+	orderedQuery := query
+	if term := strings.TrimSpace(filter.Search); term != "" && (strings.TrimSpace(filter.Sort) == "" || strings.EqualFold(strings.TrimSpace(filter.Sort), "date")) {
+		orderedQuery = orderedQuery.Order(clause.Expr{
+			SQL:  "CASE WHEN end_at > NOW() THEN 0 ELSE 1 END ASC, GREATEST(word_similarity(?, title), word_similarity(?, venue)) DESC, start_at ASC",
+			Vars: []interface{}{term, term},
+		})
+	} else {
+		orderedQuery = orderedQuery.Order(order)
+	}
+	if err := orderedQuery.
 		Offset((filter.Page - 1) * filter.Limit).
 		Limit(filter.Limit).
 		Find(&rows).Error; err != nil {
@@ -211,9 +219,7 @@ func (r *eventRepo) ListByOrganizer(ctx context.Context, organizerID uuid.UUID, 
 
 	query := r.db.WithContext(ctx).Model(&model.EventModel{}).Where("organizer_id = ?", organizerID)
 
-	if strings.TrimSpace(filter.Search) != "" {
-		query = query.Where("title ILIKE ?", "%"+filter.Search+"%")
-	}
+	query = applyEventSearch(query, filter.Search)
 	if filter.Category != "" && filter.Category.IsValid() {
 		query = query.Where("category = ?", string(filter.Category))
 	}
@@ -242,6 +248,18 @@ func (r *eventRepo) ListByOrganizer(ctx context.Context, organizerID uuid.UUID, 
 		events = append(events, rows[i].ToDomain())
 	}
 	return events, total, nil
+}
+
+func applyEventSearch(query *gorm.DB, search string) *gorm.DB {
+	term := strings.TrimSpace(search)
+	if term == "" {
+		return query
+	}
+	like := "%" + term + "%"
+	return query.Where(
+		`(title ILIKE ? OR venue ILIKE ? OR COALESCE(city, '') ILIKE ? OR description ILIKE ? OR array_to_string(tags, ' ') ILIKE ? OR word_similarity(?, title) > 0.3 OR word_similarity(?, venue) > 0.35)`,
+		like, like, like, like, like, term, term,
+	)
 }
 
 // CanPublish checks whether the given organizer owns the event and it is in draft state.
