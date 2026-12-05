@@ -9,7 +9,7 @@ info:
     handlers can be regenerated later, but this file is the hand-curated source
     of truth for the endpoints implemented so far.
   contact:
-    name: Brothers IT PLC
+    name: TicketFlow PLC
     email: engineering@ticketflow.local
 servers:
   - url: http://localhost:8080
@@ -230,124 +230,6 @@ paths:
         "400":
           $ref: "#/components/responses/Error"
         "401":
-          $ref: "#/components/responses/Error"
-  /api/v1/organizers/me:
-    get:
-      tags: [Organizers]
-      summary: Return the authenticated organizer's business profile
-      responses:
-        "200":
-          description: Organizer profile (wrapped in the standard data envelope)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OrganizerProfileEnvelope"
-        "401":
-          $ref: "#/components/responses/Error"
-        "403":
-          $ref: "#/components/responses/Error"
-        "404":
-          $ref: "#/components/responses/Error"
-    put:
-      tags: [Organizers]
-      summary: Update authenticated organizer business profile (keeps approval status)
-      security:
-        - BearerAuth: []
-      responses:
-        "200":
-          description: Updated organizer profile
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OrganizerProfileEnvelope"
-        "401":
-          $ref: "#/components/responses/Error"
-        "403":
-          $ref: "#/components/responses/Error"
-  /api/v1/admin/organizers:
-    get:
-      tags: [Admin]
-      summary: List organizer profiles for the approval queue
-      parameters:
-        - in: query
-          name: status
-          schema:
-            type: string
-            enum: [pending, approved, rejected, suspended]
-            default: pending
-        - in: query
-          name: page
-          schema: { type: integer, minimum: 1, default: 1 }
-        - in: query
-          name: limit
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
-      responses:
-        "200":
-          description: Paginated organizer profiles
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/OrganizerProfile"
-                  meta:
-                    $ref: "#/components/schemas/PaginationMeta"
-        "401":
-          $ref: "#/components/responses/Error"
-        "403":
-          $ref: "#/components/responses/Error"
-  /api/v1/admin/organizers/{id}/approve:
-    post:
-      tags: [Admin]
-      summary: Approve a pending organizer
-      parameters:
-        - $ref: "#/components/parameters/OrganizerID"
-      responses:
-        "200":
-          description: Approved organizer profile
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OrganizerProfileEnvelope"
-        "401":
-          $ref: "#/components/responses/Error"
-        "403":
-          $ref: "#/components/responses/Error"
-        "404":
-          $ref: "#/components/responses/Error"
-        "409":
-          $ref: "#/components/responses/Error"
-  /api/v1/admin/organizers/{id}/reject:
-    post:
-      tags: [Admin]
-      summary: Reject a pending organizer with a reason
-      parameters:
-        - $ref: "#/components/parameters/OrganizerID"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RejectOrganizerRequest"
-      responses:
-        "200":
-          description: Rejected organizer profile
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OrganizerProfileEnvelope"
-        "400":
-          $ref: "#/components/responses/Error"
-        "401":
-          $ref: "#/components/responses/Error"
-        "403":
-          $ref: "#/components/responses/Error"
-        "404":
-          $ref: "#/components/responses/Error"
-        "409":
           $ref: "#/components/responses/Error"
   /api/v1/organizers/me:
     get:
